@@ -1,0 +1,9 @@
+# Template only — never put real credentials in this file or in Git.
+# Copy to api_keys.txt on the local machine and fill in provider keys.
+# Expected format (confirm against the app's key parser):
+# provider_name=YOUR_API_KEY
+# openrouter=YOUR_OPENROUTER_KEY
+# gemini=YOUR_GEMINI_KEY
+# deepseek=YOUR_DEEPSEEK_KEY
+# anthropic=YOUR_ANTHROPIC_KEY
+# openai=YOUR_OPENAI_KEY

@@ -1,0 +1,58 @@
+# Secrets — never commit real credentials
+api_keys.txt
+**/api_keys.txt
+tmdb_api_key.txt
+**/tmdb_api_key.txt
+exhausted_api_keys.txt
+**/exhausted_api_keys.txt
+keys_status.json
+**/keys_status.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# User data and regenerable caches
+user_preferences.json
+episode_context.json
+anime_context_cache.json
+anime_translations_cache.json
+prescanner_cache.json
+song_lyrics_cache.json
+**/_last_run_stats.json
+**/cache.db
+reports/
+**/reports/
+Sadece Çeviri/Çevrilecekler/
+Sadece Çeviri/Çevrilenler/
+trsub.log
+*.log
+
+# Optional offline dumps (large, intentionally not distributed)
+**/offline_manami.json
+**/offline_imdb_*.json
+**/offline_tmdb_*.json
+
+# Connector download staging (copied into their final paths after review)
+google_drive/
+
+# Python and packaging artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+.ipynb_checkpoints/

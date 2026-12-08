@@ -1,0 +1,76 @@
+name: NEXUS Windows build
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-check:
+    name: Source and credential checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compile Python sources
+        run: python -m compileall -q .
+
+      - name: Check runtime worker and build contracts
+        run: python -m unittest discover -s tests -v
+
+      - name: Check required application assets
+        run: python packaging/validate_build_inputs.py
+
+      - name: Check for committed credentials
+        run: python packaging/check_secrets.py
+
+  build-windows:
+    name: Build portable onedir app
+    needs: source-check
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements_full.txt
+
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements_full.txt
+          python -m pip install "pyinstaller>=6.0,<7"
+
+      - name: Build PyInstaller onedir bundle
+        run: python -m PyInstaller --noconfirm --clean packaging/nexus.spec
+
+      - name: Smoke-test the frozen worker dispatcher
+        run: python packaging/smoke_frozen.py
+
+      - name: Create portable archive
+        shell: pwsh
+        run: Compress-Archive -Path "dist/NEXUS/*" -DestinationPath "dist/NEXUS-Portable.zip" -Force
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-Windows-${{ github.run_number }}
+          path: |
+            dist/NEXUS/**
+            dist/NEXUS-Portable.zip
+          if-no-files-found: error
+          retention-days: 14
