@@ -1,0 +1,30 @@
+name: 💡 Öneri / Feature request
+description: Yeni fikir veya iyileştirme / A new idea or improvement
+title: "[Öneri]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / The problem
+      description: Hangi işi yapmak zor? / What's hard to do today?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Önerilen çözüm / Proposed solution
+      description: Nasıl görünmesini istersiniz? / What should it look like?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatifler / Alternatives
+      description: Düşündüğüz başka yollar / Other approaches you considered
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Kapsam / Scope
+      options:
+        - label: Bu özellik panelin çeviri/ QA kapsamıyla ilgili / This feature relates to the panel's translation/QA scope

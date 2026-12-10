@@ -56,3 +56,7 @@ venv/
 Thumbs.db
 desktop.ini
 .ipynb_checkpoints/
+
+# Runtime notification bus artifacts
+_notif_history.jsonl
+_notif_queue.jsonl

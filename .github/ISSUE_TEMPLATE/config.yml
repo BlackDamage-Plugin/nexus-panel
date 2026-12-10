@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 🔐 Güvenlik açığı / Security vulnerability
+    url: https://github.com/BlackDamage-Plugin/nexus-panel/security/advisories/new
+    about: Halka açık issue açmayın — gizli bildirim kullanın / Don't file a public issue — use private reporting
+  - name: 💬 Tartışmalar / Discussions
+    url: https://github.com/BlackDamage-Plugin/nexus-panel/discussions
+    about: Genel sohbet ve fikir alışverişi / General chat and ideas
