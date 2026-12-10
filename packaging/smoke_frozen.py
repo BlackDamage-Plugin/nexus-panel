@@ -41,6 +41,13 @@ def main() -> int:
             env["NEXUS_USER_DIR"] = str(user_dir)
             glossary = run_worker("glossary", "--help", env=env)
             ui = run_worker("smoke-ui", env=env)
+            cp1254_env = dict(env, PYTHONIOENCODING="cp1254:strict", PYTHONUTF8="0")
+            unicode_log = run_worker("smoke-io", env=cp1254_env)
+            if (unicode_log.returncode or "→ Türkçe çıktı" not in unicode_log.stdout
+                    or "stderr → güvenli" not in unicode_log.stderr):
+                print("Frozen Colorama worker failed to print Unicode with cp1254 inherited streams.")
+                print((unicode_log.stdout + unicode_log.stderr)[-4000:])
+                return 1
             if not (user_dir / "reports").is_dir() or not (user_dir / "translator_config.json").is_file():
                 print("Frozen UI did not initialize writable user data.")
                 return 1
@@ -78,7 +85,7 @@ def main() -> int:
         print(ui_output[-8000:])
         return 1
 
-    print("Frozen glossary, one-file ASS QA, and UI import smoke tests passed.")
+    print("Frozen Unicode worker logging, glossary, one-file ASS QA, and UI import smoke tests passed.")
     return 0
 
 

@@ -86,7 +86,7 @@ jobs:
       - name: Build PyInstaller onedir bundle
         run: python -m PyInstaller --noconfirm --clean packaging/nexus.spec
 
-      - name: Smoke-test frozen glossary, one-file QA and UI imports
+      - name: Smoke-test frozen Unicode logging, glossary, QA and UI imports
         run: python packaging/smoke_frozen.py
 
       - name: Compile versioned Inno Setup EXE and checksum

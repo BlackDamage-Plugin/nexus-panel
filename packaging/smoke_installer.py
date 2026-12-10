@@ -58,6 +58,13 @@ def main() -> int:
             if (install_dir / "reports").exists() or (install_dir / "user_preferences.json").exists():
                 raise RuntimeError("Installed app wrote user data to the application folder.")
 
+            # Reproduce a Turkish Windows cp1254 pipe with Colorama's writer.
+            cp1254_env = dict(env, PYTHONIOENCODING="cp1254:strict", PYTHONUTF8="0")
+            unicode_log = run([str(executable), "--nexus-worker", "smoke-io"],
+                              env=cp1254_env, cwd=work, timeout=90)
+            if "→ Türkçe çıktı" not in unicode_log.stdout or "stderr → güvenli" not in unicode_log.stderr:
+                raise RuntimeError("Installed Colorama worker lost Unicode text in its log pipes.")
+
             qa_input = work / "Different Show - S01E01.tr.ass"
             shutil.copy2(ROOT / "tests" / "fixtures" / "qa_smoke.ass", qa_input)
             original_subtitle = qa_input.read_bytes()

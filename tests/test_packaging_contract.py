@@ -139,6 +139,18 @@ class WorkerCommandTests(unittest.TestCase):
             self.assertEqual(metadata["source_file"], original.name)
             self.assertEqual(metadata["output_file"], translated.name)
 
+    def test_worker_reconfigures_cp1254_before_colorama_prints_unicode(self):
+        env = dict(os.environ, PYTHONIOENCODING="cp1254:strict", PYTHONUTF8="0")
+        result = subprocess.run(
+            [sys.executable, str(UI_DIR / "ng_app.py"), "--nexus-worker", "smoke-io"],
+            cwd=ROOT, env=env, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("→ Türkçe çıktı", result.stdout)
+        self.assertIn("stderr → güvenli", result.stderr)
+        self.assertNotIn("UnicodeEncodeError", result.stderr)
+
     def test_native_ui_does_not_bind_a_fixed_or_public_port_or_kill_other_apps(self):
         source = (UI_DIR / "ng_app.py").read_text(encoding="utf-8")
         self.assertIn('host        = "127.0.0.1"', source)

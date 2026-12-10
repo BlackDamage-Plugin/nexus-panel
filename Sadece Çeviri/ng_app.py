@@ -63,6 +63,24 @@ def _ensure_worker_stdio() -> None:
         pass
 
 
+def _configure_worker_stdio() -> None:
+    """Make worker logs UTF-8 *before* manual_translator wraps them in Colorama.
+
+    PYTHONIOENCODING in the spawning environment is not sufficient for every
+    PyInstaller windowed process: inherited Windows streams can still be cp1254
+    (and Colorama forwards print() to that stream). The NiceGUI reader decodes
+    worker pipes as UTF-8, so explicitly configure both text streams here.
+    """
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace",
+                                   line_buffering=True, write_through=True)
+            except (OSError, ValueError, TypeError):
+                pass  # nonstandard/closed streams should not stop the worker
+
+
 def _dispatch_worker() -> bool:
     """Run a bundled background task before importing/loading the NiceGUI UI."""
     if len(sys.argv) < 2 or sys.argv[1] != "--nexus-worker":
@@ -73,6 +91,7 @@ def _dispatch_worker() -> bool:
     mode, *worker_args = sys.argv[2:]
     if getattr(sys, "frozen", False):
         _ensure_worker_stdio()
+    _configure_worker_stdio()
     if mode == "smoke-server":
         global _SMOKE_SERVER_PORT
         if len(worker_args) != 1:
@@ -108,6 +127,14 @@ def _dispatch_worker() -> bool:
     if mode == "glossary":
         import runpy
         runpy.run_module("glossary.builder", run_name="__main__", alter_sys=True)
+        return True
+    if mode == "smoke-io":
+        # CI-only reproduction of the manual worker's Colorama output path.
+        # Windows cp1254 cannot encode the arrow without UTF-8 text streams.
+        from colorama import Fore, Style, init as colorama_init
+        colorama_init(autoreset=True)
+        print(f"{Fore.CYAN}NEXUS işçisi → Türkçe çıktı ✓{Style.RESET_ALL}")
+        print("NEXUS stderr → güvenli", file=sys.stderr)
         return True
     if mode == "smoke-ui":
         # CI-only import check: load the same UI modules without opening a
