@@ -32,7 +32,7 @@
 ## 🪟 Windows kurulum / Windows installation
 
 **🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-`NEXUS-Setup-v0.1.0-beta.1.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
+`NEXUS-Setup-v0.1.0-beta.2.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
 `NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
 özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
 arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
@@ -41,16 +41,26 @@ Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştır
 sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.1.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.2.exe -Algorithm SHA256
 ```
 
-**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.1.exe` from
+**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.2.exe` from
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
 This **Setup.exe is the installer**; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
 Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
 then test the UI, live model list, a subtitle and its report using your own API key or local proxy.
 This unsigned beta may trigger Windows SmartScreen: verify the source and published SHA-256
 checksum before running it.
+
+**🇹🇷 Çevrimdışı ilk test:** Raporlar & QA sayfasında var olan küçük bir ASS/SRT/VTT
+altyazıyı seçin, QA Çalıştır'a basın ve Yenile ile raporu açın; bu adım API anahtarı
+istemez. Ardından çeviri sayfasındaki QA Kontrol düğmesini de tek bir dosyayla deneyin.
+Bildirim geçmişi oluştuktan sonra JSON/TXT dışa aktarımlarını `%LOCALAPPDATA%\NEXUS` altında
+arayın. **🇬🇧 Offline first test:** Run QA on one subtitle in Reports & QA, refresh to
+inspect its report, then try QA Check on the Translate page. Once notification history
+exists, check both exports in `%LOCALAPPDATA%\NEXUS`. Windows CI starts the installed
+EXE's local HTTP UI and tests QA/report access, but **cannot prove a native window opened
+or a live provider translation succeeded on your desktop**; please check those yourself.
 
 - **🇹🇷 Kullanıcı dosyaları / 🇬🇧 user data:** `%LOCALAPPDATA%\NEXUS` (ayarlar,
   anahtarlar, sözlükler, önbellekler, raporlar). Güncelleme veya kaldırma bu klasörü **silmez**.

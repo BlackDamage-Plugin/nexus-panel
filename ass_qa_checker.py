@@ -10,7 +10,7 @@ Kullanım (modül):
     qa_stats = run_qa_rescue_pass(subs, en_file, translator, prefs, output_path, report)
 
 Kullanım (standalone):
-    python ass_qa_checker.py TR_DOSYA EN_DOSYA
+    python ass_qa_checker.py TR_DOSYA [EN_DOSYA]
 """
 
 import os, re, sys, json, time
@@ -303,7 +303,7 @@ def _is_skip_marker(text: str) -> bool:
 
 
 def _is_valid_translation(original: str, translated: str) -> bool:
-    """
+    r"""
     Ceviri sonucunu dogrular. Asagidaki durumlarda REJECT eder:
     1. ASS tag iceriyorsa ({\an8}, {\pos...} vb.)
     2. Orijinalin 3x'inden uzunsa (AI hallusinasyon)
@@ -663,7 +663,8 @@ def _finalize_qa_report(report, output_path, untr_list, signs_list, vfail_list, 
 
         # HTML rapor mevcut mu? Enjekte et
         if output_path:
-            rpath = re.sub(r'\.ass$', '', output_path, flags=re.IGNORECASE) + '.report.html'
+            from nexus_reports import report_html_path
+            rpath = str(report_html_path(output_path))
             if os.path.exists(rpath):
                 _inject_qa_html(rpath, report)
     except Exception as ex:
@@ -728,21 +729,36 @@ def _inject_qa_html(report_path: str, report) -> None:
 if __name__ == '__main__':
     import subprocess, sys as _sys
     _args = _sys.argv[1:]
-    if len(_args) >= 2:
-        tr_f, en_f = _args[0], _args[1]
-    else:
-        tr_f = r"D:\Anime\Oshi no Ko - S03\[CrappySubs] Oshi no Ko - S03E11 - (WEB 1080p H.265 AAC) [ACF82930].tr.ass"
-        en_f = r"D:\Anime\Oshi no Ko - S03\Çevrilenler\[CrappySubs] Oshi no Ko - S03E11 - (WEB 1080p H.265 AAC) [ACF82930]_track2_eng.ass"
+    # Both UI QA buttons pass ONE selected file; a second source file is
+    # optional for the standalone CLI. Never fall back to a developer's D: path.
+    if not 1 <= len(_args) <= 2:
+        print("Kullanım / Usage: ass_qa_checker.py TR_DOSYA [EN_DOSYA]", file=_sys.stderr)
+        _sys.exit(2)
+    tr_f = os.path.abspath(_args[0])
+    en_f = os.path.abspath(_args[1]) if len(_args) == 2 else tr_f
+    if not os.path.isfile(tr_f) or (len(_args) == 2 and not os.path.isfile(en_f)):
+        print("QA dosyası bulunamadı / QA file not found", file=_sys.stderr)
+        _sys.exit(2)
+    if os.path.splitext(tr_f)[1].lower() not in ('.ass', '.srt', '.vtt'):
+        print("QA için ASS/SRT/VTT dosyası seçin / Select an ASS/SRT/VTT file", file=_sys.stderr)
+        _sys.exit(2)
 
     # Standalone modda sadece analiz + rapor (rescue olmadan - translator yok)
     _sys.path.insert(0, _HERE)
-    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    if _sys.stdout is not None and hasattr(_sys.stdout, 'reconfigure'):
+        _sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
     if not _PS_OK:
         print("pysubs2 bulunamadı!"); _sys.exit(1)
 
     import json as _json
-    _anime   = 'Oshi no Ko'
+    # A standalone QA run must use the selected subtitle, not a developer's
+    # example anime (which would also load the wrong series glossary).
+    _anime = os.path.splitext(os.path.basename(tr_f))[0]
+    _anime = re.sub(r'\.(?:tr|tur|en|eng)$', '', _anime, flags=re.I)
+    _anime = re.sub(r'^\[[^]]+\]\s*', '', _anime)
+    _anime = re.split(r'\s*[-.]?\s*S\d{1,2}E\d{1,3}\b', _anime, maxsplit=1, flags=re.I)[0]
+    _anime = _anime.strip(' ._-') or os.path.basename(tr_f)
     _pn      = _load_pnouns(_anime)
     _phrases = _load_phrases(_anime)
 
@@ -782,15 +798,23 @@ if __name__ == '__main__':
         'untranslated': len(_untr), 'signs': len(_signs), 'vfail': 0,
     })
 
-    _rpath = re.sub(r'\.ass$', '', tr_f, flags=re.IGNORECASE) + '.report.html'
+    from nexus_reports import report_html_path
+    _rpath = str(report_html_path(tr_f))
     if os.path.exists(_rpath):
         _inject_qa_html(_rpath, _report)
         print(f"HTML raporu güncellendi: {_rpath}")
     else:
         _report.finalize(output_file=tr_f, duration_sec=0, mode='EN', series_title=_anime)
         _saved = _report.save()
+        if not _saved:
+            print("QA raporu kaydedilemedi / Could not save QA report", file=_sys.stderr)
+            _sys.exit(1)
         print(f"Yeni rapor oluşturuldu: {_saved}")
 
     print(f"\nÖzet:")
     print(f"  ❌ Çevrilmemiş : {len(_untr)}")
     print(f"  💬 Kaçırılan   : {len(_signs)}")
+    # Both QA panels parse these explicit fields; prose/log messages are not
+    # reliable machine-readable counters (and may contain unrelated numbers).
+    print(f"QA_OK={_report.qa_stats['ok']} QA_WARN={len(_signs)} "
+          f"QA_ERR={len(_untr)} QA_TAG={len(_signs)}")

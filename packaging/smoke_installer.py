@@ -1,12 +1,16 @@
 """Windows CI: silently install, smoke-test, upgrade and uninstall NEXUS."""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
-from release_metadata import ROOT, installer_filename, verify_installer
+from release_metadata import ROOT, installer_filename, verify_installer  # adds ROOT to sys.path
+from nexus_reports import report_html_path
+from smoke_ui_server import run_ui_server_smoke
 
 
 def run(command: list[str], *, env: dict[str, str] | None = None, cwd: Path | None = None,
@@ -53,6 +57,20 @@ def main() -> int:
                 raise RuntimeError("Installed app did not initialize user data in LocalAppData.")
             if (install_dir / "reports").exists() or (install_dir / "user_preferences.json").exists():
                 raise RuntimeError("Installed app wrote user data to the application folder.")
+
+            qa_input = work / "Different Show - S01E01.tr.ass"
+            shutil.copy2(ROOT / "tests" / "fixtures" / "qa_smoke.ass", qa_input)
+            original_subtitle = qa_input.read_bytes()
+            qa_result = run([str(executable), "--nexus-worker", "qa", str(qa_input)],
+                            env=env, cwd=work, timeout=180)
+            qa_report = report_html_path(str(qa_input))
+            if ("QA_OK=" not in qa_result.stdout + qa_result.stderr
+                    or not qa_report.is_file() or qa_input.read_bytes() != original_subtitle):
+                raise RuntimeError("Installed one-file ASS QA worker failed or changed the subtitle.")
+            qa_metadata = json.loads(qa_report.with_suffix(".json").read_text(encoding="utf-8"))
+            if qa_metadata["series_title"] != "Different Show" or qa_metadata["qa_stats"]["total_tr"] != 1:
+                raise RuntimeError("Installed QA reported the wrong subtitle or series.")
+            run_ui_server_smoke(executable, work, data_dir, env)
 
             # Re-running setup simulates an upgrade: the stable data root and
             # existing settings must survive regardless of the EXE replacement.

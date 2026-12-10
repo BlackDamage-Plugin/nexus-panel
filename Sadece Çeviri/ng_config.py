@@ -98,7 +98,9 @@ def collect_html_reports(source_path: str) -> list[str]:
         # Özyinelemeli tara
         for dirpath, _, files in os.walk(root):
             for fname in files:
-                if not fname.lower().endswith(".html"):
+                # Never copy unrelated HTML (e.g. a user's local web page)
+                # into the app's served report directory.
+                if not fname.lower().endswith(".report.html"):
                     continue
                 src_file = os.path.join(dirpath, fname)
                 dst_file = os.path.join(REPORTS_CENTRAL_DIR, fname)

@@ -12,6 +12,10 @@ if not getattr(sys, "frozen", False):
 from nexus_paths import initialize_runtime
 from nexus_version import VERSION
 
+# CI can exercise the *installed* EXE's actual HTTP UI without requiring an
+# interactive Windows desktop. Normal launches still open a native window.
+_SMOKE_SERVER_PORT: int | None = None
+
 # Both the UI and the frozen --nexus-worker subprocess need the same writable
 # directory. Do this before either imports configs, caches or report modules.
 if getattr(sys, "frozen", False):
@@ -69,6 +73,19 @@ def _dispatch_worker() -> bool:
     mode, *worker_args = sys.argv[2:]
     if getattr(sys, "frozen", False):
         _ensure_worker_stdio()
+    if mode == "smoke-server":
+        global _SMOKE_SERVER_PORT
+        if len(worker_args) != 1:
+            raise SystemExit("NEXUS smoke-server requires a local port.")
+        try:
+            _SMOKE_SERVER_PORT = int(worker_args[0])
+        except ValueError:
+            raise SystemExit("NEXUS smoke-server requires a numeric port.") from None
+        if not 1 <= _SMOKE_SERVER_PORT <= 65535:
+            raise SystemExit("NEXUS smoke-server requires a valid local port.")
+        sys.argv = [sys.argv[0]]
+        return False
+    if getattr(sys, "frozen", False):
         app_dir = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
         project_dir = app_dir
     else:
@@ -119,7 +136,7 @@ from nicegui import ui, app
 try:
     app.native.window_args["width"] = 1300
     app.native.window_args["height"] = 840
-    app.native.window_args["title"] = "Altyazi Ceviri Paneli"
+    app.native.window_args["title"] = "NEXUS"
 except Exception:
     # Browser-only/development environments may not expose pywebview settings.
     pass
@@ -246,39 +263,20 @@ async def serve_report(path: str = ""):
     if not path:
         return FResp(status_code=400, content="path gerekli")
 
+    from nexus_reports import is_report_path_allowed
+    from ng_config import PARENT_DIR, REPORTS_CENTRAL_DIR, REPORT_DIR
+    # Installed mode only exposes the report directories, not every HTML file
+    # elsewhere in user data. Development mode retains the legacy repo search.
+    roots = (REPORTS_CENTRAL_DIR, REPORT_DIR) if getattr(sys, 'frozen', False) else (PARENT_DIR,)
+    if not is_report_path_allowed(path, roots):
+        return FResp(status_code=403, content="Yasak rapor yolu")
     real = os.path.realpath(path)
-
-    # Güvenlik: izin verilen kök dizinler (proje + reports merkezi + sürücü kökü)
-    from ng_config import PARENT_DIR as _PDIR, REPORTS_CENTRAL_DIR as _RCD
-    _allowed_roots = []
-    for _r in (_PDIR, _RCD):
-        try:
-            _rp = os.path.realpath(_r)
-            # Windows: trailing sep yoksa ekle (C:\foo != C:\foobar karışmasın)
-            if not _rp.endswith(os.sep):
-                _rp += os.sep
-            _allowed_roots.append(_rp)
-        except Exception:
-            pass
-
-    # Dosya kendi başına .html ve var mı?
     if not os.path.isfile(real):
         return FResp(status_code=404, content="Dosya bulunamadi")
-    if not real.lower().endswith(".html"):
-        return FResp(status_code=403, content="Sadece HTML dosyalari")
-
-    # İzin kontrolü: herhangi bir kök dizin altında mı?
-    norm_real = real if real.endswith(os.sep) else (real + os.sep)
-    ok = any(real.startswith(root) or (real + os.sep).startswith(root)
-             for root in _allowed_roots)
-    if not ok:
-        # Son çare: Windows'ta büyük/küçük harf duyarsız karşılaştır
-        ok = any(real.lower().startswith(root.lower()) for root in _allowed_roots)
-    if not ok:
-        return FResp(status_code=403, content="Yasak yol")
 
     return FileResponse(real, media_type="text/html",
                         headers={"Cache-Control": "no-store",
+                                 "X-Content-Type-Options": "nosniff",
                                  "X-Frame-Options": "SAMEORIGIN"})
 
 @ui.page("/")
@@ -971,19 +969,9 @@ if __name__ == "__main__":
         except Exception:
             pass
 
-        # 2. Medya araçlarını temizle
-        for _tool in ["ffmpeg.exe", "ffprobe.exe", "yt-dlp.exe", "chromedriver.exe"]:
-            try:
-                _sp_ng.run(
-                    ["taskkill", "/F", "/IM", _tool, "/T"],
-                    stdout=_sp_ng.DEVNULL, stderr=_sp_ng.DEVNULL,
-                    timeout=2,
-                    creationflags=0x08000000  # CREATE_NO_WINDOW
-                )
-            except Exception:
-                pass
-
-        # 3. Python prosesini tamamen kapat (daemon thread'ler de ölür)
+        # Never taskkill by image name: that would also terminate unrelated
+        # ffmpeg, browser and downloader tasks belonging to the user.
+        # 2. Python prosesini tamamen kapat (daemon thread'ler de ölür)
         _sys_ng.exit(0)
 
     app.on_shutdown(_clean_shutdown)
@@ -998,11 +986,12 @@ if __name__ == "__main__":
         pass
 
     ui.run(
-        native      = True,
-        window_size = (1300, 840),
-        title       = "Altyazi Ceviri Paneli",
+        native      = _SMOKE_SERVER_PORT is None,
+        window_size = (1300, 840) if _SMOKE_SERVER_PORT is None else None,
+        title       = "NEXUS",
         reload      = False,
-        port        = 8765,
+        host        = "127.0.0.1",  # do not expose the desktop UI to the LAN
+        port        = _SMOKE_SERVER_PORT,  # native mode picks a free local port
         show        = False,
         dark        = True,
         favicon     = "🎌",

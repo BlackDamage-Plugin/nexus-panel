@@ -11,3 +11,5 @@ ftfy>=6.1.0
 diskcache>=5.6.0
 rapidfuzz>=3.5.0
 tenacity>=8.2.0
+# Run the real one-file ASS/SRT/VTT QA worker with small offline subtitles.
+pysubs2>=1.6.0

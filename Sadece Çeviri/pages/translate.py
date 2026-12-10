@@ -1223,15 +1223,16 @@ def build_translate():
 
         def do_qa():
             import re as _re, queue as _queue, threading, subprocess
+            from nexus_reports import copy_qa_report
             _ansi = _re.compile(r'\x1b\[[0-9;]*[mGKHF]')
             # Stuck state auto-fix
             if state["running"] and state.get("proc") is None:
                 state["running"] = False
             if state["running"]:
                 ui.notify("Baska islem calisiyor!", type="warning"); return
-            path = state.get("path", "").strip() or path_inp.value.strip()
-            if not path:
-                ui.notify("Dosya/klasor secin!", type="negative"); return
+            path = str(path_inp.value or "").strip() or str(state.get("path") or "").strip()
+            if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in ('.ass', '.srt', '.vtt'):
+                ui.notify("QA için var olan bir ASS/SRT/VTT dosyası seçin!", type="negative"); return
             state["running"] = True
             for _ql in ["=" * 56, f"QA KONTROL: {path}", "=" * 56]:
                 log_el.push(_ql)
@@ -1242,15 +1243,20 @@ def build_translate():
             env["PYTHONIOENCODING"] = "utf-8"
             env["NO_COLOR"]         = "1"
             CW = 0x08000000 if os.name == "nt" else 0
-            proc = subprocess.Popen(
-                worker_command("qa", [path]),
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
-                cwd=os.path.dirname(SCRIPT_QA),
-                env=env, text=True, encoding="utf-8",
-                errors="replace", bufsize=1,
-                creationflags=CW,
-            )
+            try:
+                proc = subprocess.Popen(
+                    worker_command("qa", [path]),
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    cwd=os.path.dirname(SCRIPT_QA),
+                    env=env, text=True, encoding="utf-8",
+                    errors="replace", bufsize=1,
+                    creationflags=CW,
+                )
+            except OSError as exc:
+                state["running"] = False
+                ui.notify(f"QA başlatılamadı: {exc}", type="negative")
+                return
             state["proc"] = proc
             def _reader():
                 try:
@@ -1266,7 +1272,15 @@ def build_translate():
                         item = _q.get_nowait()
                         if item is None:
                             rc = proc.returncode
-                            _done_msg = f"[OK] QA bitti — kod {rc}"
+                            if rc == 0:
+                                try:
+                                    copied = copy_qa_report(path, REPORTS_CENTRAL_DIR)
+                                except OSError:
+                                    copied = None
+                                _done_msg = (f"[OK] QA bitti — rapor: {copied}" if copied
+                                             else "[UYARI] QA bitti ama rapor kopyalanamadı")
+                            else:
+                                _done_msg = f"[HATA] QA başarısız — kod {rc}"
                             log_el.push(_done_msg)
                             state.setdefault("log_lines", []).append(_done_msg)
                             state["running"] = False; state["proc"] = None

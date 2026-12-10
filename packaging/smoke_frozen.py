@@ -1,12 +1,17 @@
 """Smoke-test frozen worker dispatch and UI imports without opening a window."""
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from nexus_reports import report_html_path  # noqa: E402
 EXECUTABLE = ROOT / "dist" / "NEXUS" / "NEXUS.exe"
 
 
@@ -19,7 +24,7 @@ def run_worker(mode: str, *args: str, env: dict[str, str]) -> subprocess.Complet
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=90,
+        timeout=180 if mode == "qa" else 90,
         check=False,
     )
 
@@ -39,6 +44,22 @@ def main() -> int:
             if not (user_dir / "reports").is_dir() or not (user_dir / "translator_config.json").is_file():
                 print("Frozen UI did not initialize writable user data.")
                 return 1
+            qa_input = Path(tmp) / "Different Show - S01E01.tr.ass"
+            shutil.copy2(ROOT / "tests" / "fixtures" / "qa_smoke.ass", qa_input)
+            original = qa_input.read_bytes()
+            qa = run_worker("qa", str(qa_input), env=env)
+            qa_report = report_html_path(str(qa_input))
+            if qa.returncode or "QA_OK=" not in qa.stdout + qa.stderr or not qa_report.is_file():
+                print("Frozen single-file QA smoke test failed.")
+                print((qa.stdout + qa.stderr)[-8000:])
+                return 1
+            if qa_input.read_bytes() != original:
+                print("Frozen QA changed the original subtitle.")
+                return 1
+            metadata = json.loads(qa_report.with_suffix(".json").read_text(encoding="utf-8"))
+            if metadata["qa_stats"]["total_tr"] != 1 or metadata["series_title"] != "Different Show":
+                print("Frozen QA reported the wrong input file or series.")
+                return 1
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"Frozen worker smoke test could not run: {type(error).__name__}")
         return 1
@@ -57,7 +78,7 @@ def main() -> int:
         print(ui_output[-8000:])
         return 1
 
-    print("Frozen glossary worker and UI import smoke tests passed.")
+    print("Frozen glossary, one-file ASS QA, and UI import smoke tests passed.")
     return 0
 
 
