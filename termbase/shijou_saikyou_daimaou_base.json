@@ -1,0 +1,70 @@
+{
+  "meta": {
+    "anime": "The Greatest Demon Lord Is Reborn as a Typical Nobody",
+    "media_type": "anime",
+    "translated_at": "2026-09-02T12:58:41.937446",
+    "total_terms": 49,
+    "type": "base"
+  },
+  "terms": {
+    "skills": {
+      "Charming Evil Eye": "Büyüleyici Şeytani Göz",
+      "Dimension Walk": "Boyut Yürüyüşü",
+      "Flash of Babel": "Babel Parıltısı",
+      "Giga Flare": "Giga Parlama",
+      "Giga Wind": "Giga Rüzgarı",
+      "Ground Bomb": "Yer Bombası",
+      "Heal": "İyileştirme",
+      "Hydra Blast": "Hydra Patlaması",
+      "Lightning Field": "Yıldırım Alanı",
+      "Mega Flare": "Mega Parlama",
+      "Reflect Wall": "Yansıtma Duvarı",
+      "Script Magic": "Betik Büyüsü",
+      "Search": "Arama",
+      "Short Flare Bomb": "Kısa Parlama Bombası",
+      "Skywalker": "Gökyüzü Gezgini",
+      "Ultima Wall": "Ultima Duvarı",
+      "Ultimatum Zero": "Sıfır Ültimatomu",
+      "Wall": "Duvar",
+      "Lost Skills": "Lost Skills"
+    },
+    "locations": {
+      "Castle Millennion": "Millennion Kalesi",
+      "Dycaeus": "Dycaeus",
+      "Kingsglaive": "Kingsglaive",
+      "Kingsglaive Research Institute": "Kingsglaive Araştırma Enstitüsü",
+      "Last Code": "Last Code",
+      "Laville Asylas Border": "Laville Asylas Sınırı",
+      "Laville Empire of Sorcery": "Laville Büyü İmparatorluğu",
+      "Laville National Academy Of Magic": "Laville Ulusal Büyü Akademisi",
+      "Megatholium": "Megatholium",
+      "National Museum of Kingsglaive": "Kingsglaive Ulusal Müzesi",
+      "Phantom Forest": "Hayalet Ormanı",
+      "Samuel Town": "Samuel Kasabası",
+      "Vardia Empire": "Vardia İmparatorluğu",
+      "Vylamd Mountain Range": "Vylamd Sıradağları",
+      "Holy Forest": "Holy Forest",
+      "Lars al Ghoul": "Lars al Ghoul",
+      "Tree of the Sword King": "Tree of the Sword King"
+    },
+    "organizations": {
+      "Lars al Ghoul": "Lars al Ghoul",
+      "Demon Slayers": "İblis Avcıları",
+      "Lord Ard Fan Club": "Lord Ard Hayran Kulübü",
+      "United Creed": "Birleşik İnanç",
+      "Evil Gods": "Evil Gods"
+    },
+    "items": {
+      "Demise-Argis": "Demise-Argis"
+    },
+    "terminology": {
+      "Lost Skills": "Kayıp Yetenekler",
+      "Holy Forest": "Kutsal Orman",
+      "Tree of the Sword King": "Kılıç Kralı Ağacı",
+      "Evil Gods": "Kötücül Tanrılar",
+      "Homunculi": "Homunculuslar",
+      "Pope": "Papa",
+      "Three Holy Swords": "Üç Kutsal Kılıç"
+    }
+  }
+}

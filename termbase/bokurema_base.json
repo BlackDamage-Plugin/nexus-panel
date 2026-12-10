@@ -1,0 +1,50 @@
+{
+  "meta": {
+    "anime": "Remake Our Life!",
+    "media_type": "anime",
+    "translated_at": "2026-09-02T11:42:54.841784",
+    "total_terms": 31,
+    "type": "base"
+  },
+  "terms": {
+    "skills": {},
+    "locations": {
+      "Art Research Society": "Sanat Araştırma Topluluğu",
+      "Arts Research Society": "Sanat Araştırma Topluluğu",
+      "Attraction Point": "Attraction Point",
+      "Fukuoka Prefecture": "Fukuoka İli",
+      "Geidai University": "Geidai Üniversitesi",
+      "Kawagoe": "Kawagoe",
+      "Northern Saitama Prefecture": "Kuzey Saitama İli",
+      "Oonaka Arts College": "Oonaka Sanat Koleji",
+      "Saku Seed Soft": "Saku Seed Soft",
+      "Share House Kitayama": "Kitayama Paylaşımlı Evi",
+      "Wakayama Prefecture": "Wakayama İli",
+      "Western Nara Prefecture": "Batı Nara İli",
+      "Advertising Research Club": "Advertising Research Club",
+      "Anime Research Club": "Anime Research Club",
+      "Broadcasting Research Group": "Broadcasting Research Group",
+      "Café Libero": "Café Libero",
+      "Eiken Club": "Eiken Club",
+      "Figure Skating Club": "Figure Skating Club",
+      "Ninjutsu Study Group": "Ninjutsu Study Group",
+      "Science Fiction Society": "Science Fiction Society",
+      "Shorinji Kenpo Club": "Shorinji Kenpo Club"
+    },
+    "organizations": {
+      "Advertising Research Club": "Reklamcılık Araştırma Kulübü",
+      "Anime Research Club": "Anime Araştırma Kulübü",
+      "Broadcasting Research Group": "Yayıncılık Araştırma Grubu",
+      "Café Libero": "Café Libero",
+      "Eiken Club": "Eiken Kulübü",
+      "Figure Skating Club": "Artistik Buz Pateni Kulübü",
+      "Ninjutsu Study Group": "Ninjutsu Çalışma Grubu",
+      "Science Fiction Society": "Bilim Kurgu Topluluğu",
+      "Shorinji Kenpo Club": "Shorinji Kenpo Kulübü"
+    },
+    "items": {},
+    "terminology": {
+      "Platinum Era": "Platin Dönemi"
+    }
+  }
+}
