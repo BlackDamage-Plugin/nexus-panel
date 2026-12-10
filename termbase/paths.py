@@ -214,10 +214,9 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
     """
     Termbase ON-ÇEVİRİSİ için API çağrısı.
     
-    Öncelik Sırası:
-      - Kullanıcı tercihinde AG modeli seçilmişse önce proxy, sonra OpenRouter.
-      - Aksi halde önce OpenRouter (eski doğrudan Google seçimi varsa Google),
-        ardından AG proxy. Yardımcı modeller yalnızca canlı katalogdan seçilir.
+    Seçili çeviri sağlayıcısı önceliklidir. AG -> OpenRouter hazırlık yedeği
+    yalnızca kullanıcı açtıysa kullanılır; diğer sağlayıcılara otomatik geçilmez.
+    Yardımcı modeller yalnızca canlı katalogdan seçilir.
     """
     import requests
     import json as _json
@@ -234,7 +233,7 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
     except Exception:
         pass
 
-    from model_catalog import CatalogError, ag_chat_url, auxiliary_model, provider_for_model
+    from model_catalog import CatalogError, ag_chat_url, auxiliary_model, preparation_routes
     try:
         _ag_url = ag_chat_url(_tcfg.get('antigravity_url',
                                         'http://localhost:8045/v1/chat/completions'))
@@ -251,8 +250,7 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
     except (OSError, ValueError):
         pass
     selected = _pref_data.get('ai_model', '')
-    selected_provider = provider_for_model(selected, _tcfg)
-    is_ag_preferred = selected_provider == 'antigravity'
+    routes = preparation_routes(_pref_data, _tcfg)
     keys_path = os.path.join(data_dir, 'api_keys.txt')
 
     # 3. API Çağrı Fonksiyonları
@@ -296,16 +294,16 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
             print('[Termbase] KeyManager icinde hic gecerli API key yok.')
             return None
 
-        # Preparation may fall back between providers, but never use a saved,
-        # potentially retired model from the other provider.
-        if selected_provider == 'google':
+        # Never use a saved, potentially retired model from the other provider.
+        if routes == ('google',):
             resolved_model_or = selected
             km.keys = [k for k in km.keys if k.startswith('AIzaSy')]
         else:
             resolved_model_or = auxiliary_model('openrouter', _pref_data, _tcfg, keys_path)
             km.keys = [k for k in km.keys if k.startswith('sk-or-')]
         if not resolved_model_or or not km.keys:
-            print('[Termbase] Kullanılabilir OpenRouter/Google modeli ve key bulunamadı.')
+            provider_name = 'Google' if routes == ('google',) else 'OpenRouter'
+            print(f'[Termbase] Kullanılabilir {provider_name} modeli ve key bulunamadı.')
             return None
         model_gg = resolved_model_or.split('/')[-1]
 
@@ -380,21 +378,15 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
                     time.sleep(_key_switch_delay)
         return None
 
-    # 4. Yönlendirme Mantığını Çalıştır
-    if is_ag_preferred:
-        print('[Termbase] Yonlendirme: Antigravity Oncelikli.')
-        res = _try_antigravity()
+    # 4. Yönlendirme: yalnızca izin verilen hazırlık sağlayıcılarını dene.
+    for route in routes:
+        print(f'[Termbase] Yonlendirme: {route} deneniyor.')
+        res = _try_antigravity() if route == 'antigravity' else _try_keymanager()
         if res:
             return res
-        print('[Termbase] Yonlendirme: Antigravity basarisiz/bos, OpenRouter/Google deneniyor.')
-        return _try_keymanager()
-    else:
-        print('[Termbase] Yonlendirme: OpenRouter/Google Oncelikli.')
-        res = _try_keymanager()
-        if res:
-            return res
-        print('[Termbase] Yonlendirme: OpenRouter/Google basarisiz/bos, Antigravity deneniyor.')
-        return _try_antigravity()
+    if routes == ('antigravity',):
+        print('[Termbase] Antigravity basarisiz/bos; OpenRouter hazirlik yedegi kapali.')
+    return None
 
 
 # Eski _load_keys + _gemini — geriye uyumluluk icin birakildi ama artik kullanilmiyor

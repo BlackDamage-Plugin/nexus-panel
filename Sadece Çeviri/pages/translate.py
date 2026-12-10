@@ -302,6 +302,25 @@ def build_translate():
             _prov_or_html[0].on("click", _switch_to_openrouter)
             _prov_ag_html[0].on("click", _switch_to_antigravity)
 
+        # Çeviri modelinden bağımsız, AG hazırlığı için açık bir opt-in.
+        with ui.element("div").classes("card").style("padding:12px 16px"):
+            ui.html(f'<div style="font-size:11px;font-weight:700;color:{_or_blue_t}">'
+                    f'🌐 AG HAZIRLIĞINDA OPENROUTER YEDEĞİ</div>')
+            or_prep_switch = ui.switch(
+                "OpenRouter hazırlık yedeğine izin ver",
+                value=prefs.get("allow_openrouter_preparation") is True,
+            )
+            def on_or_prep_change(e):
+                prefs["allow_openrouter_preparation"] = bool(e.value)
+                save_prefs(prefs)
+            or_prep_switch.on_value_change(on_or_prep_change)
+            ui.label(
+                "Kapalı (varsayılan): AG modeli seçiliyken MediaID ve Termbase yalnızca AG'yi "
+                "dener; Fandom wiki AI adımı atlanır. Açık: AG başarısız olursa hazırlıkta "
+                "OpenRouter denenebilir (key ve canlı model gerekir). Altyazı çevirisi yine "
+                "seçili AG modelinde kalır. OpenRouter çeviri modeli seçiliyse bu ayar onu kapatmaz."
+            ).style(f"font-size:11px;color:{_muted};line-height:1.5")
+
         with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:12px"):
 
             # Sol: Aktif Seri + AI Model + DİL SEÇİMİ
@@ -586,8 +605,13 @@ def build_translate():
             _render_ag_chips()
 
             async def _load_initial_catalogs():
-                await asyncio.gather(_refresh_catalog("openrouter"),
-                                     _refresh_catalog("antigravity"))
+                # Merely viewing an AG-only setup must not query OpenRouter.
+                # Clicking its provider tile later loads the OR catalog on demand.
+                if _active_prov[0] == "antigravity":
+                    await _refresh_catalog("antigravity")
+                else:
+                    await asyncio.gather(_refresh_catalog("openrouter"),
+                                         _refresh_catalog("antigravity"))
 
             ui.timer(0.1, _load_initial_catalogs, once=True)
 
@@ -968,6 +992,18 @@ def build_translate():
         def _proc_done_watcher():
             if state.get("_proc_done"):
                 state["_proc_done"] = False
+                rc = state.pop("_worker_exit_code", None)
+                if rc != 0:
+                    # A failed worker is not a successful translation or a user stop.
+                    # Keep its preceding traceback in the log for diagnosis.
+                    state["_pending_paths"] = []
+                    prog_lbl.set_text(f"Başarısız — kod {rc if rc is not None else '?'}")
+                    start_btn.props(remove="disabled")
+                    start_btn.style("opacity:1;cursor:pointer")
+                    ui.notify(f"İşlem başarısız (kod {rc if rc is not None else '?'}). "
+                              "Nedeni için üstteki hata/traceback satırlarını inceleyin.",
+                              type="negative", timeout=7000)
+                    return
                 pending = state.get("_pending_paths", [])
                 if pending:
                     # Sonraki dosyayı otomatik başlat
@@ -992,7 +1028,7 @@ def build_translate():
                         try:
                             buf = b""
                             while True:
-                                chunk = proc.stdout.read(256)
+                                chunk = proc2.stdout.read(256)
                                 if not chunk: break
                                 buf += chunk
                                 while b"\n" in buf:
@@ -1002,9 +1038,12 @@ def build_translate():
                         except Exception as ex:
                             state["log_q"].put(f"[READER2 ERR] {ex}")
                         finally:
-                            try: proc.wait(timeout=30)
+                            try: proc2.wait(timeout=30)
                             except Exception: pass
-                            state["running"] = False; state["proc"] = None; state["_proc_done"] = True
+                            if state.get("proc") is proc2:
+                                state["log_q"].put(f"[BITTI] returncode={proc2.returncode}")
+                                state["_worker_exit_code"] = proc2.returncode
+                                state["running"] = False; state["proc"] = None; state["_proc_done"] = True
                     _th2.Thread(target=_reader2, daemon=True).start()
                 else:
                     # Tüm dosyalar bitti
@@ -1103,6 +1142,8 @@ def build_translate():
                 path = paths[0]
 
                 state["running"] = True
+                state["_proc_done"] = False
+                state["_worker_exit_code"] = None
                 _lq("=" * 56)
                 if len(paths) > 1:
                     _lq(f"[BASLATILIYOR] {len(paths)} dosya sırayla işlenecek")
@@ -1182,13 +1223,16 @@ def build_translate():
                     finally:
                         try: proc.wait(timeout=30)
                         except Exception: pass
-                        rc = proc.returncode
-                        state["log_q"].put("=" * 56)
-                        state["log_q"].put(f"[BITTI] returncode={rc}")
-                        # UI updates via flag — NOT direct call from thread
-                        state["running"] = False
-                        state["proc"]    = None
-                        state["_proc_done"] = True
+                        # A stopped or superseded process must not finish a newer run.
+                        if state.get("proc") is proc:
+                            rc = proc.returncode
+                            state["log_q"].put("=" * 56)
+                            state["log_q"].put(f"[BITTI] returncode={rc}")
+                            # UI updates via flag — NOT direct call from thread
+                            state["_worker_exit_code"] = rc
+                            state["running"] = False
+                            state["proc"]    = None
+                            state["_proc_done"] = True
 
                 threading.Thread(target=_reader, daemon=True).start()
 
@@ -1204,13 +1248,16 @@ def build_translate():
 
         def do_stop():
             proc = state.get("proc")
-            if proc:
-                try: proc.terminate()
-                except Exception: pass
+            if not state.get("running") and proc is None:
+                return  # Repeated clicks/late clicks must not claim a failed run was stopped.
             state["running"]        = False
             state["proc"]           = None
             state["_pending_paths"] = []    # Bekleyen dosyaları iptal et
             state["_proc_done"]     = False
+            state["_worker_exit_code"] = None
+            if proc:
+                try: proc.terminate()
+                except Exception: pass
             _stop_msg = "■ Durduruldu — Tekrar başlatabilirsiniz"
             log_el.push(_stop_msg)
             state.setdefault("log_lines", []).append(_stop_msg)
@@ -1234,6 +1281,8 @@ def build_translate():
             if not os.path.isfile(path) or os.path.splitext(path)[1].lower() not in ('.ass', '.srt', '.vtt'):
                 ui.notify("QA için var olan bir ASS/SRT/VTT dosyası seçin!", type="negative"); return
             state["running"] = True
+            state["_proc_done"] = False
+            state["_worker_exit_code"] = None
             for _ql in ["=" * 56, f"QA KONTROL: {path}", "=" * 56]:
                 log_el.push(_ql)
                 state.setdefault("log_lines", []).append(_ql)
@@ -1271,6 +1320,9 @@ def build_translate():
                     for _ in range(50):
                         item = _q.get_nowait()
                         if item is None:
+                            if state.get("proc") is not proc:
+                                if _timer[0]: _timer[0].cancel()
+                                return  # The user stopped or replaced this QA run.
                             rc = proc.returncode
                             if rc == 0:
                                 try:
@@ -1284,6 +1336,7 @@ def build_translate():
                             log_el.push(_done_msg)
                             state.setdefault("log_lines", []).append(_done_msg)
                             state["running"] = False; state["proc"] = None
+                            state["_worker_exit_code"] = rc
                             state["_proc_done"] = True
                             if _timer[0]: _timer[0].cancel()
                             return
@@ -1313,6 +1366,7 @@ def build_translate():
             state["running"]    = False
             state["proc"]       = None
             state["_proc_done"] = False
+            state["_worker_exit_code"] = None
             state["log_lines"]  = []   # Log gecmisini temizle
             prog.set_value(0)
             prog_lbl.set_text("")

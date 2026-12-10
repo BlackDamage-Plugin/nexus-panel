@@ -1087,9 +1087,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             #      → EN→TR tablosu termbase/ dizinine kaydedilir (TTL: 30 gün)
             #   2. Altyazi cevirisi: sadece Turkce versiyonlar + karakterler gider
             #      → Gemini onaylı Türkçe terimleri görür, tutarlı kullanır
-            # HYBRID API ROUTING:
-            #   ├─ Termbase/Glossary ön-çevirisi → OPENROUTER (api_keys.txt)
-            #   └─ Altyazı batch çevirisi        → ANTIGRAVITY (seçilen model)
+            # Hazırlık AI istekleri seçili sağlayıcıya gider. AG -> OpenRouter
+            # yedeği yalnızca kullanıcının açık izniyle; altyazı çevirisi seçili
+            # modelde kalır (MediaID/Termbase/Glossary için preparation_routes).
             if prefs.get('use_fandom_glossary', True):
                 try:
                     _gloss_title  = prefs.get('media_title', '') or prefs.get('series_title', '')

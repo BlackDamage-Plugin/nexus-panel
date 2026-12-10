@@ -133,6 +133,28 @@ def translation_choice(model: str, prefs: dict, config: dict) -> tuple[str, bool
     return model, bool(prefs.get("simple_mode", True)), f"ÖZEL MODEL → {model}"
 
 
+def preparation_routes(prefs: dict, config: dict | None = None) -> tuple[str, ...]:
+    """Allowed providers for optional MediaID/termbase/glossary AI requests.
+
+    The translation model remains on its selected provider. An AG selection
+    never reaches OpenRouter during preparation unless the user explicitly
+    opts in; this also covers legacy bare AG model IDs. OpenRouter selections
+    use OpenRouter as their primary, independently of the AG fallback switch.
+    Unrecognized/empty selections do not silently choose a paid provider.
+    """
+    model = prefs.get("ai_model", "")
+    provider = provider_for_model(model, config)
+    if not provider and model and prefs.get("ai_provider") == "antigravity" and "/" not in model:
+        provider = "antigravity"  # Pre-upgrade, bare proxy model ID.
+    if provider == "antigravity":
+        return (("antigravity", "openrouter")
+                if prefs.get("allow_openrouter_preparation") is True
+                else ("antigravity",))
+    if provider in ("openrouter", "google"):
+        return (provider,)
+    return ()
+
+
 def verify_choice(model: str, provider: str, config: dict,
                   keys_path: str | Path) -> None:
     """Fail before publishing if a selected provider no longer advertises it."""

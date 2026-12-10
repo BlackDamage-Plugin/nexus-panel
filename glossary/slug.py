@@ -419,6 +419,26 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
     """
     global _WIKI_AI_KEY_CURSOR
 
+    from model_catalog import auxiliary_model, preparation_routes
+    data_dir = _wiki_ai_data_dir()
+
+    def load_dict(filename):
+        try:
+            with open(os.path.join(data_dir, filename), encoding='utf-8') as f:
+                value = json.load(f)
+            return value if isinstance(value, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    config = load_dict('translator_config.json')
+    prefs = load_dict('user_preferences.json')
+    # This AI helper only speaks OpenRouter. Keep the deterministic Fandom/wiki
+    # discovery available, but never fetch its catalog or keys on AG-only runs.
+    if 'openrouter' not in preparation_routes(prefs, config):
+        if verbose:
+            print('[Glossary] OpenRouter hazirlik yedegi kapali; AI wiki slug adimi atlandi.')
+        return None
+
     # 1. Canlı Aday Toplama (Fandom Search API + Slugify)
     search_cands = []
     seen_slugs = set()
@@ -459,19 +479,8 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
     if not keys_list or not endpoint:
         return None
 
-    from model_catalog import auxiliary_model
-    data_dir = _wiki_ai_data_dir()
-    def load_dict(filename):
-        try:
-            with open(os.path.join(data_dir, filename), encoding='utf-8') as f:
-                value = json.load(f)
-            return value if isinstance(value, dict) else {}
-        except (OSError, ValueError):
-            return {}
-
-    config = load_dict('translator_config.json')
-    model = auxiliary_model('openrouter', load_dict('user_preferences.json'),
-                            config, os.path.join(data_dir, 'api_keys.txt'))
+    model = auxiliary_model('openrouter', prefs, config,
+                            os.path.join(data_dir, 'api_keys.txt'))
     if not model:
         return None  # No account-accessible model: leave this optional AI step off.
     endpoint = config.get('api_url') or endpoint

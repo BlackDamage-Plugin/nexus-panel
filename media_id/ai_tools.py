@@ -43,7 +43,7 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
     except Exception:
         pass
 
-    from model_catalog import CatalogError, ag_chat_url, auxiliary_model, provider_for_model
+    from model_catalog import CatalogError, ag_chat_url, auxiliary_model, preparation_routes
     try:
         _ag_url = ag_chat_url(_tcfg.get('antigravity_url',
                                         'http://localhost:8045/v1/chat/completions'))
@@ -59,7 +59,7 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
                 pref = loaded if isinstance(loaded, dict) else {}
     except (OSError, ValueError):
         pass
-    is_ag_preferred = provider_for_model(pref.get('ai_model', ''), _tcfg) == 'antigravity'
+    routes = preparation_routes(pref, _tcfg)
     keys_path = os.path.join(root_dir, 'api_keys.txt')
 
     def _try_antigravity() -> str | None:
@@ -99,7 +99,7 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
             idx = (_key_cursor + i) % total
             api_key = keys_list[idx]
             try:
-                print(f"[MediaID] OpenRouter/Google ile istek gonderiliyor (Key index: {idx}) @ {endpoint}")
+                print(f"[MediaID] OpenRouter ile istek gonderiliyor (Key index: {idx}) @ {endpoint}")
                 _headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
                 _payload = {
                     "model": model_or,
@@ -118,21 +118,20 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
                 continue
         return None
 
-    _text = None
-    if is_ag_preferred:
-        print("[MediaID] Yonlendirme: Antigravity Oncelikli.")
-        _text = _try_antigravity()
-        if not _text:
-            print("[MediaID] Yonlendirme: Antigravity basarisiz, OpenRouter/Google deneniyor.")
-            _text = _try_keymanager()
-    else:
-        print("[MediaID] Yonlendirme: OpenRouter/Google Oncelikli.")
-        _text = _try_keymanager()
-        if not _text:
-            print("[MediaID] Yonlendirme: OpenRouter/Google basarisiz, Antigravity deneniyor.")
-            _text = _try_antigravity()
-
-    return _text
+    if not routes:
+        print("[MediaID] Secili AI saglayicisi yok; AI siniflandirma atlandi.")
+        return None
+    for route in routes:
+        if route == 'google':
+            print("[MediaID] Dogrudan Google API destegi yok; opsiyonel AI atlandi.")
+            continue
+        print(f"[MediaID] Yonlendirme: {route} deneniyor.")
+        text = _try_antigravity() if route == 'antigravity' else _try_keymanager()
+        if text:
+            return text
+    if routes == ('antigravity',):
+        print("[MediaID] Antigravity basarisiz; OpenRouter hazirlik yedegi kapali, regex/API kaynaklari kullanilacak.")
+    return None
 
 
 def _ai_classify_media(filename: str):

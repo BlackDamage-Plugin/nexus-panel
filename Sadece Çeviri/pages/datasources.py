@@ -43,13 +43,16 @@ def build_datasources():
             ("tvmaze",        "📺 TVMaze",                "Dizi/TV bölüm bilgisi — özellikle yabancı diziler için",      C["YELLOW"]),
             ("tmdb",          "🎬 TMDB",                  "The Movie Database — film ve dizi meta-verisi (API key ister)",C["RED"]),
             ("ai_fill_gaps",  "🤖 AI Gap Doldur",         "Eksik meta-veriyi AI ile tamamla (ek token harcar)",          C["CYAN"]),
-            ("ai_fallback",   "🔄 AI Fallback",           "Tüm kaynaklar boş kalırsa AI'dan al — son çare modu",         C["PURPLE"]),
+            ("ai_fallback",   "🤖 Medya AI Tespiti",      "Dosya adını AI ile sınıflandırır; kaynaklar boşsa AI tekrar dener. Sağlayıcı değiştirmez.", C["PURPLE"]),
         ]
 
         with ui.element("div").classes("card").style("padding:18px 22px"):
             ui.html(f'<div class="card-title" style="color:{C["CYAN"]}">📡 MEDİA META-VERİ API\'LERİ</div>')
-            ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};margin-bottom:16px">'
+            ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};margin-bottom:8px">'
                     f'Çeviri başlamadan önce medya başlığı, tür, bölüm ismi vb. bilgiler bu kaynaklardan çekilir.</div>')
+            ui.html(f'<div style="font-size:11px;color:{C["YELLOW"]};margin-bottom:16px">'
+                    f'ℹ OpenRouter sağlayıcı yedeği burada değil: Çeviri → '
+                    f'“AG hazırlığında OpenRouter yedeği”. Medya AI Tespiti yalnızca medya AI adımını açar/kapatır.</div>')
 
             for key, label, hint, col in SOURCES:
                 _val = [bool(ms.get(key, True))]

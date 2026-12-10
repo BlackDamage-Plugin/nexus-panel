@@ -150,6 +150,7 @@ def load_prefs():
         'sub_format': 'ASS',           # ASS, SRT, VTT, ALL
         'ai_model': '',  # Seçim canlı sağlayıcı kataloğundan yapılır.
         'ai_provider': 'openrouter',
+        'allow_openrouter_preparation': False,  # AG preparation fallback is opt-in.
         'custom_api_keys_path': None,
         # Gelişmiş Çeviri Ayarları (Subtitle Edit Std)
         'source_lang': 'English',
@@ -684,8 +685,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             output_dir = source_dir  # Hata olursa kaynağa kaydet
 
     # ── Sağlayıcı/model çözümleme: kullanıcının seçimini asla sessizce değiştirme ──
-    from model_catalog import (CatalogError, provider_for_model, translation_choice,
-                               verify_choice)
+    from model_catalog import (CatalogError, preparation_routes, provider_for_model,
+                               translation_choice, verify_choice)
     model = prefs.get('ai_model', '')
     _tcfg = load_translator_config()
     model, simple_mode, _routing_info = translation_choice(model, prefs, _tcfg)
@@ -722,10 +723,14 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
         print(f"{Fore.YELLOW}[SIMPLE MODE] 15 saniye dosya arasi bekleme{Style.RESET_ALL}")
     else:
         print(f"{Fore.YELLOW}[ADVANCED MODE] Gelismis mod - Key rotation aktif{Style.RESET_ALL}")
-    # Routing kararını göster
+    # Hazırlık AI istekleri seçili altyazı sağlayıcısından bağımsız olarak
+    # yönlendirilir; AG -> OpenRouter yedeği ancak açık opt-in ile mümkündür.
     if 'ANTIGRAVITY' in _routing_info:
         print(f"{Fore.MAGENTA}[Routing] {_routing_info}{Style.RESET_ALL}")
-        print(f"{Fore.CYAN}[Routing] Hazirlik (termbase/glossary) → OpenRouter (yoksa AG fallback){Style.RESET_ALL}")
+        _prep_routes = preparation_routes(prefs, _tcfg)
+        _prep_note = ('AG → OpenRouter yedek ACIK (key + canli model gerekli)'
+                      if 'openrouter' in _prep_routes else 'yalnizca AG; OpenRouter yedek KAPALI')
+        print(f"{Fore.CYAN}[Routing] Hazirlik (MediaID/Termbase/Fandom AI): {_prep_note}{Style.RESET_ALL}")
     elif 'OPENROUTER' in _routing_info:
         print(f"{Fore.CYAN}[Routing] {_routing_info}{Style.RESET_ALL}")
     else:
@@ -1002,16 +1007,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             
             if simple_mode and prefs.get('translate', True):
                 # Her dosya için yeni translator — key listesi dosyadan taze yüklenir
-                _is_ag_model = (provider_for_model(model, _tcfg) == 'antigravity')
-
-                if _is_ag_model:
-                    print(f"{Fore.MAGENTA}╔══════════════════════════════════════════════════╗{Style.RESET_ALL}")
-                    print(f"{Fore.MAGENTA}║  ⚡ HYBRID API ROUTING AKTIF                     ║{Style.RESET_ALL}")
-                    print(f"{Fore.MAGENTA}║  ├─ Ön-çeviri (Termbase) → OpenRouter/Google    ║{Style.RESET_ALL}")
-                    print(f"{Fore.MAGENTA}║  └─ Altyazı Çevirisi     → Antigravity ({model[:20]:<20}){Style.RESET_ALL}")
-                    print(f"{Fore.MAGENTA}╚══════════════════════════════════════════════════╝{Style.RESET_ALL}")
-                else:
-                    print(f"{Fore.CYAN}[SIMPLE MODE] Yeni translator oluşturuluyor: {model}{Style.RESET_ALL}")
+                print(f"{Fore.CYAN}[SIMPLE MODE] Yeni translator oluşturuluyor: {model}{Style.RESET_ALL}")
 
                 # Create new translator with fresh key list
                 translator = SubtitleTranslator(

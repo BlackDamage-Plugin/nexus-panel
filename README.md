@@ -32,7 +32,7 @@
 ## 🪟 Windows kurulum / Windows installation
 
 **🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-`NEXUS-Setup-v0.1.0-beta.2.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
+`NEXUS-Setup-v0.1.0-beta.3.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
 `NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
 özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
 arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
@@ -41,10 +41,10 @@ Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştır
 sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.2.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.3.exe -Algorithm SHA256
 ```
 
-**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.2.exe` from
+**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.3.exe` from
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
 This **Setup.exe is the installer**; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
 Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
@@ -114,10 +114,33 @@ python -m pytest tests/ -q
   ayarlayın (proxy kök adresi veya `/v1/chat/completions` URL'si kabul edilir). Liste
   yapılandırılmış proxy'nin `/v1/models` yanıtından gelir. `↻ Modelleri Yenile`
   ile listeleri tekrar kontrol edebilirsiniz. Bağlantı kesilirse eski modeller sunulmaz.
-- `AG:<model-id>` seçimi yalnızca AG proxy'ye, `author/model-id` yalnızca OpenRouter'a gider.
-  Önceki seçimler sağlayıcı başına saklanır; artık katalogda bulunmayan model yerine canlı bir
-  seçenek seçilir. Katalog erişilemezse çeviri durur; model erişimi ve bakiye yine her istekte
-  sağlayıcı tarafından belirlenir.
+- `AG:<model-id>` seçimi altyazı çevirisini yalnızca AG proxy'ye, `author/model-id` yalnızca
+  OpenRouter'a gönderir. Önceki seçimler sağlayıcı başına saklanır; artık katalogda bulunmayan
+  model yerine canlı bir seçenek seçilir. Katalog erişilemezse çeviri durur; model erişimi ve
+  bakiye yine her istekte sağlayıcı tarafından belirlenir.
+- **AG ile OpenRouter hazırlık yedeğini aç/kapat:** **Çeviri → Aktif Çeviri API’si** kartının
+  hemen altındaki **“AG hazırlığında OpenRouter yedeği”** anahtarını kullanın. **Varsayılan
+  kapalıdır** (önceki kurulumlarda da): AG isteği başarısızsa MediaID dosya adı sınıflandırması
+  regex/açık veri kaynaklarıyla devam eder; Termbase'in AI terim çevirisi başarısızsa mevcut
+  terimler korunur; Fandom wiki için yalnızca OpenRouter kullanan AI slug adımı atlanır ama
+  deterministik wiki araması sürer. Açıkken AG hazırlık isteği başarısız olursa canlı OpenRouter
+  modeli ve key varsa yedek olarak denenir. Altyazı çevirisi **AG olarak kalır**. OpenRouter
+  çeviri modeli seçiliyse bu anahtar onu kapatmaz; OpenRouter doğrudan ana sağlayıcıdır.
+  **Veri Kaynakları → Medya AI Tespiti** bu anahtar değildir: medya AI aşamasının kendisini
+  açıp kapatır. AG seçiliyken hazırlıkta OpenRouter'a varsayılan otomatik geçiş yapan
+  `v0.1.0-beta.2` sürümünde bu yeni anahtar **henüz yoktur**.
+- Worker günlüğündeki `returncode=1` başarısız çıkışı gösterir; MediaID'nin opsiyonel AI
+  isteğinin yedek sağlayıcı bulamaması **tek başına** bu çıkışın nedeni değildir. Önceki
+  traceback/hata satırlarını (API key ve özel altyazı içeriğini gizleyerek) inceleyin.
+
+**English:** With an AG translation model selected, the **“AG preparation OpenRouter backup”**
+control directly below **Translate → Active Translation API** opts in to OpenRouter for optional
+MediaID/Termbase/Fandom AI preparation only; it is **off by default**. Switching it on never
+changes the subtitle translation model. With an OpenRouter translation model selected, OpenRouter
+remains the primary provider. The Data Sources “Media AI Detection” switch controls the metadata
+AI step, not provider routing. This control is **not present in the beta.2 installer**. A nonzero
+worker exit needs its preceding traceback; an optional MediaID fallback failure alone does not
+identify the cause.
 
 - The provider buttons fetch **separate live catalogs** (account-filtered OpenRouter when a key
   exists; otherwise a public preview, and the configured AG proxy's `/v1/models`). Offline or

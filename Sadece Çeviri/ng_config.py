@@ -141,6 +141,7 @@ def load_prefs() -> dict:
     defaults = {
         "ai_model":              "",  # Pick a model from a live provider catalog.
         "ai_provider":           "openrouter",
+        "allow_openrouter_preparation": False,  # AG -> OR optional AI preparation requires opt-in.
         "source_lang":           "English",
         "target_lang":           "Turkish",
         "batch_size":            10,

@@ -240,6 +240,38 @@ class CatalogTests(unittest.TestCase):
                     self.assertEqual(ag_named_ollama.translate_text("Hello"), "Merhaba")
                     self.assertNotIn("Authorization", keyless_post.call_args.kwargs["headers"])
 
+    def test_preparation_routes_are_explicit_and_fail_closed(self):
+        cases = (
+            ({"ai_model": "AG:gemini-current"}, ("antigravity",)),
+            ({"ai_model": "AG:gemini-current", "allow_openrouter_preparation": False}, ("antigravity",)),
+            ({"ai_model": "AG:gemini-current", "allow_openrouter_preparation": "true"}, ("antigravity",)),
+            ({"ai_model": "AG:gemini-current", "allow_openrouter_preparation": True},
+             ("antigravity", "openrouter")),
+            ({"ai_model": "gemini-current", "ai_provider": "antigravity"}, ("antigravity",)),
+            ({"ai_model": "vendor/current", "allow_openrouter_preparation": False}, ("openrouter",)),
+            ({"ai_model": "gemini-current", "ai_provider": "google"}, ()),
+            ({"ai_model": "", "ai_provider": "openrouter"}, ()),
+        )
+        for prefs, routes in cases:
+            with self.subTest(prefs=prefs):
+                self.assertEqual(catalog.preparation_routes(prefs), routes)
+        config = {"available_models": {"gemini-current": {"provider": "google"}}}
+        self.assertEqual(catalog.preparation_routes({"ai_model": "gemini-current"}, config),
+                         ("google",))
+
+    def test_preparation_opt_in_is_persisted_in_user_preferences(self):
+        import ng_config
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(ng_config, "PREFS_FILE", str(Path(tmp) / "user_preferences.json")):
+            prefs = ng_config.load_prefs()
+            self.assertIs(prefs["allow_openrouter_preparation"], False)
+            prefs["ai_model"] = "AG:gemini-current"
+            prefs["allow_openrouter_preparation"] = True
+            ng_config.save_prefs(prefs)
+            stored = ng_config.load_prefs()
+            self.assertIs(stored["allow_openrouter_preparation"], True)
+            self.assertEqual(catalog.preparation_routes(stored), ("antigravity", "openrouter"))
+
     def test_optional_media_and_termbase_ai_keep_models_on_their_provider(self):
         from media_id import ai_tools
         from termbase import paths
@@ -287,6 +319,62 @@ class CatalogTests(unittest.TestCase):
                             self.assertEqual(post.call_args.kwargs["json"]["model"], model)
                             self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], auth)
 
+    def test_ag_preparation_fallback_controls_media_and_termbase_network_calls(self):
+        import requests
+        from media_id import ai_tools
+        from termbase import paths
+
+        ag_url = "http://192.0.2.5:8045/v1/chat/completions"
+        or_url = "https://openrouter.ai/api/v1/chat/completions"
+
+        class FakeKeyManager:
+            keys = ["sk-or-test"]
+
+            def load_402_keys(self, model):
+                return set()
+
+            def get_next_available_key(self, skip_402_set=None):
+                return "sk-or-test"
+
+        def live_catalog(provider, config, keys_path):
+            return catalog.ModelCatalog(provider,
+                ("AG:proxy-live",) if provider == "antigravity" else ("vendor/live",),
+                "proxy" if provider == "antigravity" else "account")
+
+        def post(url, **kwargs):
+            if url == ag_url:
+                raise requests.Timeout("AG timeout")
+            return _Response({"choices": [{"message": {"content": "OR worked"}}]})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "api_keys.txt").write_text("sk-or-test\n")
+            (root / "translator_config.json").write_text(json.dumps({
+                "antigravity_url": ag_url, "api_url": or_url}))
+            prefs_path = root / "user_preferences.json"
+            cases = (
+                ({"ai_model": "AG:proxy-live"}, [ag_url], None, ["antigravity"]),
+                ({"ai_model": "AG:proxy-live", "allow_openrouter_preparation": False},
+                 [ag_url], None, ["antigravity"]),
+                ({"ai_model": "AG:proxy-live", "allow_openrouter_preparation": True},
+                 [ag_url, or_url], "OR worked", ["antigravity", "openrouter"]),
+                ({"ai_model": "vendor/live"}, [or_url], "OR worked", ["openrouter"]),
+            )
+            with mock.patch.dict(os.environ, {"NEXUS_USER_DIR": tmp}):
+                for prefs, urls, expected, catalogs in cases:
+                    with self.subTest(prefs=prefs):
+                        prefs_path.write_text(json.dumps(prefs))
+                        for call in (lambda: ai_tools._ai_query_direct("prompt"),
+                                     lambda: paths._call_api_with_keymanager(
+                                         "prompt", km=FakeKeyManager())):
+                            with mock.patch.object(catalog, "fetch_catalog", side_effect=live_catalog) as fetch, \
+                                 mock.patch("requests.post", side_effect=post) as request:
+                                self.assertEqual(call(), expected)
+                                self.assertEqual([c.args[0] for c in request.call_args_list], urls)
+                                self.assertEqual([c.args[0] for c in fetch.call_args_list], catalogs)
+                                if not prefs.get("allow_openrouter_preparation") and urls == [ag_url]:
+                                    self.assertTrue(all("sk-or-test" not in str(c) for c in request.call_args_list))
+
     def test_worker_key_manager_reads_user_rate_limit_with_the_keys(self):
         from translator_pkg import key_manager
         with tempfile.TemporaryDirectory() as tmp:
@@ -307,8 +395,9 @@ class CatalogTests(unittest.TestCase):
             (Path(tmp) / "api_keys.txt").write_text("AIzaSy-not-openrouter\nsk-or-demo\n")
             (Path(tmp) / "translator_config.json").write_text(json.dumps({
                 "api_url": "https://openrouter.ai/api/v1/chat/completions"}))
-            (Path(tmp) / "user_preferences.json").write_text(json.dumps({
-                "ai_model": "AG:proxy-only"}))
+            prefs_path = Path(tmp) / "user_preferences.json"
+            prefs_path.write_text(json.dumps({
+                "ai_model": "AG:proxy-only", "allow_openrouter_preparation": True}))
             with mock.patch.dict(os.environ, {"NEXUS_USER_DIR": tmp}), \
                  mock.patch.object(slug.requests, "get", return_value=_Response(status=503)), \
                  mock.patch.object(slug, "_check_wiki_and_get_real_slug", return_value="valid-wiki"), \
@@ -325,6 +414,34 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(post.call_args.kwargs["json"]["model"], "vendor/current")
                 self.assertEqual(post.call_args.kwargs["headers"]["Authorization"],
                                  "Bearer sk-or-demo")
+            # With AG selected and the default (off), not even the Fandom
+            # candidate request or the OR key/catalog lookup may happen.
+            prefs_path.write_text(json.dumps({"ai_model": "AG:proxy-only"}))
+            with mock.patch.dict(os.environ, {"NEXUS_USER_DIR": tmp}), \
+                 mock.patch.object(slug.requests, "get") as get, \
+                 mock.patch.object(slug.requests, "post") as post, \
+                 mock.patch.object(slug, "_get_all_api_keys") as keys, \
+                 mock.patch.object(catalog, "fetch_catalog") as fetch:
+                self.assertIsNone(slug._ai_find_wiki_slug("Example"))
+                get.assert_not_called()
+                post.assert_not_called()
+                keys.assert_not_called()
+                fetch.assert_not_called()
+            # Selecting OR as the translation model makes it the primary
+            # preparation provider; the AG-only fallback switch does not hide it.
+            prefs_path.write_text(json.dumps({"ai_model": "vendor/current",
+                                              "allow_openrouter_preparation": False}))
+            with mock.patch.dict(os.environ, {"NEXUS_USER_DIR": tmp}), \
+                 mock.patch.object(slug.requests, "get", return_value=_Response(status=503)), \
+                 mock.patch.object(slug, "_check_wiki_and_get_real_slug", return_value="valid-wiki"), \
+                 mock.patch.object(catalog, "fetch_catalog", return_value=catalog.ModelCatalog(
+                     "openrouter", ("vendor/current",), "account")) as fetch, \
+                 mock.patch.object(slug.requests, "post", return_value=_Response({
+                     "choices": [{"message": {"content": '{"best_slug":"valid-wiki"}'}}]
+                 })) as post:
+                self.assertEqual(slug._ai_find_wiki_slug("Example"), "valid-wiki")
+                fetch.assert_called_once()
+                post.assert_called_once()
             with mock.patch.dict(os.environ, {"NEXUS_USER_DIR": tmp}), \
                  mock.patch.object(slug.requests, "get", return_value=_Response(status=503)), \
                  mock.patch.object(catalog, "fetch_catalog", side_effect=catalog.CatalogError("offline")), \
@@ -354,6 +471,105 @@ class CatalogTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("nicegui"), "NiceGUI is not installed")
 class NiceGUIModelSelectorTests(unittest.TestCase):
+    def test_ag_preparation_switch_is_visible_persisted_and_catalog_is_lazy(self):
+        from nicegui import ui
+        from nicegui.elements.html import Html
+        from nicegui.elements.switch import Switch
+        from pages import translate
+        from pages.helpers import state
+
+        old = state["prefs"], state["glossary"]
+        state["prefs"] = {"ai_model": "AG:proxy-live", "ai_provider": "antigravity"}
+        state["glossary"] = {}
+        container = ui.element("div")
+
+        def live_catalog(provider, config, keys):
+            return catalog.ModelCatalog(provider,
+                ("AG:proxy-live",) if provider == "antigravity" else ("vendor/live",),
+                "proxy" if provider == "antigravity" else "account")
+
+        async def scenario():
+            timers = []
+            with mock.patch.object(translate.ui, "timer", side_effect=lambda *a, **kw: timers.append(a[1])), \
+                 mock.patch.object(translate, "fetch_catalog", side_effect=live_catalog) as fetch, \
+                 mock.patch.object(translate, "save_prefs") as save:
+                with container:
+                    translate.build_translate()
+                switch = next(e for e in container.descendants() if isinstance(e, Switch)
+                              and "OpenRouter hazırlık yedeğine izin ver" in e.text)
+                self.assertFalse(switch.value)
+                self.assertTrue(any(isinstance(e, Html) and "AG HAZIRLIĞINDA OPENROUTER YEDEĞİ" in e.content
+                                    for e in container.descendants()))
+                initial = next(t for t in timers if t.__name__ == "_load_initial_catalogs")
+                with container:
+                    await initial()
+                self.assertEqual([c.args[0] for c in fetch.call_args_list], ["antigravity"])
+                self.assertEqual(catalog.preparation_routes(state["prefs"]), ("antigravity",))
+                with container:
+                    switch.set_value(True)
+                self.assertTrue(state["prefs"]["allow_openrouter_preparation"])
+                self.assertEqual(catalog.preparation_routes(state["prefs"]),
+                                 ("antigravity", "openrouter"))
+                save.assert_called()
+                with container:
+                    switch.set_value(False)
+                self.assertEqual(catalog.preparation_routes(state["prefs"]), ("antigravity",))
+                # OR tile still allows explicit model selection even with AG
+                # preparation fallback off; its catalog is fetched on click.
+                or_btn = next(e for e in container.descendants() if isinstance(e, Html)
+                              and "Ücretsiz / ücretli keyler" in e.content)
+                click = next(l.handler for l in or_btn._event_listeners.values() if l.type == "click")
+                with container:
+                    await click()
+                self.assertEqual(fetch.call_args_list[-1].args[0], "openrouter")
+                self.assertEqual(catalog.preparation_routes(state["prefs"]), ("openrouter",))
+
+        try:
+            asyncio.run(scenario())
+        finally:
+            state["prefs"], state["glossary"] = old
+
+    def test_failed_worker_is_not_mislabeled_success_or_stopped_twice(self):
+        from nicegui import ui
+        from nicegui.elements.html import Html
+        from pages import translate
+        from pages.helpers import state
+
+        old = dict(state)
+        state["prefs"] = {"ai_model": "AG:proxy-live", "ai_provider": "antigravity"}
+        state["glossary"] = {}
+        state["log_lines"] = []
+        state["log_q"] = None
+        container = ui.element("div")
+        timers = []
+
+        async def scenario():
+            with mock.patch.object(translate.ui, "timer", side_effect=lambda *a, **kw: timers.append(a[1])), \
+                 mock.patch.object(translate, "save_prefs"):
+                with container:
+                    translate.build_translate()
+                watcher = next(t for t in timers if t.__name__ == "_proc_done_watcher")
+                stop = next(e for e in container.descendants() if e.tag == "button" and any(
+                    isinstance(c, Html) and "Durdur" in c.content for c in e.default_slot.children))
+                stop_click = next(l.handler for l in stop._event_listeners.values() if l.type == "click")
+                state.update({"_proc_done": True, "_worker_exit_code": 1,
+                              "_pending_paths": [], "running": False, "proc": None})
+                with mock.patch.object(translate.ui, "notify") as notify, \
+                     mock.patch.object(translate.ui, "run_javascript"):
+                    with container:
+                        watcher()
+                        stop_click()
+                        stop_click()
+                    notify.assert_called_once()
+                    self.assertEqual(notify.call_args.kwargs["type"], "negative")
+                    self.assertIn("kod 1", notify.call_args.args[0])
+                    self.assertFalse(any("Durduruldu" in line for line in state["log_lines"]))
+        try:
+            asyncio.run(scenario())
+        finally:
+            state.clear()
+            state.update(old)
+
     def test_buttons_chips_refresh_and_offline_state_keep_catalogs_separate(self):
         from nicegui import ui
         from nicegui.elements.html import Html
