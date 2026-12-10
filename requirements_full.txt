@@ -1,0 +1,41 @@
+# Altyazı Çeviri Paneli (NEXUS PRO) — Tam Bağımlılık Listesi
+# Kurulum: pip install -r requirements_full.txt
+
+# ── Arayüz (NiceGUI + Native Pencere) ──
+nicegui>=1.4.0
+fastapi>=0.104.0
+uvicorn>=0.24.0
+pywebview>=5.0.0
+httpx>=0.25.0
+
+# ── Ağ & Dayanıklılık ──
+requests>=2.31.0
+tenacity>=8.2.0
+pybreaker>=1.0.0
+diskcache>=5.6.0
+
+# ── Altyazı İşleme & ASS/SRT ──
+pysubs2>=1.6.0
+ass-tag-parser>=2.4.0
+pyonfx>=0.9.10
+srt-equalizer>=0.1.9
+fonttools>=4.40.0
+charset-normalizer>=3.3.0
+ftfy>=6.1.0
+
+# ── Dil, Romaji & Terim Tespiti ──
+lingua-language-detector>=2.0.0
+wordfreq>=3.0.0
+unicodedataplus>=15.0.0
+rapidfuzz>=3.5.0
+flashtext>=2.7
+pyahocorasick>=2.0.0
+pykakasi>=2.2.0
+jaconv>=0.3.4
+fugashi>=1.3.0
+unidic-lite>=1.0.8
+
+# ── Terminal & İlerleme ──
+colorama>=0.4.6
+tqdm>=4.66.0
+rich>=13.7.0

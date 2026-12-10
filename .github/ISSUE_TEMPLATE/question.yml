@@ -1,0 +1,17 @@
+name: 🌱 Soru / Question
+description: Nasıl yapılır? Kullanım sorusu / How do I...? Usage question
+title: "[Soru]: "
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Sorunuz / Your question
+      description: Mümkünse bağlam ekleyin (ne denediniz, ne bekliyordunuz)
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Bakmış olduğunuz doküman / Docs you checked
+      placeholder: "README.md, CONTRIBUTING.md, ..."

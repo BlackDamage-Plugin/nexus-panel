@@ -1,0 +1,43 @@
+name: 🐛 Hata Bildirimi / Bug report
+description: Bir hata gördünüz — panel, çeviri veya QA ile ilgili / Something broke — panel, translation or QA
+title: "[Bug]: "
+labels: ["bug", "needs-reproduction"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Teşekkürler! Ne kadar detay verirseniz o kadar hızlı çözeriz. 🙏
+        Thanks! The more detail, the faster we fix it.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: Ne oldu? / What happened?
+      description: Beklenen davranış vs gerçekleşen davranış / Expected vs actual
+      placeholder: "Bekleniyordu: ... / Gerçekleşen: ..."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Adımlar / Steps to reproduce
+      description: 1. ... 2. ... 3. ...
+    validations:
+      required: true
+  - type: input
+    id: file
+    attributes:
+      label: Altyazı dosyası / Subtitle file
+      description: Format (.ass/.srt/.vtt), satır sayısı, varsa örnek satır (kişisel veriyi temizleyin)
+      placeholder: ".ass, 480 satır, {\\i1}örnek{\\i0}"
+  - type: input
+    id: version
+    attributes:
+      label: Sürüm / Version
+      placeholder: "v1.0.0 veya commit SHA"
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Kontroller / Checks
+      options:
+        - label: Son testleri çalıştırdım ve golden testler yeşil / I ran the tests and golden tests are green
+        - label: Bu bir güvenlik açığı değil (değilse SECURITY.md kullanın) / This is not a security issue (use SECURITY.md if it is)
