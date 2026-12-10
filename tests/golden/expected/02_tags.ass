@@ -1,0 +1,24 @@
+﻿[Script Info]
+; Golden fixture 02 — formatlı satırlar: etiket koruma testi (sentetik)
+Title: Golden 02 Tags
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,40,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\i1}Geldi yolu kapıdan geçti görüldü zamanla birlikte çünkü.{\i0}
+Dialogue: 0,0:00:03.00,0:00:05.00,Default,,0,0,0,,{\b1}Geldi yolu kapıdan!{\b0}
+Dialogue: 0,0:00:05.00,0:00:07.00,Default,,0,0,0,,{\c&H0000FF&}Geldi yolu kapıdan geçti görüldü zamanla birlikte.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:07.00,0:00:09.00,Default,,0,0,0,,{\pos(960,900)}Geldi yolu kapıdan geçti görüldü zamanla.
+Dialogue: 0,0:00:09.00,0:00:11.00,Default,,0,0,0,,{\an8}Geldi yolu kapıdan geçti görüldü zamanla.
+Dialogue: 0,0:00:11.00,0:00:13.00,Default,,0,0,0,,{\blur2}Geldi yolu kapıdan geçti görüldü zamanla birlikte çünkü şöyle.
+Dialogue: 0,0:00:13.00,0:00:15.00,Default,,0,0,0,,{\fs24}Geldi yolu kapıdan geçti görüldü zamanla birlikte.
+Dialogue: 0,0:00:15.00,0:00:17.00,Default,,0,0,0,,{\an5\pos(960,540)}Geldi yolu kapıdan geçti görüldü zamanla birlikte.
+Dialogue: 0,0:00:17.00,0:00:19.00,Default,,0,0,0,,Geldi yolu kapıdan geçti görüldü\Nzamanla\Nbirlikte çünkü şöyle gördüm.

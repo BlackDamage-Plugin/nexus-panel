@@ -112,13 +112,17 @@ def _load():
                         freq_words.add(word)
         _FREQ_SET = frozenset(freq_words)
 
-    # Cache'i kaydet
+    # Cache'i kaydet — SADECE dosya yoksa oluştur.
+    # [G10 FIX] Mevcut pkl'i asla ezme: önceki kod her yüklemede dosyayı
+    # yeniden yazıyordu ve repo'da olmayan tr_words_frequency.txt nedeniyle
+    # 8.6MB'lik orijinal veri 825KB'ye düşüp içerik kalıcı bozuluyordu.
     combined = _WIKI_SET | _FREQ_SET
-    try:
-        with open(_PKL_FILE, 'wb') as f:
-            pickle.dump((_WIKI_SET, _FREQ_SET), f, protocol=4)
-    except Exception:
-        pass
+    if not os.path.exists(_PKL_FILE):
+        try:
+            with open(_PKL_FILE, 'wb') as f:
+                pickle.dump((_WIKI_SET, _FREQ_SET), f, protocol=4)
+        except Exception:
+            pass
 
     _LOADED = True
 
