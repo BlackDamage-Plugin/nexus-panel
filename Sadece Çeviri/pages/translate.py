@@ -10,14 +10,15 @@ from ng_config import (
     C, SCRIPT_TRANSLATOR, SCRIPT_QA, SCRIPT_GLOSSARY,
     GLOSSARY_FILE, PREFS_FILE, PARENT_DIR, BASE_DIR,
     api_counts, load_glossary, total_terms, load_prefs, save_prefs,
-    get_models, REPORTS_CENTRAL_DIR, collect_html_reports,
+    load_trans_cfg, API_FILE, REPORTS_CENTRAL_DIR, collect_html_reports,
     worker_command, prepare_worker_env,
 )
 from pages.helpers import get_prefs, get_glossary, state, nbtn
+from model_catalog import (CatalogError, fetch_catalog, provider_for_model,
+                           preferred_model, remember_model)
 
 def build_translate():
     prefs  = get_prefs()
-    models = get_models()
     log_box = [None]
 
     # log_q: thread-safe queue, her zaman hazir
@@ -114,21 +115,20 @@ def build_translate():
         _ag_magenta_t = "#d946ef"
         _or_blue_t    = "#3b82f6"
 
-        # Mevcut sağlayıcıyı tespit et
-        def _detect_current_provider():
-            try:
-                from ng_config import load_trans_cfg as _ltc_p
-                _cfg_p = _ltc_p()
-                _avail_p = _cfg_p.get("available_models", {})
-                _cur_m   = prefs.get("ai_model", "")
-                if (_avail_p.get(_cur_m, {}).get("provider") == "antigravity"
-                        or _cur_m.startswith("AG:")):
-                    return "antigravity"
-            except Exception:
-                pass
-            return "openrouter"
-
-        _active_prov = [_detect_current_provider()]  # mutable list
+        # Eski, öneksiz AG seçimlerini de tanı; yeni seçimler AG: ile saklanır.
+        _saved_provider = provider_for_model(prefs.get("ai_model", ""), load_trans_cfg())
+        _active_prov = [_saved_provider if _saved_provider in ("openrouter", "antigravity")
+                        else prefs.get("ai_provider", "openrouter")]
+        if _active_prov[0] not in ("openrouter", "antigravity"):
+            _active_prov[0] = "openrouter"
+        # Kataloglar sadece bu sayfada ve kısa süreli bellekte tutulur. JSON'daki
+        # eski modeller ağ/proxy erişilemezken seçenek olarak gösterilmez.
+        _catalogs = {"openrouter": (), "antigravity": ()}
+        _catalog_scope = {}
+        _catalog_checked_at = {}
+        _catalog_loading = {}  # provider -> asyncio.Event (also synchronizes rapid clicks)
+        _catalog_invalid = set()  # URL/key changed during an in-flight request
+        _catalog_errors = {}
 
         def _make_prov_style(prov, active):
             if prov == active:
@@ -164,7 +164,7 @@ def build_translate():
                 f'<div style="{_ag_s}">'
                 f'<div style="font-size:16px;margin-bottom:2px">⚡</div>'
                 f'<div style="font-size:11px;font-weight:800;color:{_ag_col};letter-spacing:0.5px">Antigravity</div>'
-                f'<div style="font-size:9px;color:#9ca3af;margin-top:1px">43 hesap · yerel proxy</div>'
+                f'<div style="font-size:9px;color:#9ca3af;margin-top:1px">Yerel proxy · canlı katalog</div>'
                 f'</div>'
             )
             # Badge
@@ -192,65 +192,112 @@ def build_translate():
             _prov_badge[0] = ui.html("")
             _render_prov_html(_active_prov[0])
 
-            # OpenRouter seç
-            def _switch_to_openrouter():
-                from ng_config import save_prefs as _sp5, load_trans_cfg as _ltc5
-                _cfg5   = _ltc5()
-                _avail5 = _cfg5.get("available_models", {})
-                # İlk OpenRouter modelini bul
-                _or_model = next(
-                    (k for k, v in _avail5.items()
-                     if isinstance(v, dict) and v.get("provider") in ("openrouter", "google")),
-                    prefs.get("ai_model", "google/gemini-2.0-flash-001")
-                )
-                # OpenRouter'da model yoksa mevcut modeli koru
-                if not _or_model or _avail5.get(_or_model, {}).get("provider") == "antigravity":
-                    _or_model = "google/gemini-2.0-flash-001"
-                prefs["ai_model"]            = _or_model
-                prefs["simple_mode"]         = True
-                prefs["account_rpm_limit"]   = 20
-                prefs["batch_delay_seconds"] = 3.0
-                _sp5(prefs)
-                model_sel.set_value(_or_model)
-                rpm_lbl.set_text("20"); rpm_sl.set_value(20)
-                bdel_lbl.set_text("3.0"); bdel_sl.set_value(3.0)
-                _active_prov[0] = "openrouter"
-                _render_prov_html("openrouter")
-                ui.notify("🌐 OpenRouter aktif — normal ayarlar yüklendi", type="info", timeout=3000)
-
-            # Antigravity seç
-            def _switch_to_antigravity():
-                from ng_config import save_prefs as _sp6, load_trans_cfg as _ltc6
-                _cfg6   = _ltc6()
-                _avail6 = _cfg6.get("available_models", {})
-                _act6   = _cfg6.get("active_model_id", "").replace("AG:", "")
-                # Tercih: active_model_id > gemini-2.5-flash > ilk AG model
-                _ag_model = (
-                    _act6 if (_act6 and _avail6.get(_act6, {}).get("provider") == "antigravity")
-                    else next(
-                        (k for k, v in _avail6.items()
-                         if isinstance(v, dict) and v.get("provider") == "antigravity"
-                         and "flash" in k and "lite" not in k),
-                        next((k for k, v in _avail6.items()
-                              if isinstance(v, dict) and v.get("provider") == "antigravity"), None)
-                    )
-                )
-                if not _ag_model:
-                    ui.notify("Antigravity modeli bulunamadı — translator_config.json kontrol edin",
-                              type="warning", timeout=4000)
+            def _show_catalog(provider):
+                """Render only this provider's verified IDs; never retain a stale value."""
+                if provider != _active_prov[0]:
                     return
-                prefs["ai_model"]            = _ag_model
-                prefs["simple_mode"]         = False
-                prefs["account_rpm_limit"]   = 8
-                prefs["batch_delay_seconds"] = 2.5
-                _sp6(prefs)
-                model_sel.set_value(_ag_model)
-                rpm_lbl.set_text("8");   rpm_sl.set_value(8)
-                bdel_lbl.set_text("2.5"); bdel_sl.set_value(2.5)
-                _active_prov[0] = "antigravity"
-                _render_prov_html("antigravity")
-                ui.notify(f"⚡ Antigravity aktif → {_ag_model} (RPM=8, Delay=2.5sn)",
-                          type="positive", timeout=4000)
+                choices = _catalogs[provider]
+                model_sel.options = list(choices)
+                chosen = preferred_model(provider, choices, prefs, load_trans_cfg())
+                model_sel.set_value(chosen)
+                model_sel.props(remove="disable") if choices else model_sel.props("disable")
+                model_sel.update()
+                if provider in _catalog_loading:
+                    model_status.set_text("Model kataloğu yükleniyor…")
+                    return
+                if provider in _catalog_errors:
+                    model_status.set_text(_catalog_errors[provider] + " — Yenile ile tekrar deneyin.")
+                elif not choices:
+                    model_status.set_text("Bu sağlayıcıda kullanılabilir metin/sohbet modeli yok.")
+                elif _catalog_scope[provider] == "public":
+                    model_status.set_text(f"OpenRouter genel kataloğu: {len(choices)} model. Hesap erişimi için API key ekleyin.")
+                else:
+                    label = "OpenRouter hesabı" if provider == "openrouter" else "AG proxy"
+                    model_status.set_text(f"{label}: {len(choices)} güncel metin/sohbet modeli.")
+                remember_model(prefs, provider, chosen, load_trans_cfg())
+                save_prefs(prefs)
+                _render_ag_chips()
+
+            async def _refresh_catalog(provider, *, force=False):
+                import time
+                if provider in _catalog_loading:
+                    if force:
+                        _catalog_invalid.add(provider)
+                    await _catalog_loading[provider].wait()
+                    if force:
+                        await _refresh_catalog(provider, force=True)
+                    else:
+                        _show_catalog(provider)
+                    return
+                if (not force and provider in _catalog_checked_at
+                        and time.monotonic() - _catalog_checked_at[provider] < 120):
+                    _show_catalog(provider)
+                    return
+                finished = asyncio.Event()
+                _catalog_loading[provider] = finished
+                if provider == _active_prov[0]:
+                    remember_model(prefs, provider, None, load_trans_cfg())
+                    save_prefs(prefs)  # Do not leave an unverified model active during refresh.
+                _catalogs[provider] = ()  # A failed refresh must not leave stale choices active.
+                _catalog_checked_at.pop(provider, None)
+                _catalog_scope.pop(provider, None)
+                _catalog_errors.pop(provider, None)
+                _show_catalog(provider)
+                try:
+                    catalog = await asyncio.to_thread(fetch_catalog, provider, load_trans_cfg(), API_FILE)
+                    if provider not in _catalog_invalid:
+                        _catalogs[provider] = catalog.models
+                        _catalog_scope[provider] = catalog.scope
+                        _catalog_checked_at[provider] = time.monotonic()
+                except CatalogError as exc:
+                    if provider not in _catalog_invalid:
+                        _catalog_errors[provider] = str(exc)
+                except Exception:
+                    if provider not in _catalog_invalid:
+                        _catalog_errors[provider] = "Model kataloğu alınamadı"
+                finally:
+                    _catalog_loading.pop(provider)
+                    _catalog_invalid.discard(provider)
+                    finished.set()
+                    _show_catalog(provider)
+                    if provider == "antigravity" and _active_prov[0] != provider:
+                        _render_ag_chips()
+
+            def _apply_provider_limits(provider):
+                # Mevcut toggle davranışı: AG proxy için düşük RPM ve advanced mod.
+                ag = provider == "antigravity"
+                prefs["simple_mode"] = not ag
+                prefs["account_rpm_limit"] = 8 if ag else 20
+                prefs["batch_delay_seconds"] = 2.5 if ag else 3.0
+                save_prefs(prefs)
+                rpm_lbl.set_text(str(prefs["account_rpm_limit"]))
+                rpm_sl.set_value(prefs["account_rpm_limit"])
+                bdel_lbl.set_text(str(prefs["batch_delay_seconds"]))
+                bdel_sl.set_value(prefs["batch_delay_seconds"])
+
+            async def _switch_provider(provider):
+                _active_prov[0] = provider
+                _render_prov_html(provider)
+                # Clearing the active model prevents the worker from accidentally
+                # using the previous provider while the new catalog is in flight.
+                remember_model(prefs, provider, None, load_trans_cfg())
+                save_prefs(prefs)
+                await _refresh_catalog(provider)
+                if _active_prov[0] != provider:
+                    return  # A slower request must not override a newer click.
+                if model_sel.value:
+                    _apply_provider_limits(provider)
+                    ui.notify(f"{'⚡ Antigravity' if provider == 'antigravity' else '🌐 OpenRouter'} aktif: {model_sel.value}",
+                              type="positive", timeout=3000)
+                else:
+                    ui.notify("Model listesi boş/erişilemiyor; bağlantıyı kontrol edip yenileyin.",
+                              type="warning", timeout=4000)
+
+            async def _switch_to_openrouter():
+                await _switch_provider("openrouter")
+
+            async def _switch_to_antigravity():
+                await _switch_provider("antigravity")
 
             _prov_or_html[0].on("click", _switch_to_openrouter)
             _prov_ag_html[0].on("click", _switch_to_antigravity)
@@ -279,12 +326,40 @@ def build_translate():
                 with ui.element("div"):
                     _c2 = C["CYAN"]
                     ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_c2};margin-bottom:6px">🤖 AI MODELİ</div>')
-                    model_sel = ui.select(options=models, value=prefs.get("ai_model", models[0]), label="").style("width:100%")
+                    model_sel = ui.select(options=[], value=None, label="", with_input=True).style("width:100%")
+                    model_sel.props("disable")  # Live catalog must arrive before selecting.
+                    model_status = ui.label("Model kataloğu yükleniyor…").style(
+                        f"font-size:10px;color:{_muted};margin-top:4px")
                     def on_model_change(e):
-                        from ng_config import save_prefs as _sp
-                        v = e.args if isinstance(e.args, str) else model_sel.value
-                        if v: prefs["ai_model"] = v; _sp(prefs)
+                        # NiceGUI's built-in handler maps the client's option
+                        # *index* to the current list. An event queued before a
+                        # provider switch can therefore map to a different model.
+                        value = model_sel.value
+                        event_args = e.args
+                        if isinstance(event_args, dict):
+                            label = event_args.get("label")
+                        elif isinstance(event_args, str):
+                            label = event_args
+                        else:
+                            label = value
+                        provider = _active_prov[0]
+                        if label != value:
+                            model_sel.set_value(preferred_model(
+                                provider, _catalogs[provider], prefs, load_trans_cfg()))
+                            return
+                        if value not in _catalogs[provider]:
+                            if value is not None:
+                                model_sel.set_value(preferred_model(
+                                    provider, _catalogs[provider], prefs, load_trans_cfg()))
+                            return  # Includes programmatic clears and stale client events.
+                        remember_model(prefs, provider, value)
+                        if provider == "antigravity":
+                            prefs["simple_mode"] = False
+                        save_prefs(prefs)
+                        _render_ag_chips()
                     model_sel.on("update:model-value", on_model_change)
+                    nbtn("↻ Modelleri Yenile", click=lambda: _refresh_catalog(_active_prov[0], force=True),
+                         variant="ghost", size="sm")
                 # ── DİL SEÇİMİ (sola taşındı) ───────────────────────────────
                 with ui.element("div"):
                     ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_green};margin-bottom:6px">🌍 DİL SEÇİMİ</div>')
@@ -345,7 +420,7 @@ def build_translate():
                     with ui.element("div").style("display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"):
                         ui.html(f'<span style="font-size:10px;font-weight:700;color:#ef4444">🔴 API LİMİT (RPM)</span>')
                         rpm_lbl = ui.label(str(prefs.get("account_rpm_limit", 20))).style("font-size:13px;font-weight:800;color:#ef4444")
-                    rpm_sl = ui.slider(min=10, max=200, step=5, value=prefs.get("account_rpm_limit", 20)).style("width:100%")
+                    rpm_sl = ui.slider(min=1, max=200, step=1, value=prefs.get("account_rpm_limit", 20)).style("width:100%")
                     def on_rpm_change(e):
                         from ng_config import save_prefs as _sp
                         v = int(e.args); rpm_lbl.set_text(str(v))
@@ -355,7 +430,7 @@ def build_translate():
 
 
         # ── ANTİGRAVİTY PANEL ────────────────────────────────────────────────────
-        import requests as _req_ag, threading as _th_ag, json as _json_ag
+        import requests as _req_ag
         _ag_magenta   = "#d946ef"
         _ag_magenta_d = "rgba(217,70,239,0.15)"
 
@@ -388,58 +463,44 @@ def build_translate():
                 )
 
             # ── AG Durum Kontrolü ───────────────────────────────────────────
-            def _check_ag_status():
-                try:
-                    from ng_config import load_trans_cfg as _ltc2
-                    _cfg2 = _ltc2()
-                    _url2 = _cfg2.get("antigravity_url","http://localhost:8045/v1/chat/completions")
-                    _health = _url2.replace("/v1/chat/completions","").replace("/v1","") + "/health"
-                    r = _req_ag.get(_health, timeout=3)
-                    if r.status_code in (200, 404):
-                        # 404 da olsa servis çalışıyor demektir (bazı sürümler /health yok)
-                        _data = {}
-                        try: _data = r.json()
-                        except Exception: pass
-                        n_acc = _data.get("accounts", _data.get("count", ""))
-                        _ag_status_dot[0].set_content(
-                            '<span id="ag-dot" style="width:9px;height:9px;border-radius:50%;'
-                            'background:#10b981;display:inline-block;box-shadow:0 0 6px #10b981"></span>'
-                        )
-                        _ag_status_lbl[0].set_text("Çalışıyor ✓")
-                        _ag_status_lbl[0].style(f"font-size:10px;color:#10b981;font-weight:700")
-                        if n_acc:
-                            _ag_acct_lbl[0].set_text(f"🔑 {n_acc} hesap aktif")
-                    else:
-                        raise ConnectionError(f"HTTP {r.status_code}")
-                except Exception:
-                    # Servis yok → Antigravity'nin /v1/models endpoint'ini dene
-                    try:
-                        from ng_config import load_trans_cfg as _ltc3
-                        _cfg3 = _ltc3()
-                        _url3 = _cfg3.get("antigravity_url","http://localhost:8045/v1/chat/completions")
-                        _models_url = _url3.replace("/chat/completions","").rstrip("/") + "/models"
-                        r2 = _req_ag.get(_models_url, timeout=3,
-                                         headers={"Authorization":f"Bearer {_cfg3.get('antigravity_api_key','')}"})
-                        if r2.status_code == 200:
-                            _ag_status_dot[0].set_content(
-                                '<span id="ag-dot" style="width:9px;height:9px;border-radius:50%;'
-                                'background:#10b981;display:inline-block;box-shadow:0 0 6px #10b981"></span>'
-                            )
-                            _ag_status_lbl[0].set_text("Çalışıyor ✓")
-                            _ag_status_lbl[0].style(f"font-size:10px;color:#10b981;font-weight:700")
-                            return
-                    except Exception:
-                        pass
-                    _ag_status_dot[0].set_content(
-                        '<span id="ag-dot" style="width:9px;height:9px;border-radius:50%;'
-                        'background:#ef4444;display:inline-block"></span>'
-                    )
-                    _ag_status_lbl[0].set_text("Çalışmıyor — Antigravity Manager'ı başlatın")
-                    _ag_status_lbl[0].style("font-size:10px;color:#ef4444;font-weight:600")
-                    _ag_acct_lbl[0].set_text("")
+            async def _check_ag_status():
+                from model_catalog import ag_models_url
 
-            # Arkaplanda kontrol et (UI thread'ini bloklamasın)
-            _th_ag.Thread(target=_check_ag_status, daemon=True).start()
+                def probe():
+                    cfg = load_trans_cfg()
+                    try:
+                        url = ag_models_url(cfg.get("antigravity_url", ""))
+                        key = cfg.get("antigravity_api_key", "")
+                        headers = {"Authorization": f"Bearer {key}"} if key else {}
+                        response = _req_ag.get(url, timeout=3, headers=headers)
+                        if response.status_code != 200:
+                            return False, None
+                        # /health is optional; show account count only if supplied.
+                        health = url.rsplit("/v1/models", 1)[0] + "/health"
+                        try:
+                            data = _req_ag.get(health, timeout=2).json()
+                            count = data.get("accounts", data.get("count")) if isinstance(data, dict) else None
+                            if isinstance(count, (list, dict)):
+                                count = len(count)
+                            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+                                count = None  # Never render proxy account details in the UI.
+                        except Exception:
+                            count = None
+                        return True, count
+                    except Exception:
+                        return False, None
+
+                online, accounts = await asyncio.to_thread(probe)
+                color = "#10b981" if online else "#ef4444"
+                _ag_status_dot[0].set_content(
+                    f'<span id="ag-dot" style="width:9px;height:9px;border-radius:50%;'
+                    f'background:{color};display:inline-block"></span>')
+                _ag_status_lbl[0].set_text(
+                    "Çalışıyor ✓" if online else "Model kataloğu erişilemiyor — proxy/key kontrol edin")
+                _ag_status_lbl[0].style(f"font-size:10px;color:{color};font-weight:600")
+                _ag_acct_lbl[0].set_text(f"🔑 {accounts} hesap aktif" if accounts else "")
+
+            ui.timer(0.2, _check_ag_status, once=True)
 
             # ── API Ayarları (2 sütun) ─────────────────────────────────────
             with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px"):
@@ -451,10 +512,12 @@ def build_translate():
                         f"width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;"
                         f"border:1px solid {_ag_magenta}44;border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace"
                     )
-                    def on_ag_url_change(e):
+                    async def on_ag_url_change(e):
                         v = ag_url_inp.value.strip()
                         if v:
                             _cfg = _ltc_ag(); _cfg["antigravity_url"] = v; _stc_ag(_cfg)
+                            await asyncio.gather(_refresh_catalog("antigravity", force=True),
+                                                 _check_ag_status())
                     ag_url_inp.on("blur", on_ag_url_change)
 
                 with ui.element("div"):
@@ -465,64 +528,75 @@ def build_translate():
                         f"width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;"
                         f"border:1px solid {_ag_magenta}44;border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace"
                     )
-                    def on_ag_key_change(e):
+                    async def on_ag_key_change(e):
                         v = ag_key_inp.value.strip()
-                        if v and "..." not in v:  # Maskelenmiş değer değilse kaydet
+                        if "..." not in v:  # Maskelenmiş değer değilse kaydet; boşaltmak da mümkün.
                             _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = v; _stc_ag(_cfg)
+                            await asyncio.gather(_refresh_catalog("antigravity", force=True),
+                                                 _check_ag_status())
                     ag_key_inp.on("blur", on_ag_key_change)
 
-            # ── AG Model Hızlı Seç ─────────────────────────────────────────
+            # ── AG Model Hızlı Seç (yalnızca canlı proxy kataloğundan) ───
             ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:6px;letter-spacing:1px">🤖 AG MODEL HIZLI SEÇ</div>')
-            _ag_model_map = {
-                "⚡ Gemini 2.5 Flash (Hızlı)":           "gemini-2.5-flash",
-                "🧠 Gemini 2.5 Pro (Kaliteli)":          "gemini-2.5-pro",
-                "⚡ Gemini 3 Flash (En Hızlı)":          "gemini-3-flash",
-                "🏆 Gemini 3 Pro High (En Kaliteli)":    "gemini-3-pro-high",
-                "🎯 Gemini 3 Pro Low (Dengeli)":         "gemini-3-pro-low",
-                "🌟 Gemini 3.1 Pro High (Premium)":      "gemini-1.1-pro-high",
-                "🌟 Gemini 3.1 Pro Low (Premium Hızlı)": "gemini-1.1-pro-low",
-                "🎭 Claude Sonnet 4.6":                  "claude-sonnet-4-6",
-                "🎭 Claude Opus 4.6 Thinking":           "claude-opus-4-6-thinking",
-            }
+            ag_chip_box = ui.element("div").style(
+                "display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px")
 
-            _cur_model = prefs.get("ai_model","")
-            # Mevcut model AG mi?
-            _cur_ag_label = next((lbl for lbl, mid in _ag_model_map.items() if mid == _cur_model), None)
-            with ui.element("div").style("display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"):
-                for _lbl, _mid in _ag_model_map.items():
-                    _is_selected = (_mid == _cur_model)
-                    _chip_style = (
-                        f"padding:5px 10px;border-radius:99px;font-size:11px;font-weight:600;"
-                        f"cursor:pointer;transition:all 0.2s;border:1px solid {_ag_magenta};"
-                        + (f"background:{_ag_magenta};color:#fff;" if _is_selected
-                           else f"background:{_ag_magenta_d};color:{_ag_magenta};")
-                    )
-                    def _make_ag_chip(label=_lbl, model_id=_mid):
-                        chip = ui.html(f'<div style="{_chip_style}">{label}</div>')
-                        def _select_ag_model(c=chip, lid=label, mid=model_id):
-                            from ng_config import save_prefs as _sp3
-                            prefs["ai_model"] = mid
-                            prefs["simple_mode"] = False   # AG kendi yönetir
-                            # BAN ÖNLEME: 43 hesap × 8 RPM = 344 RPM — güvenli limit
-                            prefs["account_rpm_limit"]   = 8
-                            prefs["batch_delay_seconds"] = 2.5  # İnsani görünüm için
-                            _sp3(prefs)
-                            model_sel.set_value(mid)
-                            rpm_lbl.set_text(str(8))
-                            rpm_sl.set_value(8)
-                            bdel_lbl.set_text("2.5")
-                            bdel_sl.set_value(2.5)
-                            ui.notify(f"✅ {lid} seçildi — Antigravity aktif (RPM=8, Delay=2.5sn)", type="positive", timeout=4000)
-                        chip.on("click", _select_ag_model)
-                    _make_ag_chip()
+            async def _select_ag_chip(model_id):
+                if _active_prov[0] != "antigravity":
+                    await _switch_provider("antigravity")
+                if _active_prov[0] != "antigravity":
+                    return  # Another provider was clicked while the proxy was loading.
+                if model_id not in _catalogs["antigravity"]:
+                    ui.notify("Model artık proxy kataloğunda yok; listeyi yenileyin.", type="warning")
+                    return
+                model_sel.set_value(model_id)
+                remember_model(prefs, "antigravity", model_id)
+                prefs["simple_mode"] = False
+                save_prefs(prefs)
+                _render_ag_chips()
+
+            def _render_ag_chips():
+                import html
+                ag_chip_box.clear()
+                models_ag = _catalogs["antigravity"]
+                with ag_chip_box:
+                    if not models_ag:
+                        ui.label("AG proxy modeli yok — proxy'yi açıp listeyi yenileyin.").style(
+                            f"font-size:10px;color:{_muted}")
+                        return
+                    # Hızlı seçim sınırlı; tüm modeller üstteki aranabilir listede.
+                    quick = list(models_ag[:12])
+                    current = model_sel.value
+                    if current in models_ag and current not in quick:
+                        quick[-1] = current
+                    for mid in quick:
+                        selected = (_active_prov[0] == "antigravity" and current == mid)
+                        style = (f"padding:5px 10px;border-radius:99px;font-size:11px;font-weight:600;"
+                                 f"cursor:pointer;border:1px solid {_ag_magenta};"
+                                 + (f"background:{_ag_magenta};color:#fff;" if selected
+                                    else f"background:{_ag_magenta_d};color:{_ag_magenta};"))
+                        chip = ui.html(f'<div style="{style}">{html.escape(mid[3:])}</div>')
+                        async def on_chip_click(e, model_id=mid):
+                            await _select_ag_chip(model_id)
+                        chip.on("click", on_chip_click)
+                    if len(models_ag) > len(quick):
+                        ui.label(f"+{len(models_ag) - len(quick)} model üstteki listede").style(
+                            f"font-size:10px;color:{_muted}")
+
+            _render_ag_chips()
+
+            async def _load_initial_catalogs():
+                await asyncio.gather(_refresh_catalog("openrouter"),
+                                     _refresh_catalog("antigravity"))
+
+            ui.timer(0.1, _load_initial_catalogs, once=True)
 
             # ── Ban Önleme Bilgi Kutusu ────────────────────────────────────
             ui.html(
                 f'<div style="background:rgba(217,70,239,0.08);border:1px solid {_ag_magenta}33;'
                 f'border-radius:8px;padding:8px 12px;font-size:10px;color:#d1d5db;line-height:1.7">'
                 f'<b style="color:{_ag_magenta}">🛡 Ban Önleme:</b> '
-                f'Antigravity <b>43 hesaba</b> yük dağıtır. '
-                f'43 × 8 RPM = <b>344 RPM</b> güvenli kapasite. '
+                f'Gerçek hesap ve model erişimi yerel proxy tarafından belirlenir. '
                 f'Model seçince <b>RPM=8, Delay=2.5sn</b> otomatik uygulanır. '
                 f'<b>Ana Gmail hesabını bağlama</b> — sadece burner/test hesaplar kullan! '
                 f'<br><span style="color:#f59e0b">⚠ User-Agent Override: Antigravity Manager arayüzünde aktif et.</span>'
@@ -550,10 +624,11 @@ def build_translate():
 
                 nbtn("🛡 Güvenli Ayarları Uygula", click=_apply_safe_ag_settings,
                      variant="ghost", size="sm")
-                def _refresh_ag():
+                async def _refresh_ag():
                     _ag_status_lbl[0].set_text("Kontrol ediliyor...")
                     _ag_status_lbl[0].style("font-size:10px;color:#9ca3af;font-weight:600")
-                    _th_ag.Thread(target=_check_ag_status, daemon=True).start()
+                    await asyncio.gather(_check_ag_status(),
+                                         _refresh_catalog("antigravity", force=True))
                 nbtn("🔄 Durumu Yenile", click=_refresh_ag, variant="ghost", size="sm")
 
         _sub = C["SUB"]
@@ -579,7 +654,6 @@ def build_translate():
                     ("smart_merge",              "🔀 Akıllı Birleştir",        True),
                     ("use_song_lyrics_pass",     "🎵 Şarkı Geçişi",            True),
                     ("translate_song_lyrics",    "🎶 Şarkı Çevir",             True),
-                    ("use_karaoke_collapse",     "🎤 Karaoke Birleştir",       True),
                     ("use_style_suffix_detection","🏷 Stil Soneki Tespiti",  True),
                     ("translate",                "🔤 Çeviriyi Etkinleştir",     True),
                     ("hentai_glossary",          "🔞 Yetişkin Sözlük",        False),
@@ -603,6 +677,8 @@ def build_translate():
                             c.set_content(f'<div style="{a if v[0] else i}">{da if v[0] else di}{l}</div>')
                         chip.on("click", toggle)
                     make_chip(opt_key, val, opt_lbl)
+            ui.label('Zamanlı karaoke satırları kayıpsız çeviride korunur; hece birleştirme uygulanmaz.').style(
+                f'font-size:10px;color:{_muted};margin-top:6px')
 
         # ── 3b. GELİŞMİŞ AYARLAR (max_byte_batch, max_retries, line_merge_mode) ──────
         _orange = C.get("ORANGE", "#f97316")
@@ -995,6 +1071,19 @@ def build_translate():
 
                 if state["running"]:
                     ui.notify("Baska islem calisiyor!", type="warning"); return
+
+                # Salt temizlik/QA akışını engelleme; çeviri içinse ancak canlı,
+                # sağlayıcıya ait bir model seçilmişse worker'ı başlat.
+                if prefs.get("translate", True) and (model_sel.value not in _catalogs[_active_prov[0]]
+                        or prefs.get("ai_model") != model_sel.value):
+                    ui.notify("Çeviri için önce sağlayıcının güncel model listesini yükleyin.",
+                              type="negative", timeout=4000)
+                    return
+                if (prefs.get("translate", True) and _active_prov[0] == "openrouter"
+                        and _catalog_scope.get("openrouter") == "public"):
+                    ui.notify("OpenRouter için api_keys.txt dosyasına geçerli API key ekleyin.",
+                              type="negative", timeout=4000)
+                    return
 
                 # Butonu disable et — cift tiklama onlemek icin
                 start_btn.props(add="disabled")

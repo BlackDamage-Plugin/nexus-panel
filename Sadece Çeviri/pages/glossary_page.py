@@ -10,7 +10,7 @@ from ng_config import (
     C, SCRIPT_TRANSLATOR, SCRIPT_QA, SCRIPT_GLOSSARY,
     GLOSSARY_FILE, PREFS_FILE, PARENT_DIR, BASE_DIR,
     api_counts, load_glossary, total_terms, load_prefs, save_prefs,
-    get_models, REPORTS_CENTRAL_DIR, collect_html_reports,
+    REPORTS_CENTRAL_DIR, collect_html_reports,
     worker_command, prepare_worker_env,
 )
 from pages.helpers import get_prefs, get_glossary, state, nbtn

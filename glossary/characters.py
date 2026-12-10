@@ -27,7 +27,12 @@ from glossary.models import REQUEST_TIMEOUT, HEADERS
 
 _JIKAN_BASE      = "https://api.jikan.moe/v4"
 _JIKAN_CACHE: Dict[str, Optional[List[str]]] = {}          # Oturum içi bellek
-_JIKAN_DISK_DIR  = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jikan_cache")
+from nexus_paths import user_root
+import sys
+if getattr(sys, "frozen", False):
+    _JIKAN_DISK_DIR = os.path.join(str(user_root()), "glossary", "jikan_cache")
+else:
+    _JIKAN_DISK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jikan_cache")
 _JIKAN_DISK_TTL  = 30   # Disk cache gün süresi
 
 

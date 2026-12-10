@@ -1,17 +1,20 @@
 """Smoke-test frozen worker dispatch and UI imports without opening a window."""
 from __future__ import annotations
 
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXECUTABLE = ROOT / "dist" / "NEXUS" / "NEXUS.exe"
 
 
-def run_worker(mode: str, *args: str) -> subprocess.CompletedProcess[str]:
+def run_worker(mode: str, *args: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(EXECUTABLE), "--nexus-worker", mode, *args],
         cwd=ROOT / "dist" / "NEXUS",
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -27,8 +30,15 @@ def main() -> int:
         return 1
 
     try:
-        glossary = run_worker("glossary", "--help")
-        ui = run_worker("smoke-ui")
+        with tempfile.TemporaryDirectory(prefix="nexus-frozen-smoke-") as tmp:
+            user_dir = Path(tmp) / "user-data"
+            env = os.environ.copy()
+            env["NEXUS_USER_DIR"] = str(user_dir)
+            glossary = run_worker("glossary", "--help", env=env)
+            ui = run_worker("smoke-ui", env=env)
+            if not (user_dir / "reports").is_dir() or not (user_dir / "translator_config.json").is_file():
+                print("Frozen UI did not initialize writable user data.")
+                return 1
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"Frozen worker smoke test could not run: {type(error).__name__}")
         return 1

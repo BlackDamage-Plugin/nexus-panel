@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""NEXUS PRO portable onedir build (PyInstaller)."""
+"""NEXUS onedir build used by both the portable ZIP and Inno Setup."""
 from pathlib import Path
 import sys
 
@@ -171,9 +171,8 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    # The current codebase intentionally resolves its static assets, termbase,
-    # and portable user files from the executable folder. Keep the legacy
-    # onedir layout until those paths are moved to an AppData abstraction.
+    # Preserve existing asset paths in the bundle. All mutable data is routed
+    # through nexus_paths to a writable directory outside the installation.
     contents_directory=".",
 )
 coll = COLLECT(

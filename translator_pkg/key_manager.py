@@ -66,11 +66,9 @@ except ImportError:
     _PYBREAKER_AVAILABLE = False
     _api_circuit_breaker = None
 
-# CRITICAL FIX: Use sys.executable for PyInstaller paths, not current working directory!
-if getattr(sys, 'frozen', False):
-    SCRIPT_DIR = os.path.dirname(sys.executable)
-else:
-    SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+# Keys live with preferences, not inside the read-only PyInstaller bundle.
+from nexus_paths import user_root
+SCRIPT_DIR = str(user_root())
 KEYS_FILE = os.path.join(SCRIPT_DIR, "api_keys.txt")
 STATUS_FILE = os.path.join(SCRIPT_DIR, "keys_status.json")
 EXHAUSTED_FILE = os.path.join(SCRIPT_DIR, "exhausted_api_keys.txt")
@@ -103,11 +101,12 @@ class KeyManager:
         try:
             import json as _json, os as _os
             _pkg_dir = _os.path.dirname(_os.path.abspath(__file__))
-            _pref_path = _os.path.join(_os.path.dirname(_pkg_dir), 'user_preferences.json')
+            _pref_path = _os.path.join(SCRIPT_DIR, 'user_preferences.json')
             if not _os.path.exists(_pref_path):
                 _pref_path = _os.path.join(_pkg_dir, 'user_preferences.json')
             if _os.path.exists(_pref_path):
-                _p = _json.load(open(_pref_path, encoding='utf-8'))
+                with open(_pref_path, encoding='utf-8') as _pref_file:
+                    _p = _json.load(_pref_file)
                 _rpm_default = int(_p.get('account_rpm_limit', 20))
         except Exception:
             pass

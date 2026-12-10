@@ -3,7 +3,7 @@ pages/reports.py
 ================
 Çeviri raporu sayfası.
 """
-import os, json
+import os, json, sys
 from nicegui import ui
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
@@ -19,16 +19,18 @@ def build_reports():
     from datetime import datetime as dt
     from ng_config import REPORTS_CENTRAL_DIR
 
-    # Aranacak dizinler — merkezi reports/ önce gelir
-    SEARCH_DIRS = [
-        REPORTS_CENTRAL_DIR,                                               # ← MERKEZİ KLASÖR (her çeviriden kopyalanır)
-        REPORT_DIR,                                                        # ng_config'den gelen REPORT_DIR
-        BASE_DIR,                                                          # Sadece Çeviri/ kendisi
-        os.path.join(BASE_DIR, "Çevrilenler"),                            # Çevrilenler/
-        os.path.join(BASE_DIR, "Çevrilecekler"),                          # Çevrilecekler/
-        PARENT_DIR,                                                        # Python kodları/
-        os.path.join(PARENT_DIR, "reports"),                               # reports/ (parent)
-    ]
+    # Installed assets are read-only; never scan the entire installation tree
+    # for reports. Source mode keeps the legacy project-folder search.
+    SEARCH_DIRS = ([REPORTS_CENTRAL_DIR, REPORT_DIR, PARENT_DIR]
+                   if getattr(sys, 'frozen', False) else [
+        REPORTS_CENTRAL_DIR,
+        REPORT_DIR,
+        BASE_DIR,
+        os.path.join(BASE_DIR, "Çevrilenler"),
+        os.path.join(BASE_DIR, "Çevrilecekler"),
+        PARENT_DIR,
+        os.path.join(PARENT_DIR, "reports"),
+    ])
 
     def _scan_reports():
         """Tüm dizinleri özyinelemeli tara, .html / .report.html dosyalarını döndür."""

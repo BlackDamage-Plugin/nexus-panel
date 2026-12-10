@@ -45,7 +45,12 @@ except ImportError:
 # Glossary dosyası: her zaman fandom_glossary.py ile aynı dizinde (Python kodları/) kalır.
 # os.getcwd() KULLANILMAZ — script farklı klasörden (Sadece Çeviri/) çalışabilir.
 def _glossary_path() -> str:
-    base = os.path.dirname(os.path.abspath(__file__))
+    from nexus_paths import user_root
+    import sys
+    if getattr(sys, "frozen", False):
+        base = os.path.join(str(user_root()), "glossary")
+    else:
+        base = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base, "series_glossary.json")
 
 REQUEST_TIMEOUT  = 4     # saniye (düşürüldü: 8→4, paralel isteklerde yeterli)

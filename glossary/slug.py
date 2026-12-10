@@ -228,26 +228,30 @@ def _check_wiki_and_get_real_slug(slug: str) -> Optional[str]:
 
 # ─── AI Destekli Slug Tespiti ─────────────────────────────────────────────────
 # ── media_identifier.py ile AYNI key-rotator altyapısı ──────────────────────
-# api_keys.txt'deki TÜM key'ler sırayla denenir.
+# api_keys.txt'deki OpenRouter keyleri sırayla denenir.
 # 402/429 (kota doldu) → sıradaki key'e geç.
 # Başka hata → aynı key'de devam (geçici ağ sorunu olabilir).
 # Bu, media_identifier._ai_classify_media() ile birebir aynı mantık.
 
 _WIKI_AI_KEY_CURSOR = 0   # Modül geneli cursor (session boyunca ilerler)
 
+def _wiki_ai_data_dir() -> str:
+    """Use the same key/preferences folder as the UI and translation worker."""
+    return (os.environ.get('NEXUS_USER_DIR') or
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
 def _get_all_api_keys():
-    """api_keys.txt'deki tüm geçerli OpenRouter key'lerini döner."""
-    key_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'api_keys.txt')
-    if not os.path.exists(key_file):
-        return [], None
+    """Return only OpenRouter keys; never send another provider's key to OR."""
+    key_file = os.path.join(_wiki_ai_data_dir(), 'api_keys.txt')
     try:
-        with open(key_file, 'r', encoding='utf-8') as f:
-            keys = [l.strip() for l in f if l.strip() and not l.startswith('#')]
+        with open(key_file, encoding='utf-8') as f:
+            keys = [line.strip() for line in f if line.strip().startswith('sk-or-')]
         if keys:
             return keys, "https://openrouter.ai/api/v1/chat/completions"
-    except Exception:
+    except (OSError, UnicodeError):
         pass
-    return None
+    return [], None
 
 
 def _verify_wiki_relevance(slug: str, anime_title: str, verbose: bool = True) -> bool:
@@ -410,7 +414,7 @@ def _verify_wiki_relevance(slug: str, anime_title: str, verbose: bool = True) ->
 def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
     """
     1. Fandom Unified Search API ile canlı wiki adaylarını ve site isimlerini toplayıp,
-    2. Gemini 2.5 Flash'a bu adayları ve medya başlığını vererek en doğru eşleşen Wiki subdomain'ini seçtirir.
+    2. Hesaba açık canlı OpenRouter modeliyle en doğru Wiki subdomain'ini seçtirir.
     3. Seçilen subdomain HTTP ile doğrulanır ve döndürülür.
     """
     global _WIKI_AI_KEY_CURSOR
@@ -455,6 +459,23 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
     if not keys_list or not endpoint:
         return None
 
+    from model_catalog import auxiliary_model
+    data_dir = _wiki_ai_data_dir()
+    def load_dict(filename):
+        try:
+            with open(os.path.join(data_dir, filename), encoding='utf-8') as f:
+                value = json.load(f)
+            return value if isinstance(value, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    config = load_dict('translator_config.json')
+    model = auxiliary_model('openrouter', load_dict('user_preferences.json'),
+                            config, os.path.join(data_dir, 'api_keys.txt'))
+    if not model:
+        return None  # No account-accessible model: leave this optional AI step off.
+    endpoint = config.get('api_url') or endpoint
+
     # 2. AI Prompt Oluşturma
     cands_formatted = json.dumps(search_cands, ensure_ascii=False, indent=2)
     prompt = (
@@ -484,7 +505,7 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
                     "Content-Type": "application/json",
                 },
                 json={
-                    "model": "google/gemini-2.5-flash",
+                    "model": model,
                     "messages": [{"role": "user", "content": prompt}],
                     "max_tokens": 150,
                     "temperature": 0.0,

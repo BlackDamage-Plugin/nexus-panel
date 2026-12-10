@@ -1,6 +1,7 @@
 import os
 import json
 from colorama import Fore, Style
+from nexus_paths import user_root
 
 # ── diskcache: SQLite tabanli cache (26MB+ JSON dosyasinin migrasyonu) ────────
 try:
@@ -9,18 +10,19 @@ try:
 except ImportError:
     _DISKCACHE_AVAILABLE = False
 
-# Sabitler
+# Bundled code/assets stay in BASE_DIR; mutable files belong in USER_DIR.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DOWNLOAD_DIR = os.path.join(BASE_DIR, "Arsiv_AutoClean")
+USER_DIR = str(user_root())
+DOWNLOAD_DIR = os.path.join(USER_DIR, "Arsiv_AutoClean")
 HISTORY_FILE = os.path.join(DOWNLOAD_DIR, "history.txt")
-LOG_DIR = os.path.join(BASE_DIR, "logs")
+LOG_DIR = os.path.join(USER_DIR, "logs")
 ARCHIVE_DIR = os.path.join(LOG_DIR, "archive")
-LOG_FILE = os.path.join(BASE_DIR, "hatalar.txt")
-PREFS_FILE = os.path.join(BASE_DIR, "user_preferences.json")
-CACHE_FILE = os.path.join(BASE_DIR, "anime_translations_cache.json")  # Eski JSON (legacy)
-CACHE_DIR = os.path.join(BASE_DIR, "anime_translations_cache_db")      # Yeni diskcache dizini
-API_FILE = os.path.join(BASE_DIR, "api_keys.txt")
-EXHAUSTED_FILE = os.path.join(BASE_DIR, "exhausted_api_keys.txt")
+LOG_FILE = os.path.join(USER_DIR, "hatalar.txt")
+PREFS_FILE = os.path.join(USER_DIR, "user_preferences.json")
+CACHE_FILE = os.path.join(USER_DIR, "anime_translations_cache.json")  # Legacy JSON
+CACHE_DIR = os.path.join(USER_DIR, "anime_translations_cache_db")
+API_FILE = os.path.join(USER_DIR, "api_keys.txt")
+EXHAUSTED_FILE = os.path.join(USER_DIR, "exhausted_api_keys.txt")
 KEYS_FILE = API_FILE  # Alias (manual_translator.py ile uyumluluk)
 
 # ── diskcache singelton: tek bir Cache nesnesi tum session boyunca kullanilir ──
@@ -109,7 +111,8 @@ def load_prefs():
         'img_format': 'JPG',   # JPG, PNG
         'upscale_image': True, # AI-Like Upscale (FFmpeg)
         'smart_cover': True,   # AniList HD Cover Search
-        'ai_model': 'google/gemini-2.0-flash-001', # Varsayılan Model
+        'ai_model': '',  # Provider catalog selects the current model.
+        'ai_provider': 'openrouter',
         'nsfw_mode': True,       # NSFW / Hentai Çeviri Modu (Enabled for accurate adult content translation)
         'custom_api_keys_path': None, # Özelleştirilmiş Anahtar Yolu
         'target_url': "https://hstream.moe/search?order=oldest-uploads",

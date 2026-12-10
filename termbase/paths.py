@@ -24,7 +24,8 @@ import os, re, json, time, datetime
 from typing import Optional, Dict, List
 
 if getattr(__import__('sys'), 'frozen', False):
-    _DIR = os.path.dirname(__import__('sys').executable)
+    from nexus_paths import user_root
+    _DIR = str(user_root())
 else:
     _DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -214,75 +215,61 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
     Termbase ON-ÇEVİRİSİ için API çağrısı.
     
     Öncelik Sırası:
-      - translator_config.json veya user_preferences.json'da Antigravity modeli
-        seçilmişse veya active_model_id AG ile başlıyorsa -> Önce Antigravity, hata olursa OpenRouter/Google.
-      - Aksi takdirde -> Önce OpenRouter/Google keyleri, hata/key yoksa Antigravity fallback.
+      - Kullanıcı tercihinde AG modeli seçilmişse önce proxy, sonra OpenRouter.
+      - Aksi halde önce OpenRouter (eski doğrudan Google seçimi varsa Google),
+        ardından AG proxy. Yardımcı modeller yalnızca canlı katalogdan seçilir.
     """
     import requests
     import json as _json
 
     # 1. Config'leri oku
     _tcfg = {}
+    data_dir = os.environ.get('NEXUS_USER_DIR') or _DIR
     try:
-        _cfg_path = os.path.join(_DIR, 'translator_config.json')
+        _cfg_path = os.path.join(data_dir, 'translator_config.json')
         if os.path.exists(_cfg_path):
-            _tcfg = _json.load(open(_cfg_path, encoding='utf-8'))
+            with open(_cfg_path, encoding='utf-8') as _cfg_file:
+                loaded = _json.load(_cfg_file)
+                _tcfg = loaded if isinstance(loaded, dict) else {}
     except Exception:
         pass
 
-    _ag_url = _tcfg.get('antigravity_url', 'http://localhost:8045/v1/chat/completions')
-    _ag_key = _tcfg.get('antigravity_api_key', '')
-    _active_model_id = _tcfg.get('active_model_id', '')
-    _avail_models = _tcfg.get('available_models', {})
-
-    # 2. Tercih edilen modeli oku
-    model_or = 'google/gemini-2.0-flash-lite:free'  # Güvenli varsayılan
+    from model_catalog import CatalogError, ag_chat_url, auxiliary_model, provider_for_model
     try:
-        _pref_path = os.path.join(_DIR, 'user_preferences.json')
+        _ag_url = ag_chat_url(_tcfg.get('antigravity_url',
+                                        'http://localhost:8045/v1/chat/completions'))
+    except CatalogError:
+        _ag_url = ''
+    _ag_key = _tcfg.get('antigravity_api_key', '')
+    _pref_data = {}
+    try:
+        _pref_path = os.path.join(data_dir, 'user_preferences.json')
         if os.path.exists(_pref_path):
-            _pref_data = _json.load(open(_pref_path, encoding='utf-8'))
-            model_or = _pref_data.get('ai_model', model_or)
-    except Exception:
+            with open(_pref_path, encoding='utf-8') as _pref_file:
+                loaded = _json.load(_pref_file)
+                _pref_data = loaded if isinstance(loaded, dict) else {}
+    except (OSError, ValueError):
         pass
-
-    # Antigravity öncelikli mi? (AG: öneki varsa veya sağlayıcı antigravity ise)
-    is_ag_preferred = (
-        model_or.startswith('AG:')
-        or _active_model_id.startswith('AG:')
-        or _avail_models.get(model_or, {}).get('provider') == 'antigravity'
-    )
-
-    # AG Model ismini belirle
-    ag_model_name = 'gemini-2.5-flash'
-    if model_or.startswith('AG:'):
-        ag_model_name = model_or[3:]
-    elif _avail_models.get(model_or, {}).get('provider') == 'antigravity':
-        ag_model_name = model_or
-    elif _active_model_id.startswith('AG:'):
-        ag_model_name = _active_model_id[3:]
-    else:
-        # Uygun bir flash AG modeli seç
-        ag_model_name = next(
-            (k for k, v in _avail_models.items()
-             if isinstance(v, dict) and v.get('provider') == 'antigravity'
-             and 'flash' in k.lower() and 'pro' not in k.lower()),
-            next((k for k, v in _avail_models.items()
-                  if isinstance(v, dict) and v.get('provider') == 'antigravity'), 'gemini-2.5-flash')
-        )
+    selected = _pref_data.get('ai_model', '')
+    selected_provider = provider_for_model(selected, _tcfg)
+    is_ag_preferred = selected_provider == 'antigravity'
+    keys_path = os.path.join(data_dir, 'api_keys.txt')
 
     # 3. API Çağrı Fonksiyonları
     def _try_antigravity():
-        if not _ag_url or not _ag_key:
-            print('[Termbase] Antigravity URL/key yapilandirilmamis.')
+        ag_id = auxiliary_model('antigravity', _pref_data, _tcfg, keys_path)
+        if not _ag_url or not ag_id:
+            print('[Termbase] Canlı AG proxy modeli bulunamadı.')
             return None
+        ag_model_name = ag_id.removeprefix('AG:')
         try:
             print(f'[Termbase] Antigravity baglantisi kuruluyor: {ag_model_name} @ {_ag_url}')
+            headers = {'Content-Type': 'application/json'}
+            if _ag_key:
+                headers['Authorization'] = f'Bearer {_ag_key}'
             r_ag = requests.post(
                 _ag_url,
-                headers={
-                    'Authorization': f'Bearer {_ag_key}',
-                    'Content-Type': 'application/json',
-                },
+                headers=headers,
                 json={
                     'model': ag_model_name,
                     'messages': [{'role': 'user', 'content': prompt}],
@@ -296,7 +283,7 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
                 if _txt:
                     print('[Termbase] Antigravity cevabi basariyla alindi.')
                     return _txt
-            print(f'[Termbase] Antigravity HTTP {r_ag.status_code}: {r_ag.text}')
+            print(f'[Termbase] Antigravity HTTP {r_ag.status_code}')
         except Exception as e:
             print(f'[Termbase] Antigravity baglanti hatasi: {e}')
         return None
@@ -309,14 +296,18 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
             print('[Termbase] KeyManager icinde hic gecerli API key yok.')
             return None
 
-        # OpenRouter modeli temizle (AG öneki varsa kaldır veya default'a geç)
-        resolved_model_or = model_or
-        if resolved_model_or.startswith('AG:'):
-            resolved_model_or = 'google/gemini-2.0-flash-lite:free'
-        
-        model_gg = 'gemini-2.0-flash-exp'
-        if 'gemini' in resolved_model_or.lower():
-            model_gg = resolved_model_or.split('/')[-1] if '/' in resolved_model_or else resolved_model_or
+        # Preparation may fall back between providers, but never use a saved,
+        # potentially retired model from the other provider.
+        if selected_provider == 'google':
+            resolved_model_or = selected
+            km.keys = [k for k in km.keys if k.startswith('AIzaSy')]
+        else:
+            resolved_model_or = auxiliary_model('openrouter', _pref_data, _tcfg, keys_path)
+            km.keys = [k for k in km.keys if k.startswith('sk-or-')]
+        if not resolved_model_or or not km.keys:
+            print('[Termbase] Kullanılabilir OpenRouter/Google modeli ve key bulunamadı.')
+            return None
+        model_gg = resolved_model_or.split('/')[-1]
 
         skip_402 = km.load_402_keys(resolved_model_or)
         tries = 0
@@ -347,7 +338,7 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
                         }, timeout=60)
                 else:
                     r = requests.post(
-                        'https://openrouter.ai/api/v1/chat/completions',
+                        _tcfg.get('api_url') or 'https://openrouter.ai/api/v1/chat/completions',
                         headers={
                             'Authorization': f'Bearer {key}',
                             'Content-Type': 'application/json',
@@ -380,7 +371,7 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
                     skip_402.add(key)
                     max_tries = len(km.keys)
                 else:
-                    print(f'[Termbase] HTTP {sc} — key atlandi ({tries}/{max_tries}). Detay: {r.text}')
+                    print(f'[Termbase] HTTP {sc} — key atlandi ({tries}/{max_tries}).')
                     if _key_switch_delay > 0 and tries < max_tries:
                         time.sleep(_key_switch_delay)
             except Exception as e:

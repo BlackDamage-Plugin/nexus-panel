@@ -1,7 +1,8 @@
-﻿[Script Info]
+[Script Info]
 ; Golden fixture 03 — atlanması gereken modlar: çizim, karaoke, sign, JP stili (sentetik)
 Title: Golden 03 Skip Modes
 ScriptType: v4.00+
+Language: tr
 PlayResX: 1920
 PlayResY: 1080
 WrapStyle: 0

@@ -29,6 +29,50 @@
 - **Multi-layer AI:** hStream/Gemini-compatible, key rotation, 429/5xx resilience
 - **Reporting:** HTML report per run (retries, quality flags, QA summary)
 
+## 🪟 Windows kurulum / Windows installation
+
+**🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
+`NEXUS-Setup-v0.1.0-beta.1.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
+`NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
+özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
+arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
+Çeviri için kendi API anahtarınız veya yapılandırılmış yerel proxy gerekir. Beta imzasızdır:
+Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştırmayın. İndirme
+sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
+
+```powershell
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.1.exe -Algorithm SHA256
+```
+
+**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.1.exe` from
+[GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
+This **Setup.exe is the installer**; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
+Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
+then test the UI, live model list, a subtitle and its report using your own API key or local proxy.
+This unsigned beta may trigger Windows SmartScreen: verify the source and published SHA-256
+checksum before running it.
+
+- **🇹🇷 Kullanıcı dosyaları / 🇬🇧 user data:** `%LOCALAPPDATA%\NEXUS` (ayarlar,
+  anahtarlar, sözlükler, önbellekler, raporlar). Güncelleme veya kaldırma bu klasörü **silmez**.
+  Eski taşınabilir sürümün EXE yanındaki kullanıcı dosyaları otomatik taşınmaz; bunları
+  gerekiyorsa elle ve dikkatle aktarın. Previous portable user data beside an EXE is **not**
+  migrated automatically; copy it manually if needed, without sharing credentials.
+- **🇹🇷 Test paketi / 🇬🇧 test artifact:** yayınlanmadan önce Windows Actions çalışmasındaki
+  `NEXUS-Setup-...` artefaktı geçici olarak indirilebilir; GitHub Release eki daha kalıcıdır.
+  Test builds can be downloaded as a temporary Actions artifact; a published Release asset
+  is the durable download. Neither a ZIP nor `dist/NEXUS/NEXUS.exe` is an installer.
+- **🇹🇷 Yeni sürüm / 🇬🇧 next release:** `nexus_version.py` içindeki `VERSION` değerini
+  artırın, aynı etiketle `docs/releases/v<version>.md` dosyasına **Türkçe ve İngilizce**
+  not ekleyin. Windows CI kaynak, PyInstaller, kurulum/yeniden kurulum/kaldırma kontrolleri
+  geçtikten sonra mevcut `NEXUS Windows build` workflow'unu `workflow_dispatch` ile
+  `publish_release=true` olarak **elle** çalıştırın. Workflow yalnızca yeni etikete
+  prerelease ve sürümlü EXE/SHA-256 yayımlar; mevcut etiketi/varlığı değiştirmez.
+  Bump `VERSION`, write matching bilingual notes, and manually dispatch the Windows workflow
+  with `publish_release=true` after checks pass. Use a fresh version for each new release.
+- **🇹🇷 Yerel derleme / 🇬🇧 local build:** Windows x64, Python 3.11 ve Inno Setup 6 gerekir;
+  `packaging\build-windows.bat` PyInstaller paketini, kurulum EXE'sini ve yerel sessiz kurulum
+  testini çalıştırır. This Linux checkout cannot compile or run a real Windows installer.
+
 ## 🚀 Hızlı Başlangıç / Quick Start
 
 ```bat
@@ -50,6 +94,25 @@ python -m pytest tests/ -q
 >
 > 🇬🇧 **Golden test:** tests in `tests/golden/` **lock the current behavior**. They must be green
 > before any change; turning yellow means behavior changed — intentional? If not, revert.
+
+### 🤖 Model seçimi / Model selection
+
+- Çeviri sayfasında **OpenRouter** ve **Antigravity Tools** ayrı, canlı model listeleri kullanır.
+  OpenRouter key'i `api_keys.txt` içindeyse hesaba açık modeller `/api/v1/models/user` ile;
+  yoksa yalnızca genel katalog `/api/v1/models` ile gösterilir (key olmadan çeviri başlatılmaz).
+- AG için yerel proxy'yi başlatın; Veri Kaynakları veya Çeviri sayfasında proxy URL'sini/key'ini
+  ayarlayın (proxy kök adresi veya `/v1/chat/completions` URL'si kabul edilir). Liste
+  yapılandırılmış proxy'nin `/v1/models` yanıtından gelir. `↻ Modelleri Yenile`
+  ile listeleri tekrar kontrol edebilirsiniz. Bağlantı kesilirse eski modeller sunulmaz.
+- `AG:<model-id>` seçimi yalnızca AG proxy'ye, `author/model-id` yalnızca OpenRouter'a gider.
+  Önceki seçimler sağlayıcı başına saklanır; artık katalogda bulunmayan model yerine canlı bir
+  seçenek seçilir. Katalog erişilemezse çeviri durur; model erişimi ve bakiye yine her istekte
+  sağlayıcı tarafından belirlenir.
+
+- The provider buttons fetch **separate live catalogs** (account-filtered OpenRouter when a key
+  exists; otherwise a public preview, and the configured AG proxy's `/v1/models`). Offline or
+  malformed catalogs never fall back to the old static model list. Refresh after changing keys
+  or proxy settings. AG IDs are stored with an `AG:` prefix, preserving endpoint routing.
 
 ## 📁 Depo Düzeni / Repo Layout
 

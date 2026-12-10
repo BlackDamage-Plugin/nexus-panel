@@ -1,0 +1,76 @@
+"""Windows CI: silently install, smoke-test, upgrade and uninstall NEXUS."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from release_metadata import ROOT, installer_filename, verify_installer
+
+
+def run(command: list[str], *, env: dict[str, str] | None = None, cwd: Path | None = None,
+        timeout: int = 240) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(command, cwd=cwd, env=env, capture_output=True,
+                            text=True, encoding="utf-8", errors="replace",
+                            timeout=timeout, check=False)
+    if result.returncode:
+        raise RuntimeError(f"Installer smoke command failed ({result.returncode}): "
+                           f"{Path(command[0]).name}\n{(result.stdout + result.stderr)[-4000:]}")
+    return result
+
+
+def main() -> int:
+    if os.name != "nt":
+        raise RuntimeError("Installation smoke requires a Windows runner.")
+    installer = verify_installer(ROOT / "dist" / installer_filename())
+    with tempfile.TemporaryDirectory(prefix="nexus installer smoke ") as temp:
+        work = Path(temp)
+        install_dir = work / "Installed NEXUS"
+        data_base = work / "Local AppData"
+        data_dir = data_base / "NEXUS"
+        executable = install_dir / "NEXUS.exe"
+        uninstaller = install_dir / "unins000.exe"
+        env = os.environ.copy()
+        env.pop("NEXUS_USER_DIR", None)  # test the *default* AppData behavior
+        env["LOCALAPPDATA"] = str(data_base)
+        env["APPDATA"] = str(work / "Roaming AppData")
+        install_args = [str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+                        f"/DIR={install_dir}"]
+
+        try:
+            run(install_args, env=env, cwd=work, timeout=600)
+            if not executable.is_file() or not uninstaller.is_file():
+                raise RuntimeError("Installed NEXUS.exe or uninstaller is missing.")
+            if (install_dir / "portable.txt").exists():
+                raise RuntimeError("Installer unexpectedly enabled portable mode.")
+
+            result = run([str(executable), "--nexus-worker", "smoke-ui"],
+                         env=env, cwd=work, timeout=120)
+            if "NEXUS UI import smoke passed." not in result.stdout + result.stderr:
+                raise RuntimeError("Installed UI import smoke did not pass.")
+            if not (data_dir / "reports").is_dir() or not (data_dir / "translator_config.json").is_file():
+                raise RuntimeError("Installed app did not initialize user data in LocalAppData.")
+            if (install_dir / "reports").exists() or (install_dir / "user_preferences.json").exists():
+                raise RuntimeError("Installed app wrote user data to the application folder.")
+
+            # Re-running setup simulates an upgrade: the stable data root and
+            # existing settings must survive regardless of the EXE replacement.
+            preferences = data_dir / "user_preferences.json"
+            preferences.write_text('{"ui_theme": "cyber"}', encoding="utf-8")
+            run(install_args, env=env, cwd=work, timeout=600)
+            if preferences.read_text(encoding="utf-8") != '{"ui_theme": "cyber"}':
+                raise RuntimeError("Upgrade replaced user preferences.")
+            print("Installed UI, upgrade and LocalAppData persistence smoke tests passed.")
+        finally:
+            if uninstaller.is_file():
+                run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+                    env=env, cwd=work, timeout=600)
+                if executable.exists() or not data_dir.exists():
+                    raise RuntimeError("Uninstall did not remove the app or preserve user data.")
+    print("Silent uninstall smoke passed (user data preserved).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

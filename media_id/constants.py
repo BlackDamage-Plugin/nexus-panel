@@ -61,7 +61,8 @@ if sys.platform == 'win32':
 # ──────────────────────────────────────────────────────────────
 
 if getattr(sys, 'frozen', False):
-    _SCRIPT_DIR = os.path.dirname(sys.executable)
+    from nexus_paths import user_root
+    _SCRIPT_DIR = str(user_root())
 else:
     _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 

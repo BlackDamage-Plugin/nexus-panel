@@ -11,6 +11,8 @@ from ng_config import (
     API_FILE, EX_FILE, PREFS_FILE, TRANS_CFG, PARENT_DIR, BASE_DIR
 )
 from pages.helpers import get_prefs, nbtn
+from model_catalog import (CatalogError, OPENROUTER_PUBLIC, OPENROUTER_USER,
+                           ag_models_url, openrouter_key)
 
 def build_datasources():
     """Dis veri kaynaklari (Jikan/AniList/TMDB vb.) acma-kapama yonetimi."""
@@ -402,6 +404,13 @@ def build_datasources():
             async def run_connection_test():
                 import asyncio, httpx as _hx
                 test_log.clear()
+                try:
+                    ag_catalog_url = ag_models_url(cfg.get("antigravity_url", ""))
+                except CatalogError:
+                    ag_catalog_url = ""
+                or_key = openrouter_key(API_FILE)
+                or_catalog_url = OPENROUTER_USER if or_key else OPENROUTER_PUBLIC
+                or_headers = {"Authorization": f"Bearer {or_key}"} if or_key else {}
 
                 # (name, method, url, body, headers, enabled, ok_codes)
                 TESTS = [
@@ -450,15 +459,17 @@ def build_datasources():
                             "User-Agent": "AnimeSubtitleTranslator/3.0"},
                      True, {200}),
 
-                    # OpenRouter: /models GET endpoint'i kullan (chat/completions sadece POST)
-                    ("OpenRouter", "GET",
-                     "https://openrouter.ai/api/v1/models",
-                     None, {}, True, {200}),
+                    # Hesap anahtarı varsa erişilebilir modelleri test et; aksi
+                    # takdirde sadece genel katalog erişimini gösterir.
+                    ("OpenRouter (Hesap)" if or_key else "OpenRouter (Genel katalog)", "GET",
+                     or_catalog_url,
+                     None, or_headers, True, {200}),
 
-                    # Antigravity: 401 de "çalışıyor" demek (auth gerekiyor)
+                    # Gerçek katalog erişimi için 200 gerekir; 401 key hatasıdır.
                     ("Antigravity", "GET",
-                     cfg.get("antigravity_url", "").replace("/chat/completions", "/models"),
-                     None, {}, True, {200, 401, 403, 405}),
+                     ag_catalog_url,
+                     None, {"Authorization": f"Bearer {cfg['antigravity_api_key']}"}
+                     if cfg.get("antigravity_api_key") else {}, True, {200}),
                 ]
 
                 with test_log:
@@ -478,7 +489,8 @@ def build_datasources():
                             is_ok = r.status_code in ok_codes
                             ok_c = C["GREEN"] if is_ok else C["YELLOW"]
                             icon = "✔" if is_ok else "⚠"
-                            note = " (auth gerekli — çalışıyor)" if r.status_code == 401 else ""
+                            note = (" (key geçersiz/eksik)" if name.startswith(("OpenRouter", "Antigravity"))
+                                    else " (auth gerekli)") if r.status_code == 401 else ""
                             ui.html(f'<div style="color:{ok_c}">{icon} {name}: HTTP {r.status_code}{note}</div>')
                         except Exception as e:
                             ui.html(f'<div style="color:{C["RED"]}">✘ {name}: {str(e)[:70]}</div>')

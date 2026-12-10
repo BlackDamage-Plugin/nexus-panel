@@ -8,6 +8,14 @@ Bağımlı modüller (processor/ içinden import edilir):
   - dedup, batch, style_detect, song_detect
   - song_translate, karaoke, tag_tools, text_helpers
 """
+from subtitle_safety import (protect_inline as _protect_inline,
+                             translate_cues as _translate_safe_cues,
+                             same_control_spans as _same_control_spans,
+                             control_spans as _control_spans,
+                             visible_text as _visible_text)
+from subtitle_document import translate_document as _translate_document
+from ass_lossless_writer import save_ass_keeping_source as _save_ass_keeping_source
+
 # ── Processor alt modüllerini içe al ──────────────────────────────────────
 try:
     from processor.imports import *          # tüm try/except importlar
@@ -107,6 +115,42 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         output_path = filepath
     
     try:
+        _input_ext = os.path.splitext(filepath)[1].lower()
+        if _input_ext not in ('.ass', '.ssa', '.srt', '.vtt'):
+            return {'success': False, 'error':
+                    f'Unsupported subtitle format {_input_ext or "(no extension)"}; '
+                    'input was not sent to the translation API'}
+        # Preserve SRT/VTT at the document boundary. The legacy ASS conversion
+        # dropped WebVTT cue settings, NOTE/STYLE/REGION and inline styling.
+        # Cross-format output needs an explicit lossy conversion workflow;
+        # silently writing ASS into a .srt/.vtt file is not acceptable.
+        if os.path.splitext(filepath)[1].lower() in ('.srt', '.vtt'):
+            if time_offset:
+                return {'success': False, 'error':
+                        'SRT/WebVTT safety adapter does not shift timecodes; input untouched'}
+            if not prefs.get('translate', True):
+                return {'success': False, 'error': 'Document adapter requires translation mode'}
+            if translator is None:
+                translator = SubtitleTranslator(
+                    model_name=prefs.get('ai_model', ''),
+                    nsfw_enabled=prefs.get('nsfw_mode', False),
+                    simple_mode=prefs.get('simple_mode', True),
+                )
+            _doc_stats = _translate_document(
+                filepath, output_path, translator,
+                require_translation=bool(prefs.get('fail_safe_translation', False)),
+            )
+            return {'success': True, 'translated': _doc_stats['translated'],
+                    'skipped': _doc_stats['skipped'], 'details': dict(_doc_stats['reasons'])}
+
+        if (os.path.splitext(filepath)[1].lower() in ('.ass', '.ssa') and
+                os.path.splitext(output_path)[1].lower() != os.path.splitext(filepath)[1].lower()):
+            return {'success': False, 'error': 'Lossless translation requires the same ASS/SSA output format'}
+        if prefs.get('font_size_mode', 'preserve') != 'preserve':
+            return {'success': False, 'error':
+                    'Lossless subtitle translation requires font_size_mode=preserve; '
+                    'changing all style definitions needs an explicit lossy export'}
+
         # ============================================
         # [pysubs2] FORMAT DETECTION & ASS PARSE
         # ============================================
@@ -128,6 +172,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 encoding_used = "latin-1"
 
         lines = content.splitlines()
+        if not any(line.strip().lower() == '[events]' for line in lines):
+            return {'success': False, 'error': 'No ASS/SSA [Events] section; input untouched'}
 
         # SRT/VTT Format Kontrolü ve ASS'e Dönüştürme
         is_srt_format = False
@@ -141,19 +187,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     is_vtt_format = True; break
 
         if is_srt_format or is_vtt_format:
-            fmt_name = "SRT" if is_srt_format else "VTT"
-            print(f"{Fore.YELLOW}   [*] {fmt_name} formatı algılandı, ASS'e dönüştürülüyor...{Style.RESET_ALL}")
-            lines = convert_srt_vtt_to_ass(lines, is_vtt=is_vtt_format)
-            if not lines:
-                print(f"{Fore.RED}   [!] Format dönüşümü başarısız!{Style.RESET_ALL}")
-                return None
-            # Geçici dosyaya yaz, pysubs2 ile yeniden yükle
-            import tempfile, os as _os
-            _tmp = tempfile.NamedTemporaryFile(suffix='.ass', mode='w', encoding='utf-8-sig', delete=False)
-            _tmp.write('\n'.join(lines))
-            _tmp.close()
-            filepath = _tmp.name
-            print(f"{Fore.GREEN}   [OK] ASS formatına dönüştürüldü.{Style.RESET_ALL}")
+            # Never silently strip inline styling/NOTE/REGION by converting a
+            # mislabelled SRT/VTT to ASS. Rename to its actual extension first.
+            return {'success': False, 'error':
+                    'Input contains SRT/WebVTT but has a different extension; correct it first'}
 
         # ============================================
         # [pysubs2] DOSYA PARSE — split(',', 9) KALDIRILDI
@@ -178,18 +215,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             ) = build_structured_events_pysubs2(filepath, font_size_mode, custom_font_size)
             _using_pysubs2 = True
 
-            # ══════════════════════════════════════════════════════
-            # PRE-PROCESS: Karaoke Collapse
-            # pysubs2 event listesi structured_events'e dönüştürülmeden
-            # ÖNCE: İngilizce kara eventleri birleştir, stillerini
-            # Default'a evrilt, böylece satır sayısı bozulmaz.
-            # ══════════════════════════════════════════════════════
-            if prefs.get('translate', True):
-                _kara_pre_count = _preprocess_collapse_karaoke(_ass_reader._subs)
-                if _kara_pre_count > 0:
-                    print(f"{Fore.MAGENTA}   [KaraPre] {_kara_pre_count} kara satir pre-collapse edildi{Style.RESET_ALL}")
-            # ══════════════════════════════════════════════════════
-
+            # Do not collapse karaoke here. That operation removes timing
+            # tags, changes styles/types and merges event spans BEFORE source
+            # identity is known. Timed syllables are retained verbatim in the
+            # lossless translation path, not treated as ordinary dialogue.
 
             try:
                 from ass_file_reader import validate_script_info as _vsinfo
@@ -214,46 +243,37 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             # ────────────────────────────────────────────────────────────────
 
         except Exception as _pe:
-            # Fallback: eski split(',', 9) mantığı
-            print(f"{Fore.YELLOW}   [!] pysubs2 parse hatasi, fallback aktif: {_pe}{Style.RESET_ALL}")
-            _using_pysubs2 = False
-            _ass_reader = None
-            _play_x, _play_y = 1280, 720  # [Fix] Fallback icin de tanimla
+            # Comma splitting cannot prove field/style/timing preservation.
+            # Fail closed rather than quietly using the lossy legacy parser.
+            return {'success': False, 'error': f'ASS/SSA parse failed; input untouched: {_pe}'}
 
-        if not _using_pysubs2:
-            # ── ESKI FALLBACK (kırılgan ama yedek) ───────────────────────
-            header = []; styles = []; events = []
-            section = "header"
-            for line in lines:
-                line_l = line.strip().lower()
-                if line_l == "[script info]": section = "header"; header.append(line); continue
-                elif line_l in ("[v4+ styles]", "[styles]"): section = "styles"; styles.append(line); continue
-                elif line_l == "[events]": section = "events"; events.append(line); continue
-                if section == "header": header.append(line)
-                elif section == "styles": styles.append(line)
-                elif section == "events": events.append(line)
-            events_start_index = next((i for i, l in enumerate(lines) if l.strip().lower() == "[events]"), -1)
-            format_line_index = -1; format_definition = []; format_line_string = ""
-            for i, line in enumerate(lines):
-                if events_start_index != -1 and i > events_start_index and re.match(r'^format\s*:', line.strip().lower()):
-                    format_line_index = i
-                    parts_f = line.split(':', 1)[1].strip().split(',')
-                    format_definition = [p.strip().lower() for p in parts_f]
-                    format_line_string = line; break
-            if events_start_index == -1 or format_line_index == -1:
-                print(f"{Fore.RED}   [!] Format satırı anlaşılamadı.{Style.RESET_ALL}"); return
-            try:
-                idx_style = format_definition.index("style")
-                idx_name  = format_definition.index("name") if "name" in format_definition else -1
-                idx_text  = format_definition.index("text")
-            except ValueError: return
-        # ── ESKI FALLBACK SONU ────────────────────────────────────────────
+        # Check the parser against ALL source rows, their order and fixed-format
+        # fields before creating a provider or sending any subtitle text. The
+        # reader must not silently normalize/repair a cue that we then edit.
+        _original_cues = {id(ev): ev.text for ev in _ass_reader._subs}
+        with open(filepath, 'rb') as _source_stream:
+            _ass_source_bytes = _source_stream.read()
+        try:
+            _preflight = _save_ass_keeping_source(
+                filepath, output_path, _ass_reader._subs, _original_cues,
+                encoding_used, time_offset=time_offset,
+                language=(prefs.get('target_language_code', 'tr')
+                          if prefs.get('translate') and prefs.get('write_language_header', True)
+                          else None),
+                style_mode=font_size_mode, source_bytes=_ass_source_bytes,
+                dry_run=True,
+            )
+            _source_signatures = _preflight['source_signatures']
+        except Exception as _preflight_error:
+            return {'success': False,
+                    'error': f'ASS/SSA structure preflight failed; no subtitle text sent: {_preflight_error}'}
 
+        # A lossy split-on-comma fallback is deliberately not used.
         # Translator initialization
         translation_cache = load_translation_cache()
         if prefs['translate']:
             if translator is None:
-                model_name  = prefs.get('ai_model', 'google/gemini-2.0-flash-001')
+                model_name  = prefs.get('ai_model', '')
                 nsfw_on     = prefs.get('nsfw_mode', False)
                 simple_mode = prefs.get('simple_mode', True)
                 translator  = SubtitleTranslator(model_name=model_name, nsfw_enabled=nsfw_on, simple_mode=simple_mode)
@@ -281,20 +301,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         structured_events = []
         total_dialogues   = 0
 
-        # ── Event Kaynak Seçimi ───────────────────────────────────────────
-        # pysubs2 varsa _pysubs2_parts_list kullan (güvenli)
-        # yoksa fallback: events[1:] ile eski split mantığı
-        if _using_pysubs2:
-            _event_source = _pysubs2_parts_list   # [{parts, line, is_comment_event, _ev}, ...]
-        else:
-            # Fallback için eski format: satır listesinden dict üret
-            _event_source = []
-            for _line in events[1:]:
-                if not _line.strip(): continue
-                if re.match(r'^format\s*:', _line.strip().lower()): continue
-                _p = _line.split(',', 9)
-                if len(_p) < 10: continue
-                _event_source.append({'parts': _p, 'line': _line, 'is_comment_event': False})
+        # Source rows and parsed events have already been aligned by preflight.
+        _event_source = _pysubs2_parts_list
 
         for _ev_item in _event_source:
             parts    = _ev_item['parts']
@@ -1055,7 +1063,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             if not _is_jp_primary:
                 try:
                     from idiom_scanner import scan_for_idioms, build_idiom_context
-                    _all_texts = [e.get("text", "") for e in to_process_events]
+                    _all_texts = [_visible_text(e.get('original_text', e.get('text', '')))
+                                  for e in to_process_events]
                     _idioms_found = scan_for_idioms(_all_texts, max_idioms=20)
                     if _idioms_found:
                         _idiom_ctx = build_idiom_context(_idioms_found)
@@ -1393,6 +1402,30 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     # has_newlines: auto_split'in karar vermesi için sakla
                     item["_has_ass_newlines"] = has_newlines
 
+                    # Anything carrying real subtitle control syntax takes the
+                    # lossless local reconstruction route. Never concatenate
+                    # segments with ⟦SEP⟧ or send __Tn__/__ASSNL__ to the model.
+                    _raw_cue = item.get('original_text', clean_text)
+                    _ev_for_cue = item.get('_pysubs2_ev')
+                    if _ev_for_cue is not None:
+                        _raw_cue = _original_cues.get(id(_ev_for_cue), _raw_cue)
+                    _protected_cue = _protect_inline(_raw_cue, dialect='ass')
+                    if _protected_cue.reason or (not _protected_cue.chunks and
+                                                  any(k == 'opaque' for k, _ in _protected_cue.parts)):
+                        # Invalid delimiters, karaoke, vector shapes: no API call.
+                        item['parts'][9] = _raw_cue
+                        item['text'] = _raw_cue
+                        item['_safety_skip'] = True
+                        if _ev_for_cue is not None:
+                            _ev_for_cue.text = _raw_cue
+                        stats_skipped += 1
+                        continue
+                    if any(k == 'opaque' for k, _ in _protected_cue.parts):
+                        item['_safe_direct'] = True
+                        texts_to_translate.append(_raw_cue)
+                        indices_to_translate.append(idx)
+                        continue
+
                     # [SIGNS MOD] Ekran yazısı satırlarını işaretle → AI kısa/literal çevirir
                     if item.get('is_sign') and clean_text_for_ai:
                         clean_text_for_ai = "[SIGN] " + clean_text_for_ai
@@ -1623,7 +1656,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 from glossary_prescanner import build_active_injection as _patf_inject
                                 _batch_block = _patf_inject(
                                     active_terms=_active_terms,
-                                    batch_lines=texts_to_translate,
+                                    batch_lines=[_visible_text(t) for t in texts_to_translate],
                                     title=prefs.get('media_title', ''),
                                     max_chars=900,
                                 )
@@ -1643,7 +1676,14 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 pass  # PATF hatası çeviriyi durdurmasın
                         # ──────────────────────────────────────────────────────
 
-                        results = translator.translate_batch(texts_to_translate)
+                        # Enforce the boundary even for alternate translator
+                        # implementations (test doubles, rescue adapters, etc.).
+                        results = _translate_safe_cues(
+                            translator.translate_batch, texts_to_translate,
+                            dialect='ass',
+                            max_chunks=min(20, max(1, _ui_batch_size)),
+                            max_bytes=max_bytes,
+                        )
 
                         # PATF: orijinal context'i geri yükle
                         if _patf_orig_ctx is not None:
@@ -1661,6 +1701,24 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             res = results[i]
                             original_idx = indices_to_translate[i]
                             original_text_ai = texts_to_translate[i]
+
+                            if chunk[original_idx].get('_safe_direct'):
+                                # The model saw only human dialogue fragments.
+                                # Keep source timing, ASS syntax and inline tag
+                                # positions exactly; no fuzzy tag restoration.
+                                _safe_item = chunk[original_idx]
+                                if res and res != original_text_ai and _same_control_spans(original_text_ai, res):
+                                    _safe_item['parts'][9] = res
+                                    _safe_item['text'] = res
+                                    _safe_ev = _safe_item.get('_pysubs2_ev')
+                                    if _safe_ev is not None:
+                                        _safe_ev.text = res
+                                    _safe_item['_batch_translated'] = True
+                                    stats_translated += 1
+                                else:
+                                    stats_skipped += 1
+                                pbar.update(1)
+                                continue
 
                             # ── [SEGMENT MOD RESULT] ─────────────────────────────────────────
                             # Bu idx segment modundaysa → ⟦SEP⟧ ile ayır, tag'lerle yeniden birleştir
@@ -2483,8 +2541,23 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 _rescue_count = 0
                 _rescue_candidates = []
 
+                def _rescue_is_plain(event):
+                    """Only current, source-aligned, unformatted dialogue may be retried."""
+                    ref = event.get('_pysubs2_ev')
+                    source = _original_cues.get(id(ref))
+                    current = event.get('text')
+                    parts = event.get('parts') or []
+                    if (source is None or not isinstance(current, str) or
+                            len(parts) < 10 or ref.text != parts[9]):
+                        return False
+                    for cue in (source, current):
+                        check = _protect_inline(cue, dialect='ass')
+                        if check.reason or any(kind == 'opaque' for kind, _ in check.parts):
+                            return False
+                    return True
+
                 for _rev in structured_events:
-                    if _rev.get('skip_translation'):
+                    if _rev.get('skip_translation') or not _rescue_is_plain(_rev):
                         continue
                     # [FIX] Batch'te zaten başarıyla çevrilmiş → rescue atla
                     if _rev.get('_batch_translated'):
@@ -2582,19 +2655,24 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     # ────────────────────────────────────────────────────────────────
 
                     for _rev, _orig_hits in _rescue_dedup_list:
-                        _cur_text_r = re.sub(r'\{[^}]*\}', '', _rev.get('text', '')).strip()
-                        _cur_clean_r = _cur_text_r.replace('\\N', ' ').replace('__NL__', ' ').strip()
-                        _orig_tags   = _rev.get('tags', [])
-                        _orig_tagmap = _rev.get('tag_map', {})
+                        if not _rescue_is_plain(_rev):
+                            continue  # An earlier pass may have changed this event.
+                        _cur_clean_r = _rev['text'].strip()
                         try:
-                            _rres = translator.translate_single_line(_cur_clean_r, retries=3)
+                            # Guard even the older single-line API: a retry must
+                            # neither send controls nor accept invented ones.
+                            _rres = _translate_safe_cues(
+                                lambda chunks: [translator.translate_single_line(t, retries=3)
+                                                for t in chunks],
+                                [_cur_clean_r], dialect='ass',
+                            )[0]
                             if _rres and _rres.strip().lower() != _cur_clean_r.strip().lower():
                                 _rw = set(re.sub(r"[^\w']", ' ', _rres.lower()).split())
                                 _still = _rw & _ENG_STOPWORDS
                                 if len(_still) < len(_orig_hits):
-                                    _final_r = (restore_tags_from_placeholders(_rres, _orig_tagmap) if _orig_tagmap
-                                                else restore_tags(_rres, _orig_tags) if _orig_tags
-                                                else _rres)
+                                    # The source had no controls: there are no
+                                    # style blocks to extract or reattach.
+                                    _final_r = _rres
                                     _rev['text'] = _final_r
                                     if _rev.get('parts') and len(_rev['parts']) >= 10:
                                         _rev['parts'][9] = _final_r
@@ -2614,12 +2692,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                     _rdup_group = _rescue_dedup.get(_rdk_key, [])
                                     _rbc = 0
                                     for _rdup_ev, _ in _rdup_group[1:]:  # Temsilciyi atla (zaten güncellendi)
-                                        _rdup_tagmap = _rdup_ev.get('tag_map', {})
-                                        _rdup_tags   = _rdup_ev.get('tags', [])
-                                        _rdup_final  = (restore_tags_from_placeholders(_rres, _rdup_tagmap)
-                                                        if _rdup_tagmap else
-                                                        restore_tags(_rres, _rdup_tags) if _rdup_tags
-                                                        else _rres)
+                                        if not _rescue_is_plain(_rdup_ev):
+                                            continue
+                                        _rdup_final = _rres
                                         _rdup_ev['text'] = _rdup_final
                                         if _rdup_ev.get('parts') and len(_rdup_ev['parts']) >= 10:
                                             _rdup_ev['parts'][9] = _rdup_final
@@ -2659,7 +2734,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 'season':  str(prefs.get('season_number', '') or prefs.get('season', '')),
                 'episode': str(prefs.get('episode_number', '') or prefs.get('episode', '')),
                 'use_style_suffix_detection':    prefs.get('use_style_suffix_detection', True),
-                'use_karaoke_collapse':          prefs.get('use_karaoke_collapse', True),
+                # Collapsing syllables destroys timed inline controls; an
+                # explicit lossy karaoke export would be a separate workflow.
+                'use_karaoke_collapse':          False,
                 'ignore_song_style_for_romaji':  prefs.get('ignore_song_style_for_romaji', False),
             }
             print(f"{Fore.CYAN}   [♫ SongPass] Şarkı sözü geçişi başlıyor...{Style.RESET_ALL}")
@@ -2667,9 +2744,46 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 from notif_bus import push_notif as _pn
                 _pn('♫ OP/ED şarkı sözü geçişi başlıyor...', 'info', 3000)
             except Exception: pass
+            # SongPass historically strips {...} and reattaches only some
+            # leading tags; never let it see a styled, timed or unknown-code
+            # cue (nor an unsafe intermediate result). It remains available
+            # for plain untimed English lyric lines.
+            _song_plain_events = []
+            _song_before = {}
+            for _song_ev in structured_events:
+                _song_ref = _song_ev.get('_pysubs2_ev')
+                _song_source = _original_cues.get(id(_song_ref))
+                _song_parts = _song_ev.get('parts') or []
+                if _song_source is None or len(_song_parts) < 10:
+                    continue
+                _song_current = _song_parts[9]
+                if _song_ref.text != _song_current:
+                    continue
+                _song_checks = (_protect_inline(text, dialect='ass')
+                                for text in (_song_source, _song_current))
+                if any(check.reason or any(kind == 'opaque' for kind, _ in check.parts)
+                       for check in _song_checks):
+                    continue
+                _song_plain_events.append(_song_ev)
+                _song_before[id(_song_ev)] = (_song_current, _song_ev.get('text'))
             _song_count = translate_song_lyrics_pass(
-                structured_events, translator, _song_media_ctx
-            )
+                _song_plain_events, translator, _song_media_ctx
+            ) if _song_plain_events else 0
+            _song_rejected = 0
+            for _song_ev in _song_plain_events:
+                _song_ref = _song_ev['_pysubs2_ev']
+                _was, _was_item = _song_before[id(_song_ev)]
+                _now = _song_ev['parts'][9]
+                _probe = _protect_inline(_now, dialect='ass')
+                if (_probe.reason or any(k == 'opaque' for k, _ in _probe.parts) or
+                        not _now.strip() or '\n' in _now or '\r' in _now or
+                        _song_ref.text != _now):
+                    _song_ref.text = _was
+                    _song_ev['parts'][9] = _was
+                    _song_ev['text'] = _was_item
+                    _song_rejected += 1
+            if _song_rejected:
+                print(f'{Fore.YELLOW}   [Safety] {_song_rejected} unsafe song edits rejected.{Style.RESET_ALL}')
             if _song_count > 0:
                 print(f"{Fore.MAGENTA}   [♫ SongPass] {_song_count} şarkı sözü satırı işlendi{Style.RESET_ALL}")
                 try:
@@ -2762,6 +2876,14 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             for _ev in _ass_reader._subs:
                 if not (hasattr(_ev, 'text') and _ev.text):
                     continue
+                _orig_for_layout = _original_cues.get(id(_ev))
+                if _orig_for_layout is not None:
+                    _layout_probe = _protect_inline(_orig_for_layout, dialect='ass')
+                    if _layout_probe.reason or any(k == 'opaque' for k, _ in _layout_probe.parts):
+                        # The legacy final pass moves style blocks to the end
+                        # when a cue contains a hard break. Never run it on
+                        # an originally formatted/timed cue.
+                        continue
                 _t = _ev.text
 
                 # ── [GARBAGE DETECT DEVRE DIŞI] ──────────────────────────────────
@@ -2812,36 +2934,20 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 _ev.text = _t
             # ─────────────────────────────────────────────────────────────────────
 
-            # pysubs2 ile kaydet
-            _ass_reader._subs.save(output_path, encoding='utf-8-sig')
-        else:
-            # Fallback: eski satır-birleştirme yöntemi
-            new_lines = []
-            new_lines.extend(header)
-            new_lines.extend(styles)
-            new_lines.append(events[0])  # [Events]
-            if format_line_string:
-                new_lines.append(format_line_string)
-            for item in structured_events:
-                parts = item["parts"]
-                if time_offset != 0.0:
-                    try:
-                        st = parse_ass_time(parts[1]) + time_offset
-                        et = parse_ass_time(parts[2]) + time_offset
-                        parts[1] = format_ass_time(max(0, st))
-                        parts[2] = format_ass_time(max(0, et))
-                    except Exception: pass
-                new_lines.append(",".join(parts))
-            with open(output_path, 'w', encoding='utf_8_sig') as f:
-                for line in new_lines:
-                    f.write(line + "\n")
+            # Final read-independent invariant: cache, dedup and QA can all
+            # change an event *after* batch reconstruction. Reject a cue whose
+            # original opaque spans were moved, dropped or duplicated.
+            for _ev in _ass_reader._subs:
+                _source = _original_cues.get(id(_ev))
+                if _source is not None and _ev.text != _source:
+                    if not _same_control_spans(_source, _ev.text):
+                        print(f'{Fore.YELLOW}   [Safety] Control spans changed; keeping source cue.{Style.RESET_ALL}')
+                        _ev.text = _source
+                        stats_skipped += 1
 
-        print(f"{Fore.GREEN}   [OK] Altyazı kaydedildi: {os.path.basename(output_path)}{Style.RESET_ALL}")
-        try:
-            from notif_bus import push_notif as _pn
-            _pn(f'✅ Kaydedildi: {os.path.basename(output_path)}', 'positive', 4000)
-        except Exception: pass
-
+        # QA edits the in-memory events. Do not publish a partial file yet:
+        # the sole atomic write happens after its changes are checked below.
+        _before_qa = {id(ev): (ev.text, ev.type) for ev in _ass_reader._subs}
         # ── [QA Rescue Pass] Post-çeviri kurtarma + HTML rapor ───────────────
         if prefs.get('qa_rescue_pass', True):
             try:
@@ -2859,6 +2965,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         report       = _qa_rpt,
                         anime_title  = _qa_anime,
                         verbose      = True,
+                        save_output  = False,
                     )
                     if _qa_res.get('rescued', 0) > 0:
                         print(f"{Fore.GREEN}   [QA-Rescue] {_qa_res['rescued']} satır kurtarıldı, "
@@ -2871,6 +2978,80 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         except Exception: pass
             except Exception as _qa_err:
                 print(f"{Fore.YELLOW}   [QA-Rescue] Atlandı: {_qa_err}{Style.RESET_ALL}")
+        _qa_rejected = 0
+        for _ev in _ass_reader._subs:
+            _was_text, _was_type = _before_qa[id(_ev)]
+            _source = _original_cues[id(_ev)]
+            if _ev.text != _was_text or _ev.type != _was_type:
+                _qa_probe = _protect_inline(_was_text, dialect='ass')
+                _after_probe = _protect_inline(_ev.text, dialect='ass')
+                # QA may change ONLY ordinary, single-line dialogue. A cue
+                # with original inline controls, even a break added by local
+                # layout, is ineligible for rescue. No model-invented break or
+                # escaped formatting is allowed to enter this publication.
+                _safe_qa = (not _qa_probe.reason and not _after_probe.reason and
+                            not any(k == 'opaque' for k, _ in _qa_probe.parts) and
+                            not any(k == 'opaque' for k, _ in _after_probe.parts) and
+                            _ev.text != _was_text and _ev.text.strip() and
+                            '\n' not in _ev.text and '\r' not in _ev.text and
+                            (_ev.type == _was_type or
+                             (_was_type == 'Comment' and _ev.type == 'Dialogue' and
+                              prefs.get('qa_rescue_signs', True))))
+                if not _safe_qa:
+                    _ev.text, _ev.type = _was_text, _was_type
+                    _qa_rejected += 1
+            if not _same_control_spans(_source, _ev.text):
+                _ev.text = _source
+                _ev.type = 'Comment' if _was_type == 'Comment' else _was_type
+                _qa_rejected += 1
+        if _qa_rejected:
+            print(f'{Fore.YELLOW}   [Safety] {_qa_rejected} QA edit(s) rejected; prior safe cue retained.{Style.RESET_ALL}')
+
+        # Count the dialogue actually changed in memory, not successful API
+        # attempts: a model can echo English or a later safety check can undo
+        # an edit. Fail-safe must run BEFORE the sole file publication.
+        if prefs.get('translate'):
+            stats_translated = sum(
+                _visible_text(ev.text) != _visible_text(_original_cues[id(ev)])
+                for ev in _ass_reader._subs
+            )
+            _to_translate_count = sum(not item.get('skip_translation')
+                                      for item in structured_events)
+            if (prefs.get('fail_safe_translation', False) and
+                    _to_translate_count and not stats_translated):
+                _err_msg = (
+                    f'[FAIL-SAFE] Altyazı çevirisi tamamen başarısız! '
+                    f'{_to_translate_count} satır çevrilmesi gerekiyordu, '
+                    f'hiçbiri çevrilmedi. Dosya: {os.path.basename(filepath)}'
+                )
+                print(f'{Fore.RED}   {_err_msg}{Style.RESET_ALL}')
+                try:
+                    from notif_bus import push_notif as _pn
+                    _pn(_err_msg, 'error')
+                except Exception:
+                    pass
+                raise SubtitleTranslationError(_err_msg)
+
+        # Final structural check and the ONE atomic publication. If any event
+        # was reordered, a field changed, or a save fails, the output remains
+        # absent (or keeps its previous contents) rather than half-translated.
+        _save_ass_keeping_source(
+            filepath, output_path, _ass_reader._subs, _original_cues,
+            encoding_used, time_offset=time_offset,
+            language=(prefs.get('target_language_code', 'tr')
+                      if prefs.get('translate') and prefs.get('write_language_header', True)
+                      else None),
+            style_mode=font_size_mode, source_bytes=_ass_source_bytes,
+            source_signatures=_source_signatures,
+            allow_comment_promotion=(prefs.get('translate') and prefs.get('qa_rescue_pass', True)
+                                     and prefs.get('qa_rescue_signs', True)),
+        )
+        print(f"{Fore.GREEN}   [OK] Altyazı kaydedildi: {os.path.basename(output_path)}{Style.RESET_ALL}")
+        try:
+            from notif_bus import push_notif as _pn
+            _pn(f'✅ Kaydedildi: {os.path.basename(output_path)}', 'positive', 4000)
+        except Exception:
+            pass
         # ─────────────────────────────────────────────────────────────────────
 
         # ── [Aşama 1] CPS/CPL Doğrulama Özeti ────────────────────────────
@@ -3038,29 +3219,6 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         # ─────────────────────────────────────────────────────────────────────
 
         # Başarılı
-        # ── Fail-Safe Kontrol ─────────────────────────────────────────────────
-        # prefs['fail_safe_translation'] = True ise ve hiç satır çevrilmedi ise
-        # (tüm satırlar API hatası/timeout nedeniyle orijinal kaldı) —
-        # SubtitleTranslationError fırlatılır. Bu exception otomatik indirici.py'nin
-        # ana döngüsünde yakalanarak tüm batch anında durdurulur.
-        if prefs.get('fail_safe_translation', False) and prefs.get('translate', True):
-            _to_translate_count = len([e for e in structured_events if not e.get('skip_translation')])
-            if _to_translate_count > 0 and stats_translated == 0:
-                _err_msg = (
-                    f"[FAIL-SAFE] Altyazı çevirisi tamamen başarısız! "
-                    f"{_to_translate_count} satır çevrilmesi gerekiyordu, "
-                    f"hiçbiri çevrilmedi. "
-                    f"Tüm batch durduruluyor. Dosya: {os.path.basename(filepath)}"
-                )
-                print(f"{Fore.RED}   {_err_msg}{Style.RESET_ALL}")
-                try:
-                    from notif_bus import push_notif as _pn
-                    _pn(_err_msg, 'error')
-                except Exception:
-                    pass
-                raise SubtitleTranslationError(_err_msg)
-        # ─────────────────────────────────────────────────────────────────────
-
         return {
             "success": True,
             "translated": stats_translated,

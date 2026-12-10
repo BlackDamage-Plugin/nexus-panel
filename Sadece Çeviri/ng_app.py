@@ -4,6 +4,22 @@ ng_app.py — Ana uygulama: sidebar + ui.refreshable router + tema + ses
 import multiprocessing
 import os, sys
 
+if not getattr(sys, "frozen", False):
+    _SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if _SOURCE_ROOT not in sys.path:
+        sys.path.insert(0, _SOURCE_ROOT)
+
+from nexus_paths import initialize_runtime
+from nexus_version import VERSION
+
+# Both the UI and the frozen --nexus-worker subprocess need the same writable
+# directory. Do this before either imports configs, caches or report modules.
+if getattr(sys, "frozen", False):
+    _DATA_ROOT = initialize_runtime()
+    # Native window helpers and third-party packages sometimes write relative
+    # files. Their working directory must not be the read-only installation.
+    os.chdir(_DATA_ROOT)
+
 
 def _ensure_worker_stdio() -> None:
     """Restore inherited pipe streams for PyInstaller's windowed workers."""
@@ -121,19 +137,14 @@ if getattr(sys, "frozen", False):
         _main_module.__spec__ = None
 
 # ── PyInstaller frozen (EXE) ortam desteği ────────────────────────────────────
-# EXE olarak çalışırken sys.executable'ın dizini, normal çalışırken ng_app.py'nin dizini
+# Bundled imports/assets live with the executable; writable data lives under
+# NEXUS_USER_DIR (normally %LOCALAPPDATA%\NEXUS) instead of Program Files.
 if getattr(sys, 'frozen', False):
-    # PyInstaller EXE — geçici çıkarma dizini
-    _MEIPASS = getattr(sys, '_MEIPASS', os.path.dirname(sys.executable))
-    _DIR = _MEIPASS
-    _PARENT_DIR = _MEIPASS
-    # Kullanıcı verisi için EXE'nin yanındaki klasör
-    _USER_DIR = os.path.dirname(sys.executable)
-    os.environ.setdefault('NEXUS_USER_DIR', _USER_DIR)
+    _DIR = getattr(sys, '_MEIPASS', os.path.dirname(sys.executable))
+    _PARENT_DIR = _DIR
 else:
     _DIR = os.path.dirname(os.path.abspath(__file__))
     _PARENT_DIR = os.path.dirname(_DIR)   # Python kodları/
-    _USER_DIR = _PARENT_DIR
 
 if _DIR not in sys.path:
     sys.path.insert(0, _DIR)
@@ -781,7 +792,7 @@ def _sidebar():
           <div id="sidebar-logo-text" class="logo-title-gradient">
             Altyaz&#305;<br>&#199;evirici
           </div>
-          <div class="logo-sub">AI Subtitle Engine &middot; v3.0</div>
+          <div class="logo-sub">AI Subtitle Engine &middot; v{VERSION}</div>
         </div>""")
 
         # ── Navigasyon ──

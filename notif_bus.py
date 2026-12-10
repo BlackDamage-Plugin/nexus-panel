@@ -19,8 +19,9 @@ import os
 import json
 import time
 import threading
+from nexus_paths import user_root
 
-_DIR      = os.path.dirname(os.path.abspath(__file__))
+_DIR      = str(user_root())
 _QUEUE_F   = os.path.join(_DIR, '_notif_queue.jsonl')
 _HISTORY_F = os.path.join(_DIR, '_notif_history.jsonl')
 _MAX_HISTORY = 500   # Maksimum saklanacak bildirim sayısı

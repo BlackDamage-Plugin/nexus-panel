@@ -148,7 +148,8 @@ def _load_pnouns(anime_title: str, extra: list = None) -> set:
 
 
     # ── 2. series_glossary.json'dan oku ─────────────────────────────────────
-    gpath = os.path.join(_HERE, 'series_glossary.json')
+    gpath = os.path.join(os.environ.get('NEXUS_USER_DIR') or _HERE,
+                         'series_glossary.json')
     if os.path.exists(gpath):
         try:
             data  = _json.load(open(gpath, 'r', encoding='utf-8')) \
@@ -387,16 +388,16 @@ def run_qa_rescue_pass(
     report=None,            # TranslationReport nesnesi (varsa)
     anime_title: str = '',
     verbose: bool = True,
+    save_output: bool = False,  # Only the pipeline's validated writer may save.
 ) -> dict:
-    """
-    1. Bellekteki pysubs2 eventlerini tarar
-    2. Hâlâ İngilizce kalan Dialogue satırlarını bulur
-    3. DEDUP: aynı metni 1 kez çevirir, kopyalara yayar
-    4. pysubs2_subs'u günceller ve output_path'e yeniden kaydeder
-    5. TranslationReport'a QA verilerini yazar
-    6. HTML raporun QA bölümünü günceller
+    """Rescue plain dialogue in memory; the pipeline validates and publishes it.
+
+    Complex/timed cues are excluded. Direct pysubs2 serialization is disabled:
+    it would rewrite unrelated headers, styles, unknown fields and metadata.
     Returns: {'rescued':int, 'remaining':int, 'signs_missed':int, 'total_checked':int}
     """
+    if save_output:
+        raise ValueError('QA cannot save directly; publish with the source-preserving writer')
     if pysubs2_subs is None:
         return {}
 
@@ -470,6 +471,13 @@ def run_qa_rescue_pass(
     for ev in pysubs2_subs:
         text  = ev.text
         style = ev.style
+        # Rescue used to strip inline styles and prepend every block to the
+        # result, moving timed/word-level formatting. Only plain cue text is
+        # eligible; formatted or malformed cues retain their original layout.
+        from subtitle_safety import protect_inline as _protect_rescue
+        _check = _protect_rescue(text, dialect='ass')
+        if _check.reason or any(kind == 'opaque' for kind, _ in _check.parts):
+            continue
 
         # Comment → sadece sign tespiti
         if ev.type == 'Comment':
@@ -562,7 +570,10 @@ def run_qa_rescue_pass(
     for clean_key, rep_ev, group in unique_items:
         raw_text = _strip(rep_ev.text)
         try:
-            translated = translator.translate_single_line(raw_text, retries=3)
+            _subtitle_line = getattr(translator, 'translate_subtitle_line', None)
+            if _subtitle_line is None:
+                _subtitle_line = translator.translate_single_line
+            translated = _subtitle_line(raw_text, retries=3)
         except Exception as ex:
             if verbose:
                 print(f"{Fore.RED}     [QA-Rescue] HATA '{raw_text[:30]}': {ex}{Style.RESET_ALL}")
@@ -585,6 +596,14 @@ def run_qa_rescue_pass(
             time.sleep(0.5)
             continue
 
+        # An API must not create new instructions even for a formerly plain
+        # line. The writer checks again before the final atomic publication.
+        _translated_check = _protect_rescue(translated, dialect='ass')
+        if (_translated_check.reason or '\n' in translated or '\r' in translated or
+                any(kind == 'opaque' for kind, _ in _translated_check.parts)):
+            still_en += len(group)
+            continue
+
         # Ceviri gecerlilik kontrolu: ASS tag, 3x uzunluk, cok satir
         if not _is_valid_translation(raw_text, translated):
             if verbose:
@@ -593,12 +612,9 @@ def run_qa_rescue_pass(
             time.sleep(0.5)
             continue
 
-        # Çeviri başarılı → tüm grup event'lerine yay
+        # Every eligible cue is plain text; there are no tags to move.
         for ev in group:
-            # Tag'leri koru: orijinal tag'leri çeviri sonucunun başına ekle
-            orig_tags = _TAG_RE.findall(ev.text)
-            prefix = ''.join(orig_tags)
-            ev.text = prefix + translated if prefix else translated
+            ev.text = translated
 
         rescued += len(group)
         if verbose:
@@ -606,18 +622,7 @@ def run_qa_rescue_pass(
                   f" (+{len(group)-1} kopya){Style.RESET_ALL}")
         time.sleep(0.8)  # Rate limit koruması
 
-    # ── Adım 5: Değişikliklerle birlikte yeniden kaydet ──────────────────────
-    if rescued > 0 and output_path and _PS_OK:
-        try:
-            pysubs2_subs.save(output_path, encoding='utf-8-sig')
-            if verbose:
-                print(f"{Fore.GREEN}   [QA-Rescue] Dosya yeniden kaydedildi: "
-                      f"{os.path.basename(output_path)} "
-                      f"({rescued} satır düzeltildi){Style.RESET_ALL}")
-        except Exception as ex:
-            if verbose:
-                print(f"{Fore.RED}   [QA-Rescue] Kayıt hatası: {ex}{Style.RESET_ALL}")
-
+    # Publication is owned by the pipeline after its source-event validation.
     # Özet
     if verbose:
         print(f"{Fore.CYAN}   [QA-Rescue] Sonuç: {rescued}/{total_checked} kurtarıldı, "

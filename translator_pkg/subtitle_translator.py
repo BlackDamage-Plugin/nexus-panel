@@ -39,7 +39,9 @@ except ImportError:
     def _atr_clip_junk(t): return False, ""
     def _atr_drawing(t):   return bool(re.search(r'\\p[1-9]\b', t))
 
-from translator_pkg.key_manager import KeyManager
+from translator_pkg.key_manager import KeyManager, KEYS_FILE
+from model_catalog import CatalogError, ag_chat_url, fetch_catalog
+from subtitle_safety import protect_inline, visible_text
 
 if getattr(sys, 'frozen', False):
     SCRIPT_DIR = os.path.dirname(sys.executable)
@@ -47,7 +49,7 @@ else:
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 class SubtitleTranslator:
-    def __init__(self, model_name="deepseek/deepseek-chat:free", nsfw_enabled=False, simple_mode=True):
+    def __init__(self, model_name="", nsfw_enabled=False, simple_mode=True):
         """
         Initialize the subtitle translator.
         
@@ -56,13 +58,17 @@ class SubtitleTranslator:
             nsfw_enabled: Enable NSFW mode
             simple_mode: Use simple stable mode (single key, long delays)
         """
+        if not model_name:
+            raise ValueError("Önce sağlayıcının güncel kataloğundan bir AI modeli seçin")
         self._http = None
         self.model = model_name
         self.nsfw_enabled = nsfw_enabled
         self.simple_mode = simple_mode
 
         # ── ADIM 1: translator_config.json'dan available_models oku ──────────────
-        _ag_config_path = os.path.join(SCRIPT_DIR, "translator_config.json")
+        _ag_config_path = os.path.join(os.environ.get('NEXUS_USER_DIR') or SCRIPT_DIR,
+                                       "translator_config.json")
+        self._config_path = _ag_config_path
         _ag_url  = "http://localhost:8045/v1/chat/completions"
         _ag_key  = ""
         _available_models = {}
@@ -75,6 +81,8 @@ class SubtitleTranslator:
                     _ag_url = _ag_cfg.get("antigravity_url", _ag_url)
                     _ag_key = _ag_cfg.get("antigravity_api_key", "")
                     _available_models = _ag_cfg.get("available_models", {})
+                    if not isinstance(_available_models, dict):
+                        _available_models = {}
                 else:
                     print(f"{Fore.RED}[!] translator_config.json bozuk! (Sözlük değil){Style.RESET_ALL}")
         except: pass
@@ -99,49 +107,58 @@ class SubtitleTranslator:
         # Antigravity mi? → AG: prefix VEYA provider=antigravity
         is_antigravity = model_name.startswith("AG:") or _provider == "antigravity"
         self._is_antigravity = is_antigravity  # CRITICAL: load_config() öncesi set et
-
-        is_ollama      = "ollama" in model_name.lower() or model_name.startswith("gemma2:")
-        is_google_api  = (
-            "gemini" in model_name.lower()
-            and "openrouter" not in model_name.lower()
-            and not is_antigravity
-        )
+        # A provider-qualified ID may contain "ollama" in its name but must
+        # still use that provider's endpoint. Local Ollama IDs are bare names.
+        is_ollama = (not is_antigravity and "/" not in model_name and
+                     ("ollama" in model_name.lower() or
+                      model_name.startswith(("gemma2:", "llama:", "mistral:", "phi:", "qwen:"))))
+        # An OpenRouter google/gemini-* model is STILL an OpenRouter model.
+        # Google AI Studio is only used for explicitly configured legacy Google
+        # entries or old bare Gemini IDs, never inferred from an OR model name.
+        is_google_api = (not is_antigravity and not is_ollama and "/" not in model_name and
+                         (_provider == "google" or
+                          (not _provider and model_name.startswith("gemini-"))))
+        self._is_google_api = is_google_api
+        self._provider_route = ("antigravity" if is_antigravity else
+                                "ollama" if is_ollama else
+                                "google" if is_google_api else "openrouter")
 
         # ── ADIM 3: API yönlendirmesi ─────────────────────────────────────────────
         if is_ollama:
             self.api_url        = "http://localhost:11434/api/chat"
+            self.ollama_url     = self.api_url  # Existing line/batch helpers use this alias.
             self.key_manager    = None
             self.antigravity_key = None
             print(f"{Fore.GREEN}[OLLAMA] Local model selected: {self.model} (No API key needed){Style.RESET_ALL}")
 
         elif is_antigravity:
-            self.api_url        = _ag_url
+            self.api_url        = ag_chat_url(_ag_url)
             self.antigravity_key = _ag_key
             self.key_manager    = None
 
-            # Gerçek model adını çözümle:
-            # 1. available_models'daki model_name alanı (en doğru)
-            # 2. AG: prefix'i soy (fallback)
-            if _real_api_name:
-                self.model = _real_api_name
-            else:
-                self.model = model_name.replace("AG:", "", 1)
+            # Live AG:<proxy id> is authoritative; a legacy saved mapping
+            # must not silently replace it with a discontinued proxy model.
+            # Only pre-upgrade, unprefixed aliases use their saved model_name.
+            self.model = (model_name[3:] if model_name.startswith("AG:") else
+                          _real_api_name or model_name)
 
-            print(f"{Fore.MAGENTA}[ANTIGRAVITY] Lokal proxy -> {self.model} @ {_ag_url}{Style.RESET_ALL}")
+            print(f"{Fore.MAGENTA}[ANTIGRAVITY] Lokal proxy -> {self.model} @ {self.api_url}{Style.RESET_ALL}")
             if not _ag_key:
-                print(f"{Fore.YELLOW}[ANTIGRAVITY] [!] API key boş! translator_config.json -> 'antigravity_api_key'{Style.RESET_ALL}")
+                print(f"{Fore.YELLOW}[ANTIGRAVITY] Proxy key ayarlanmamış (anahtarsız proxy destekleniyorsa çalışır).{Style.RESET_ALL}")
             # AUTO-LAUNCH: Antigravity Manager çalışmıyorsa başlat
-            self._ensure_antigravity_running(_ag_url)
+            self._ensure_antigravity_running(self.api_url)
 
         elif is_google_api:
-            self.api_url        = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent"
+            self.api_url        = "https://generativelanguage.googleapis.com/v1beta/models/"
             self.key_manager    = KeyManager()
+            self.key_manager.keys = [k for k in self.key_manager.keys if k.startswith("AIzaSy")]
             self.antigravity_key = None
             print(f"{Fore.CYAN}[API] Google Gemini API selected: {self.model}{Style.RESET_ALL}")
 
         else:
             self.api_url        = "https://openrouter.ai/api/v1/chat/completions"
             self.key_manager    = KeyManager()
+            self.key_manager.keys = [k for k in self.key_manager.keys if k.startswith("sk-or-")]
             self.antigravity_key = None
             print(f"{Fore.CYAN}[API] OpenRouter API selected: {self.model}{Style.RESET_ALL}")
 
@@ -168,15 +185,10 @@ class SubtitleTranslator:
         else:
             self._model_402_keys: set = set()
 
-        # Tüm keyler 402 aldığında otomatik geçilecek yedek model
-        # :free modeller günlük sıfırlanır, kredi gerektirmez
-        _primary = model_name
-        if 'gemini-2.0-flash' in _primary and ':free' not in _primary:
-            self._fallback_model = 'google/gemini-2.0-flash-lite:free'
-        elif 'gemini-2.5' in _primary and ':free' not in _primary:
-            self._fallback_model = 'google/gemini-2.0-flash-lite:free'
-        else:
-            self._fallback_model = None  # Zaten free veya bilinmeyen model
+        # 402 yedeği yalnızca gerektiğinde, canlı OpenRouter hesabı
+        # kataloğundan seçilir. Emekli olmuş bir model adı burada sabitlenmez.
+        self._fallback_model = None
+        self._fallback_checked = False
 
         if simple_mode:
             # SIMPLE MODE: Stability over speed
@@ -202,20 +214,8 @@ class SubtitleTranslator:
 
         self.load_config()
         
-        # CRITICAL: Antigravity modundaysa load_config() api_url'i overwrite etmis olabilir
-        # Her ihtimale karsi pekistir — self.api_url zaten elif bloğunda doğru set edildi:
-        if self._is_antigravity and not self.api_url.startswith("http://localhost"):
-            # Fallback: config'den oku
-            _fallback_url = "http://localhost:8045/v1/chat/completions"
-            try:
-                _ag_cfg_path = os.path.join(SCRIPT_DIR, "translator_config.json")
-                with open(_ag_cfg_path, 'r', encoding='utf-8') as _f:
-                    _fallback_url = json.load(_f).get("antigravity_url", _fallback_url)
-            except: pass
-            self.api_url = _fallback_url
-            print(f"{Fore.RED}[ANTIGRAVITY] UYARI: api_url overwrite edilmişti! Düzeltildi: {self.api_url}{Style.RESET_ALL}")
-        elif self._is_antigravity:
-            print(f"{Fore.MAGENTA}[ANTIGRAVITY] api_url doğru: {self.api_url}{Style.RESET_ALL}")
+        # load_config yalnızca OpenRouter'ın URL'sini değiştirir. AG veya
+        # Ollama adreslerini, localhost olmayan (örn. LAN) proxylerde de koru.
         
         # CRITICAL: Select key AFTER KeyManager has loaded fresh keys from file
         # get_next_available_key: 402 listesini ve cooldown'ları atlayarak ilk uygun keyi seçer
@@ -354,11 +354,20 @@ class SubtitleTranslator:
         pairs: [(src_line, tr_line), ...] — episode_context.load_episode_context()'ten
         """
         if pairs:
-            self._context_window = list(pairs[-self._context_window_size:])
+            self._context_window = [
+                (visible_text(str(src)), visible_text(str(tr)))
+                for src, tr in pairs[-self._context_window_size:]
+            ]
+
+    def _safe_context_window(self) -> list:
+        """Only dialogue from previous batches may return to a model prompt."""
+        pairs = [(visible_text(str(src)), visible_text(str(tr)))
+                 for src, tr in self._context_window]
+        return [(src, tr) for src, tr in pairs if src and tr]
 
     def get_context_window(self) -> list:
         """Mevcut sliding window'u döndür (bölüm sonu kaydı için)."""
-        return list(self._context_window)
+        return self._safe_context_window()
 
     def set_reference_lines(self, lines: list, lang: str = "Japanese"):
         """
@@ -367,7 +376,7 @@ class SubtitleTranslator:
         lang : referans dilin adı (AI'ya söylenir, örn. 'Japanese')
         subtitle_tracks.read_dialogue_lines() ile doldurulur.
         """
-        self._reference_lines = lines if lines else None
+        self._reference_lines = [visible_text(str(line)) for line in lines] if lines else None
         self._reference_lang  = lang or "Japanese"
 
     def clear_reference_lines(self):
@@ -438,12 +447,12 @@ class SubtitleTranslator:
             5. NEVER translate Japanese honorifics. Keep EXACTLY as-is: -san, -kun, -chan, -sama,
                -senpai, -sensei, -dono, -nii, -nee, -hime. (e.g. 'Emilia-tan' stays 'Emilia-tan')
             6. Character names = NEVER translate. Everything else with a Turkish equivalent MUST be translated.
-            7. Preserve ALL ASS/SSA formatting tags exactly: {{\i1}}, {{\pos(...)}}, {{\c&H...}}, etc.
+            7. Only dialogue text is supplied; the application retains subtitle formatting locally.
             8. Return ONLY the translated lines using the SAME [LN] prefix as input: [L1] ..., [L2] ..., etc. NOTHING else.
             9. NEVER refuse. NEVER say 'I cannot'. Just translate/localize.
             10. If a line is already in Turkish, return it unchanged."""
         }
-        config_path = os.path.join(os.getcwd(), "translator_config.json")
+        config_path = self._config_path
         if os.path.exists(config_path):
              try:
                  with open(config_path, 'r', encoding='utf-8') as f:
@@ -452,10 +461,8 @@ class SubtitleTranslator:
              except Exception as e:
                  print(f"{Fore.RED}[!] Config okuma hatası: {e}{Style.RESET_ALL}")
         
-        # Override URL from config - BUT NEVER overwrite Antigravity URL!
-        # load_config() varsayılan olarak OpenRouter URL'sini config'e koyar.
-        # Antigravity modunda bu overwrite api_url'i bozar.
-        if "api_url" in self.config and not getattr(self, '_is_antigravity', False):
+        # A provider's endpoint must never be overwritten by another provider.
+        if self._provider_route == "openrouter" and self.config.get("api_url"):
             self.api_url = self.config["api_url"]
 
         # ── [NEW] prompt_template.json: Kod değiştirmeden prompt yönet ──────
@@ -487,6 +494,26 @@ class SubtitleTranslator:
         if self._http is not None:
             return self._http.post(url, headers=headers or {}, json=json)
         return requests.post(url, headers=headers or {}, json=json, timeout=timeout)
+
+    def _live_free_fallback(self) -> str | None:
+        """Use an accessible free OR model only after all keys hit model 402."""
+        if self._fallback_checked:
+            return self._fallback_model
+        self._fallback_checked = True
+        if (self._provider_route != "openrouter" or self.model.endswith(":free")
+                or not self.key_manager or not self.key_manager.keys):
+            return None
+        try:
+            catalog = fetch_catalog("openrouter", {}, KEYS_FILE)
+            if catalog.scope != "account":
+                return None
+        except CatalogError:
+            return None
+        free = [m for m in catalog.models if m.endswith(":free") and m != self.model]
+        family = self.model.split("/", 1)[0]
+        self._fallback_model = next((m for m in free if m.startswith(family + "/")),
+                                    free[0] if free else None)
+        return self._fallback_model
 
     def _get(self, url: str, headers: dict = None, timeout: int = 10):
         """
@@ -612,6 +639,18 @@ class SubtitleTranslator:
         return text
 
     def shorten_line(self, text: str, max_chars: int, retries: int = 2):
+        """Do not send styling or damaged subtitle syntax to the CPS helper."""
+        protected = protect_inline(text)
+        if protected.reason or any(kind == 'opaque' for kind, _ in protected.parts):
+            return None  # Leave the already translated, styled cue intact.
+        shortened = self._shorten_line_unprotected(text, max_chars, retries)
+        if shortened:
+            check = protect_inline(shortened)
+            if check.reason or any(kind == 'opaque' for kind, _ in check.parts):
+                return None
+        return shortened
+
+    def _shorten_line_unprotected(self, text: str, max_chars: int, retries: int = 2):
         """
         CPS kisaltma icin dedicated API metodu.
         translate_single_line/batch'ten farkli olarak:
@@ -628,20 +667,15 @@ class SubtitleTranslator:
             f"TEXT: {text.strip()}"
         )
         is_antigravity = getattr(self, '_is_antigravity', False)
-        is_ollama = self.model.startswith('gemma2:')
-        is_google_api = (not is_antigravity and not is_ollama
-                         and 'googleapis' in getattr(self, 'api_url', ''))
-        # is_google_api ikinci kontrol: model prefix
-        if not is_antigravity and not is_ollama:
-            _mk = self.model.lower()
-            if 'gemini' in _mk or 'google' in _mk:
-                is_google_api = True
+        is_ollama = self._provider_route == 'ollama'
+        is_google_api = getattr(self, '_is_google_api', False)
 
         for attempt in range(retries):
             try:
                 if is_antigravity:
-                    _key = self.antigravity_key or "LOCAL"
-                    _hdrs = {"Authorization": f"Bearer {_key}", "Content-Type": "application/json"}
+                    _hdrs = {"Content-Type": "application/json"}
+                    if self.antigravity_key:
+                        _hdrs["Authorization"] = f"Bearer {self.antigravity_key}"
                     _data = {"model": self.model,
                              "messages": [{"role": "user", "content": _prompt}],
                              "temperature": 0.2, "max_tokens": 256}
@@ -696,7 +730,30 @@ class SubtitleTranslator:
                 pass
         return None
 
+    def translate_subtitle_line(self, text, retries=5):
+        """Subtitle-only entry point. Never use this for free-form metadata.
+
+        Metadata prompts may legitimately contain JSON braces or examples;
+        `translate_single_line` keeps its original, unmodified contract.
+        """
+        if not text or not text.strip():
+            return text
+        protected = protect_inline(text)
+        if protected.reason or not protected.chunks:
+            return text  # Unknown or timed syntax: do not transmit it.
+        if len(protected.chunks) > 24:
+            return text  # Extremely fragmented typesetting is not dialogue.
+        if len(protected.chunks) > 1:
+            translated = self.translate_batch(list(protected.chunks))
+        else:
+            translated = self.translate_single_line(protected.chunks[0], retries)
+            if translated is None:
+                return None  # Preserve the existing no-key error contract.
+            translated = [translated]
+        return protected.rebuild(translated)
+
     def translate_single_line(self, text, retries=5):
+        """General-purpose single-line API, including non-subtitle metadata."""
         if not text.strip(): return text
 
         # ── [SL-SON-SAVUNMA] Junk / Per-char typeset guard ───────────────────
@@ -739,15 +796,17 @@ class SubtitleTranslator:
                 # Tek satırlık prompt
                 
                 # Check if using Ollama (local model)
-                is_ollama = self.model.startswith('gemma2:')
+                is_ollama = self._provider_route == 'ollama'
                 # KRITIK: _is_antigravity flag'i __init__'de set ediliyor, buna guven
                 is_antigravity = getattr(self, '_is_antigravity', False)
 
                 if is_antigravity:
                     # Antigravity Manager: OpenAI uyumlu lokal proxy
-                    current_key = self.antigravity_key or "LOCAL"
+                    current_key = self.antigravity_key
                     is_google_api = False
-                    headers = {"Authorization": f"Bearer {current_key}", "Content-Type": "application/json"}
+                    headers = {"Content-Type": "application/json"}
+                    if current_key:
+                        headers["Authorization"] = f"Bearer {current_key}"
                 elif is_ollama:
                     # Use Ollama local API (no API key needed)
                     current_key = None
@@ -760,7 +819,7 @@ class SubtitleTranslator:
                         return None  # Hiç key kalmadı
 
                     # Detect API type: Google AI Studio vs OpenRouter
-                    is_google_api = current_key.startswith("AIzaSy")
+                    is_google_api = self._is_google_api
                     headers = {"Authorization": f"Bearer {current_key}", "Content-Type": "application/json", "HTTP-Referer": "https://antigravity.dev", "X-Title": "Antigravity"}
                 
                 base_prompt = (self.config['system_prompt']
@@ -869,7 +928,7 @@ class SubtitleTranslator:
                         if self.simple_mode:
                             self.selected_key = next_key
                     if _402_active >= _sl_total_keys:
-                        if self._fallback_model and self.model != self._fallback_model:
+                        if self._live_free_fallback() and self.model != self._fallback_model:
                             print(f"{Fore.MAGENTA}   [FALLBACK] Tüm key'ler ({_sl_total_keys}) bu model için 402 aldı.{Style.RESET_ALL}")
                             print(f"{Fore.MAGENTA}   [FALLBACK] {self.model} → {self._fallback_model} modeline geçiliyor...{Style.RESET_ALL}")
                             self.model = self._fallback_model
@@ -967,6 +1026,58 @@ class SubtitleTranslator:
 
 
     def translate_batch(self, lines_batch):
+        """Privacy boundary: no subtitle control syntax in the translation API.
+
+        Flatten only visible fragments, ask the existing translation engine to
+        translate them, then rebuild each original cue without asking the model
+        to copy, order, or invent formatting tokens. A short/incomplete answer
+        or a newly generated tag leaves that cue unchanged.
+        """
+        sources = list(lines_batch)
+        protected = [protect_inline(line if isinstance(line, str) else str(line))
+                     for line in sources]
+        outgoing = []
+        slots = []
+        for cue_idx, item in enumerate(protected):
+            if item.reason or len(item.chunks) > 24:
+                continue  # Unsupported/malformed/drawing/karaoke: fail closed.
+            for chunk_idx, chunk in enumerate(item.chunks):
+                outgoing.append(chunk)
+                slots.append((cue_idx, chunk_idx))
+        if not outgoing:
+            return sources
+
+        # The dual-source mode indexes references by input item. Expand its
+        # reference to each text fragment, without ever forwarding its tags.
+        original_refs = getattr(self, '_reference_lines', None)
+        if original_refs:
+            self._reference_lines = [
+                visible_text(original_refs[cue_idx]) if cue_idx < len(original_refs) else ''
+                for cue_idx, _ in slots
+            ]
+        try:
+            # Keep fragment batches bounded even for a cue with many inline tags.
+            translated = []
+            for start in range(0, len(outgoing), 20):
+                if original_refs:
+                    self._reference_lines = [
+                        visible_text(original_refs[cue_idx]) if cue_idx < len(original_refs) else ''
+                        for cue_idx, _ in slots[start:start + 20]
+                    ]
+                part = self._translate_batch_unprotected(outgoing[start:start + 20])
+                if not isinstance(part, list) or len(part) != len(outgoing[start:start + 20]):
+                    return sources  # Alignment cannot be proved; never shift cues.
+                translated.extend(part)
+        finally:
+            if original_refs:
+                self._reference_lines = original_refs
+
+        grouped = [[None] * len(item.chunks) for item in protected]
+        for (cue_idx, chunk_idx), value in zip(slots, translated):
+            grouped[cue_idx][chunk_idx] = value
+        return [item.rebuild(grouped[i]) for i, item in enumerate(protected)]
+
+    def _translate_batch_unprotected(self, lines_batch):
         # ── Batch Arası Gecikme (Rate-limit önleme) ──────────────────────────
         # Sadece 1'den fazla satırlı gerçek batch'lerde bekle.
         _is_real_batch = len(lines_batch) > 1
@@ -1059,27 +1170,16 @@ class SubtitleTranslator:
         while _logic_attempts < max_retries and _infinite_guard < _MAX_INFINITE:
             _infinite_guard += 1
             try:
-                # Check if using Ollama (local model)
-                # Ollama modelleri "name:tag" formatinda (ornek: llama3:latest, mistral:7b, gemma2:2b)
-                # "gemma2:" prefix kontrolu yetmez — kapsami genislet
-                is_ollama = (
-                    self.model.startswith('gemma2:') or
-                    self.model.startswith('llama') or
-                    self.model.startswith('mistral:') or
-                    self.model.startswith('phi') or
-                    self.model.startswith('qwen:') or
-                    self.model.startswith('deepseek:') or
-                    self.model.startswith('codellama:') or
-                    ('ollama' in self.model.lower()) or
-                    (':' in self.model and '/' not in self.model)  # Ollama name:tag formati
-                )
+                is_ollama = self._provider_route == 'ollama'
                 # KRITIK: _is_antigravity flag'i __init__'de set ediliyor, buna guven
                 is_antigravity = getattr(self, '_is_antigravity', False)
 
                 if is_antigravity:
-                    current_key = self.antigravity_key or "LOCAL"
+                    current_key = self.antigravity_key
                     is_google_api = False
-                    headers = {"Authorization": f"Bearer {current_key}", "Content-Type": "application/json"}
+                    headers = {"Content-Type": "application/json"}
+                    if current_key:
+                        headers["Authorization"] = f"Bearer {current_key}"
                 elif is_ollama:
                     # Use Ollama local API (no API key needed)
                     current_key = None
@@ -1094,7 +1194,7 @@ class SubtitleTranslator:
                         break
 
                     # Detect API type: Google AI Studio vs OpenRouter
-                    is_google_api = current_key.startswith("AIzaSy")
+                    is_google_api = self._is_google_api
                     headers = {"Authorization": f"Bearer {current_key}", "Content-Type": "application/json", "HTTP-Referer": "https://antigravity.dev", "X-Title": "Antigravity"}
 
                 base_instruction = (self.config["system_prompt"]
@@ -1156,13 +1256,11 @@ class SubtitleTranslator:
                     additional_rules += "- NEVER use asterisks or partial words (f***, s***). Write the FULL word always.\n"
                     additional_rules += "- If a word is profanity or adult content, translate it EXPLICITLY. Do NOT censor.\n"
 
-                # [SIGNS MOD] Her modda geçerli — [SIGN] işaretli satırlar ekran yazısıdır
+                # Signs are identified locally; no technical cue marker is sent.
                 additional_rules += (
-                    "- Lines starting with [SIGN]: these are ON-SCREEN TEXT (location names, title cards, signs, labels).\n"
-                    "  Translate VERY BRIEFLY (max 6 words), LITERALLY. No paraphrasing.\n"
-                    "  Keep proper nouns unchanged. ALL-CAPS source → use ALL-CAPS or Title Case in Turkish.\n"
+                    "- Translate on-screen text (locations, title cards, signs and labels) briefly and literally.\n"
+                    "  Keep proper nouns unchanged. ALL-CAPS source may use ALL-CAPS in Turkish.\n"
                     "  Do NOT add punctuation if the source has none.\n"
-                    "  REMOVE the [SIGN] prefix from your output — only output the translation.\n"
                 )
 
                 if self.config.get("english_only"):
@@ -1250,15 +1348,16 @@ class SubtitleTranslator:
                 context_block = ""
                 if self._context_window:
                     prev_lines = []
-                    for src, tr in self._context_window:
-                        src_short = src[:80].replace('\n', ' ')
-                        tr_short  = tr[:80].replace('\n', ' ')
+                    for src, tr in self._safe_context_window():
+                        src_short = src[:80]
+                        tr_short = tr[:80]
                         prev_lines.append(f"  [{src_short}] → [{tr_short}]")
-                    context_block = (
-                        "\nPREVIOUS DIALOGUE CONTEXT (for continuity only — do NOT re-translate):\n"
-                        + "\n".join(prev_lines)
-                        + "\n(Continue the translation naturally from where the above dialogue left off.)\n"
-                    )
+                    if prev_lines:
+                        context_block = (
+                            "\nPREVIOUS DIALOGUE CONTEXT (for continuity only — do NOT re-translate):\n"
+                            + "\n".join(prev_lines)
+                            + "\n(Continue the translation naturally from where the above dialogue left off.)\n"
+                        )
 
                 # ── SYSTEM / USER PROMPT AYRIMI ──────────────────────────────────────────
                 # Sabit kurallar → system mesajı (model bu kuralları önce bağlam olarak okur)
@@ -1273,27 +1372,12 @@ STRICT INSTRUCTIONS:
 - Do NOT add conversational text — ONLY the filled entries.
 - NEVER leave Translation> identical to the Original> if it is a real English sentence.
 - TRANSLATE ALL English sentences including short ones: "Are you okay?" → "İyi misin?"
-- If it's a character name (e.g. "Kirito") or game variable ("§§0§§"), keep it as-is.
+- If it is a character name (e.g. "Kirito"), keep it as-is.
 
-CRITICAL - PLACEHOLDERS (DO NOT MODIFY):
-- __NL__ = line break marker. Keep EXACTLY as "__NL__". NEVER replace with <br>, <br/>, <br />, \n or anything else!
-- __SL__ = soft line break. Keep as "__SL__".
-- __HS__ = hard space. Keep as "__HS__".
-- __T0__, __T1__, __T2__ etc. = inline formatting codes (italic, bold, color, etc.).
-  CRITICAL RULES for __Tn__ placeholders:
-  * Keep them IN EXACTLY THE SAME RELATIVE POSITION in the translated text.
-  * If __T0__ comes BEFORE a word in the source, it must come BEFORE the equivalent translated word.
-  * If __T0__ and __T1__ WRAP a word/phrase (open+close pair), wrap the TRANSLATED equivalent.
-  * NEVER move placeholders to the beginning or end of the line unless they were there in the source.
-  * NEVER delete or omit any __Tn__ placeholder — even if the word stays in English.
-  * Example: "He plays __T0__Tokyo Blade__T1__ songs." → "O, __T0__Tokyo Blade__T1__ şarkıları çalıyor."
-  * Example: "She is __T0__very__T1__ beautiful." → "O, __T0__çok__T1__ güzel."
-  * BAD (wrong): "__T0____T1__O, Tokyo Blade şarkıları çalıyor."  ← placeholders dumped at beginning!
-- ⟦SEP⟧ = segment separator. A line may have multiple text segments separated by ⟦SEP⟧.
-  * Translate each segment independently but keep the ⟦SEP⟧ separator EXACTLY as-is.
-  * NEVER remove, duplicate, or rewrite ⟦SEP⟧. It marks formatting boundaries.
-  * Example: "Dig Deep! ⟦SEP⟧ prep meeting at 11:30 AM." → "Dig Deep! ⟦SEP⟧ 11:30'da hazırlık toplantısı."
-- Example: "Text __NL__ More" → "Metin __NL__ Devam"  (NOT "Metin <br /> Devam")
+SUBTITLE STRUCTURE:
+- Only human dialogue text is supplied in each entry. Formatting, timing and
+  layout are reconstructed locally after translation; do not invent any markup
+  or formatting instructions. Preserve the number and order of entries.
 
 FEW-SHOT EXAMPLES (exact format you must produce):
 """
@@ -1310,9 +1394,9 @@ FEW-SHOT EXAMPLES (exact format you must produce):
                     system_content += (
                         "#1\nOriginal> Are you okay? You're hurt!\nTranslation> \u0130yi misin? Yaral\u0131s\u0131n!\n\n"
                         "#2\nOriginal> I... I've always liked you, Kirito-kun.\nTranslation> Ben... Ben hep senden ho\u015flanm\u0131\u015ft\u0131m, Kirito-kun.\n\n"
-                        "#3\nOriginal> [SIGN] AINCRAD \u2014 FLOOR 100\nTranslation> AINCRAD \u2014 100. KAT\n\n"
+                        "#3\nOriginal> AINCRAD \u2014 FLOOR 100\nTranslation> AINCRAD \u2014 100. KAT\n\n"
                         "#4\nOriginal> Don't worry, Asuna-senpai. I'll handle it.\nTranslation> Merak etme, Asuna-senpai. Ben hallederim.\n\n"
-                        "#5\nOriginal> The battle is lost... __NL__ We never had a chance.\nTranslation> Sava\u015f\u0131 kaybettik... __NL__ Hi\u00e7 \u015fans\u0131m\u0131z yoktu.\n\n"
+                        "#5\nOriginal> We never had a chance.\nTranslation> Hi\u00e7 \u015fans\u0131m\u0131z yoktu.\n\n"
                     )
 
 
@@ -1372,7 +1456,7 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                         headers = {"Content-Type": "application/json"}
                     else:
                         # OpenRouter — system+user mesaj ayrımı
-                        api_url = "https://openrouter.ai/api/v1/chat/completions"
+                        api_url = self.api_url
                         # max_tokens: batch boyutuna gore dinamik hesapla
                         # Her satir icin: ortalama 60 token ceviri + yapisal overhead
                         # Kucuk batch: 10 x 70 + 400 = 1100 → min 1200
@@ -1419,7 +1503,7 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                         if self.simple_mode and next_key:
                             self.selected_key = next_key
                     if _402_active >= _402_total:
-                        if self._fallback_model and self.model != self._fallback_model:
+                        if self._live_free_fallback() and self.model != self._fallback_model:
                             print(f"{Fore.MAGENTA}   [FALLBACK] Tüm key'ler ({_402_total}) bu model için 402 aldı.{Style.RESET_ALL}")
                             print(f"{Fore.MAGENTA}   [FALLBACK] {self.model} → {self._fallback_model} modeline geçiliyor...{Style.RESET_ALL}")
                             self.model = self._fallback_model
@@ -1813,7 +1897,8 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                      continue
 
                 # ── SLIDING WINDOW GÜNCELLE: Bu batch'in son N satırını sakla ──
-                new_pairs = list(zip(lines_batch, lines))
+                new_pairs = [(visible_text(str(src)), visible_text(str(tr)))
+                             for src, tr in zip(lines_batch, lines)]
                 self._context_window = (self._context_window + new_pairs)[-self._context_window_size:]
 
                 return lines
@@ -1904,28 +1989,17 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
         max_retries = 3
         for attempt in range(max_retries):
             try:
-                # Check if using Ollama (local model) — kapsami genisletildi
-                is_ollama = (
-                    self.model.startswith('gemma2:') or
-                    self.model.startswith('llama') or
-                    self.model.startswith('mistral:') or
-                    self.model.startswith('phi') or
-                    self.model.startswith('qwen:') or
-                    ('ollama' in self.model.lower()) or
-                    (':' in self.model and '/' not in self.model)
-                )
-                
-                if is_ollama:
-                    # Use Ollama local API (no API key needed)
+                is_ollama = self._provider_route == 'ollama'
+                is_antigravity = self._is_antigravity
+                if is_antigravity:
+                    current_key = self.antigravity_key
+                elif is_ollama:
                     current_key = None
-                    is_google_api = False
                 else:
-                    # Use cloud APIs
                     current_key = self.key_manager.get_valid_key()
-                if not current_key: break
-                
-                # Detect API type: Google AI Studio vs OpenRouter
-                is_google_api = current_key.startswith("AIzaSy")
+                    if not current_key:
+                        break
+                is_google_api = self._is_google_api
                 
                 # Metadata için KATI prompt
                 prompt = (
@@ -1953,16 +2027,24 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                     }
                     headers = {"Content-Type": "application/json"}
                     response = self._post(api_url, headers=headers, json=data, timeout=20)
+                elif is_ollama:
+                    response = self._post(self.api_url, headers={"Content-Type": "application/json"},
+                                          json={"model": self.model, "prompt": prompt, "stream": False},
+                                          timeout=20)
                 else:
-                    # OpenRouter API format
-                    headers = {"Authorization": f"Bearer {current_key}", "Content-Type": "application/json", "HTTP-Referer": "https://github.com", "X-Title": "Antigravity"}
+                    # AG proxy and OpenRouter both speak chat/completions, but
+                    # their URL and Authorization key must never be mixed.
+                    headers = {"Content-Type": "application/json"}
+                    if current_key:
+                        headers["Authorization"] = f"Bearer {current_key}"
                     data = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.3, "max_tokens": 4096}
                     response = self._post(self.api_url, headers=headers, json=data, timeout=20)
                 
                 # CRITICAL FIX: Only mark as exhausted on PERSISTENT AUTH errors
                 if response.status_code == 401:  # Invalid key - truly dead
                     print(f"{Fore.RED}   [!] Anahtar geçersiz (401), loglanıyor...{Style.RESET_ALL}")
-                    self.key_manager.mark_as_exhausted(current_key)
+                    if self.key_manager:
+                        self.key_manager.mark_as_exhausted(current_key)
                     continue
                 elif response.status_code == 402:  # No credit
                     if self.simple_mode:
@@ -1993,13 +2075,13 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                 # Extract translated text from response (different format for Google vs OpenRouter)
                 try:
                     if is_google_api:
-                        # Google AI Studio response format
                         trans = res_json['candidates'][0]['content']['parts'][0]['text'].strip()
+                    elif is_ollama:
+                        trans = res_json['response'].strip()
                     else:
-                        # OpenRouter response format
                         trans = res_json['choices'][0]['message']['content'].strip()
                 except (KeyError, IndexError) as e:
-                    print(f"{Fore.RED}   [!] API yanıtı beklenenden farklı: {e}. Tam yanıt: {res_json}{Style.RESET_ALL}")
+                    print(f"{Fore.RED}   [!] API yanıtı beklenenden farklı: {e}{Style.RESET_ALL}")
                     continue # Try again if response format is unexpected
 
                 # Temizlik
@@ -2052,7 +2134,8 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
 
 # Test için
 if __name__ == "__main__":
-    t = SubtitleTranslator("google/gemini-2.0-flash-001")
+    chosen = settings.load_prefs().get('ai_model', '')
+    t = SubtitleTranslator(chosen)
     # Test Genres
     test_g = ["Facial", "Creampie", "Uncensored", "Slice of Life", "UnknownTerm"]
     try:
