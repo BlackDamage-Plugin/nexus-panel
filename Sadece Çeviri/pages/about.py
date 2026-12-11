@@ -5,6 +5,7 @@ Hakkında sayfası.
 """
 import os, json
 from nicegui import ui
+from nexus_version import VERSION
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
     api_counts, REPORT_DIR, REPORTS_CENTRAL_DIR, collect_html_reports,
@@ -69,7 +70,7 @@ def build_about():
                color-mix(in srgb,var(--accent2) 14%,transparent));
              border:1px solid color-mix(in srgb,var(--accent1) 38%,transparent)">
           <div style="font-size:11px;font-weight:800;letter-spacing:3px;color:var(--accent2);margin-bottom:8px">
-            NEXUS PRO &middot; AI SUBTITLE ENGINE &middot; v3.0
+            NEXUS PRO &middot; AI SUBTITLE ENGINE &middot; v{VERSION}
           </div>
           <div style="font-size:26px;font-weight:900;margin-bottom:10px;
                background:linear-gradient(135deg,var(--accent1),var(--accent2));
@@ -183,9 +184,9 @@ def build_about():
             with ui.element("div").classes("card"):
                 _sec_title("🔧", "KRİTİK AYARLAR NE ANLAMA GELİR?", C["YELLOW"])
                 _item(1, "Font Boyutu Modu",
-                      "<b>normalize:</b> Tüm satırlarda aynı boyut kullanılır. "
-                      "<b>preserve:</b> Orijinal dosyadaki boyutlar korunur. "
-                      "<b>custom:</b> Siz belirlediğiniz sabit bir boyut uygulanır.", C["YELLOW"])
+                      "<b>preserve:</b> Orijinal ASS/SSA boyutları ve stil satırları korunur (kayıpsız çevirinin varsayılanı). "
+                      "<b>normalize/custom:</b> Stil tanımlarını yeniden yazmayı gerektirir; "
+                      "kayıpsız çeviri bu seçenekleri güvenle reddeder.", C["YELLOW"])
                 _item(2, "Max Satır Uzunluğu",
                       "Bir altyazı satırının en fazla kaç karakter olacağını belirler (varsayılan 75). "
                       "Bu sayıyı aşan çeviriler otomatik bölünür ya da AI ile kısaltılır.", C["YELLOW"])
@@ -205,8 +206,8 @@ def build_about():
                       "Bir serinin birden fazla bölümünü çevirirken önceki bölümlerdeki terimler hatırlanır. "
                       "Karakter isimlerinde ve teknik terimlerde çapraz bölüm tutarlılığı sağlanır.", C["YELLOW"])
                 _item(8, "Karaoke & Şarkı Sözü Desteği",
-                      "Anime opening/ending şarkılarındaki karaoke satırlarını tespit eder. "
-                      "Bunları ayrı bir şiirsel prompt ile çevirir, normal diyalog ile karıştırmaz.", C["YELLOW"])
+                      "Zamanlı karaoke etiketleri ve heceler kayıpsız modda aynen korunur. "
+                      "Etiketsiz İngilizce şarkı sözleri ayrı bir şiirsel geçişte çevrilebilir.", C["YELLOW"])
 
         # ── SATIR 3: Algılama Motoru + Pro İpuçları ──────────────────────────────
         with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:20px"):
@@ -222,9 +223,9 @@ def build_about():
                 _item(3, "Şarkı Sözü Geçişi",
                       "Şarkı sözü olarak algılanan satırlar ayrı bir şiirsel prompt ile işlenir. "
                       "Anlam kaybı olmadan daha lirik bir çeviri üretir.", C["GREEN"])
-                _item(4, "Karaoke Collapse",
-                      "Hece hece parçalanmış karaoke satırlarını tek bir tam satıra birleştirir, "
-                      "ardından çevirir.", C["GREEN"])
+                _item(4, "Zamanlı Karaoke Koruması",
+                      "Kayıpsız ASS/SSA çevirisi karaoke hecelerini birleştirmez. "
+                      "Zaman ve efekt etiketleri kaynak dosyadaki gibi kalır; bu satırlar modele gönderilmez.", C["GREEN"])
                 _item(5, "Stili Yoksay (force_no_style)",
                       "Stil suffix analizi devre dışı bırakılır. Tüm satırlar yalnızca içerik "
                       "analizi bazında işlenir.", C["GREEN"])
@@ -343,7 +344,7 @@ def build_about():
              border:1px solid color-mix(in srgb,var(--accent1) 25%,transparent)">
           <div style="font-size:24px;margin-bottom:8px">🎌</div>
           <div style="font-size:13px;font-weight:800;color:{C['TEXT']};margin-bottom:6px">
-            Nexus AI Altyazı Çeviri Paneli &mdash; v3.0
+            Nexus AI Altyazı Çeviri Paneli &mdash; v{VERSION}
           </div>
           <div style="font-size:11px;color:{C['MUTED']};line-height:1.9">
             Yapay zeka ile güçlendirilmiş, tamamen Türkçe arayüzlü altyazı çeviri sistemi.<br>

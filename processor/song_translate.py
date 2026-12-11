@@ -8,6 +8,7 @@ import re
 import json
 import time
 
+from provider_guard import ProviderHalt
 from processor.song_detect import (
     _is_english_song_event, _get_song_type, _SONG_TAG_RE, _SONG_TR_CHARS,
     _SONG_PREFIX_RE, _load_song_cache, _save_song_cache, _make_song_cache_key
@@ -140,7 +141,7 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
                 print(f"{Fore.GREEN}   [SongCache] ✅ {song_type} — Ep{_cached.get('source_ep','?')} cache'i kullanılıyor, API atlandı{Style.RESET_ALL}")
                 try:
                     from notif_bus import push_notif as _pn
-                    _pn('SongCache: sarki sozu cacheden yuklendi', 'positive')
+                    _pn('song_cache', 'positive')
                 except Exception: pass
                 _STATIC_C = re.compile(r'(\{(?:[^{}]*?(?:\\pos\(|\\an\d|\\1c|\\c&H)[^{}]*?)\})')
                 for _ci, _cev in enumerate(events_group):
@@ -320,7 +321,7 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
                     segs = _mixed_segments[i] if i < len(_mixed_segments) else None
                     if segs and any(l == 'romaji' for l, _ in segs):
                         translated = _rom_join_mixed(segs, translated)
-                        print(f"     [MixedLine] Romaji geri eklendi: {repr(translated[:60])}")
+                        print("     [MixedLine] Romaji geri eklendi (içerik gizli)")
 
                     # Tag yönetimi
                     orig_text = ev['parts'][9] if len(ev.get('parts', [])) > 9 else ''
@@ -346,9 +347,9 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
                     if _pev is not None:
                         _pev.text = final
                         total_fixed += 1
-                        print(f"     {_tag} {repr(translated[:50])}")
+                        print(f"     {_tag} (içerik gizli)")
                     else:
-                        print(f"     ⚠ [SongPass] _pev=None, text='{final[:40]}' ev_keys={list(ev.keys())[:6]}")
+                        print("     ⚠ [SongPass] _pev=None; içerik gizli")
 
                     # Cache için: global event index → temiz çeviri metni
                     _global_i = batch_start + i
@@ -357,9 +358,12 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
                 _time_mod.sleep(0.5)
 
 
+            except ProviderHalt:
+                translator.config['system_prompt'] = _orig_prompt
+                raise  # Do not continue with more lyric batches after a 4xx.
             except Exception as _e:
                 translator.config['system_prompt'] = _orig_prompt
-                print(f"{Fore.RED}   [SongPass] Batch hatasi: {_e}{Style.RESET_ALL}")
+                print(f"{Fore.RED}   [SongPass] Batch hatasi ({type(_e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
         # API bitti — grubu cache'e kaydet (en az 1 başarılı çeviri varsa)
         if _group_tr_results:
@@ -390,7 +394,7 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
             print(f"{Fore.MAGENTA}   [KaraCollapse] {kara_collapsed} kara-satir coker edildi{Style.RESET_ALL}")
             try:
                 from notif_bus import push_notif as _pn
-                _pn(f'KaraCollapse: {kara_collapsed} karaoke satiri birlestirildi', 'info')
+                _pn('karaoke_done', 'info')
             except Exception: pass
             total_fixed += kara_collapsed
     else:

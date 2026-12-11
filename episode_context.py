@@ -21,8 +21,9 @@ MAX_PAIR_CHARS = 200   # çift başına maks. karakter (120'den 200'e çıkarıl
 # ── File path ────────────────────────────────────────────────────────────────
 
 def _ctx_path() -> str:
-    # Her zaman episode_context.py ile aynı dizine kaydet (os.getcwd() değil!)
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "episode_context.json")
+    # Never write episode memory into the frozen installation directory.
+    from nexus_paths import user_root
+    return os.path.join(str(user_root()), "episode_context.json")
 
 
 def _load() -> dict:

@@ -16,6 +16,7 @@ import requests
 import re
 from colorama import Fore, Style
 import settings
+from nexus_diagnostics import record
 
 # ASS Tag Referans — junk satir onleme (son savunma katmani)
 try:
@@ -131,11 +132,12 @@ class KeyManager:
         try:
             import json as _json, os as _os
             _pkg_dir = _os.path.dirname(_os.path.abspath(__file__))
-            _pref_path = _os.path.join(_os.path.dirname(_pkg_dir), 'user_preferences.json')
+            _pref_path = _os.path.join(SCRIPT_DIR, 'user_preferences.json')
             if not _os.path.exists(_pref_path):
                 _pref_path = _os.path.join(_pkg_dir, 'user_preferences.json')
             if _os.path.exists(_pref_path):
-                _p = _json.load(open(_pref_path, encoding='utf-8'))
+                with open(_pref_path, encoding='utf-8') as _pref_file:
+                    _p = _json.load(_pref_file)
                 _rpm_default = int(_p.get('account_rpm_limit', 20))
         except Exception:
             pass
@@ -176,9 +178,12 @@ class KeyManager:
         Load API keys from file.
         CRITICAL: Always reload from file to get fresh list after deletions.
         """
-        # FIX66: her yüklemede dosya yolu tazele (custom path degisikligi aninda yansisin)
+        # FIX66: özel anahtar dosyası (FIX65) ayarlıysa yolu tazele; ayar yoksa
+        # global KEYS_FILE korunur (varsayılan yol, öğrenilen/mock'lanan yol).
         global KEYS_FILE, API_KEYS_FILE
-        KEYS_FILE = API_KEYS_FILE = _resolve_api_keys_file()
+        _resolved = _resolve_api_keys_file()
+        if _resolved != os.path.join(_USER_DATA_DIR, "api_keys.txt"):
+            KEYS_FILE = API_KEYS_FILE = _resolved
         self.keys = []
         
         if not os.path.exists(KEYS_FILE):
@@ -198,7 +203,8 @@ class KeyManager:
                 print(f"{Fore.YELLOW}[!] api_keys.txt boş!{Style.RESET_ALL}")
                 
         except Exception as e:
-            print(f"{Fore.RED}[!] Key yükleme hatası: {e}{Style.RESET_ALL}")
+            record("worker_error", level="WARNING", stage="translation", exc=e)
+            print(f"{Fore.RED}[!] Key yükleme hatası ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
     def load_status(self):
         if os.path.exists(STATUS_FILE):
@@ -282,7 +288,7 @@ class KeyManager:
         Only call this for REAL credit exhaustion (401 invalid / confirmed no credit).
         For model daily limits, use rotate_key() instead.
         """
-        print(f"{Fore.YELLOW}   [!] Key kaldiriliyor [{reason}]: {key[:25]}...{Style.RESET_ALL}")
+        print(f"{Fore.YELLOW}   [!] Key kaldiriliyor [{reason}] (değeri gizli){Style.RESET_ALL}")
         
         # 1. Log to exhausted file
         try:
@@ -292,7 +298,8 @@ class KeyManager:
                 f.write(f"{key}\n")  # Sadece key (timestamp yorum satiri yapiyordu)
             print(f"{Fore.GREEN}   [OK] exhausted_api_keys.txt'ye eklendi{Style.RESET_ALL}")
         except Exception as e:
-            print(f"{Fore.RED}[!] Exhausted log yazılamadı: {e}{Style.RESET_ALL}")
+            record("worker_error", level="WARNING", stage="translation", exc=e)
+            print(f"{Fore.RED}[!] Exhausted log yazılamadı ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
         
         # 2. REMOVE from api_keys.txt
         try:
@@ -309,7 +316,8 @@ class KeyManager:
             self.keys = updated_keys
             
         except Exception as e:
-            print(f"{Fore.RED}[!] Key silinemedi: {e}{Style.RESET_ALL}")
+            record("worker_error", level="WARNING", stage="translation", exc=e)
+            print(f"{Fore.RED}[!] Key silinemedi ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
     def mark_rate_limited(self, key: str):
         """429 alan keyi gecici cooldown listesine ekle.

@@ -3,8 +3,11 @@ pages/reports.py
 ================
 Çeviri raporu sayfası.
 """
-import os, json
+import os, json, sys, html
 from nicegui import ui
+from nexus_reports import copy_qa_report
+from nexus_diagnostics import (WorkerStream, new_run_id, record,
+                               public_worker_status_line, qa_counts_line)
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
     api_counts, REPORT_DIR, REPORTS_CENTRAL_DIR, collect_html_reports,
@@ -19,16 +22,18 @@ def build_reports():
     from datetime import datetime as dt
     from ng_config import REPORTS_CENTRAL_DIR
 
-    # Aranacak dizinler — merkezi reports/ önce gelir
-    SEARCH_DIRS = [
-        REPORTS_CENTRAL_DIR,                                               # ← MERKEZİ KLASÖR (her çeviriden kopyalanır)
-        REPORT_DIR,                                                        # ng_config'den gelen REPORT_DIR
-        BASE_DIR,                                                          # Sadece Çeviri/ kendisi
-        os.path.join(BASE_DIR, "Çevrilenler"),                            # Çevrilenler/
-        os.path.join(BASE_DIR, "Çevrilecekler"),                          # Çevrilecekler/
-        PARENT_DIR,                                                        # Python kodları/
-        os.path.join(PARENT_DIR, "reports"),                               # reports/ (parent)
-    ]
+    # Installed assets are read-only; never scan the entire installation tree
+    # for reports. Source mode keeps the legacy project-folder search.
+    SEARCH_DIRS = ([REPORTS_CENTRAL_DIR, REPORT_DIR]
+                   if getattr(sys, 'frozen', False) else [
+        REPORTS_CENTRAL_DIR,
+        REPORT_DIR,
+        BASE_DIR,
+        os.path.join(BASE_DIR, "Çevrilenler"),
+        os.path.join(BASE_DIR, "Çevrilecekler"),
+        PARENT_DIR,
+        os.path.join(PARENT_DIR, "reports"),
+    ])
 
     def _scan_reports():
         """Tüm dizinleri özyinelemeli tara, .html / .report.html dosyalarını döndür."""
@@ -74,7 +79,7 @@ def build_reports():
         with ui.element("div"):
             ui.html('<div class="ph-title">📄 Raporlar &amp; QA</div>')
             ui.html(f'<div class="ph-sub">HTML raporları görüntüle · QA kalite kontrolü çalıştır '
-                    f'· <span style="color:{C["CYAN"]};font-size:10px">{REPORTS_CENTRAL_DIR}</span></div>')
+                    f'· <span style="color:{C["CYAN"]};font-size:10px">{html.escape(REPORTS_CENTRAL_DIR)}</span></div>')
         with ui.element("div").style("display:flex;gap:8px;align-items:center;margin-right:8px"):
             nbtn("📂 Klasör Aç", click=lambda: os.startfile(REPORTS_CENTRAL_DIR), variant="ghost", size="sm")
             # Yenile: sayfayı SPA state ile yenile (route yok, tek sayfa app)
@@ -115,7 +120,7 @@ def build_reports():
             # Dosya seç + çalıştır
             with ui.element("div").style("display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap"):
                 qa_path_inp = ui.input(
-                    placeholder="ASS / SRT dosya yolu..."
+                    placeholder="ASS / SRT / VTT dosya yolu..."
                 ).style(
                     f"flex:1;min-width:200px;background:{C['PANEL']};border:1px solid {C['BORDER']};"
                     f"border-radius:9px;padding:8px 12px;color:{C['TEXT']};font-size:12px;"
@@ -128,14 +133,15 @@ def build_reports():
                         from tkinter import filedialog
                         root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
                         chosen = filedialog.askopenfilename(
-                            title="ASS / SRT dosyası seç",
-                            filetypes=[("Altyazı", "*.ass *.srt"), ("Tümü", "*.*")]
+                            title="ASS / SRT / VTT dosyası seç",
+                            filetypes=[("Altyazı", "*.ass *.srt *.vtt"), ("Tümü", "*.*")]
                         )
                         root.destroy()
                         if chosen:
                             qa_path_inp.value = chosen
                     except Exception as e:
-                        ui.notify(f"Hata: {e}", type="negative")
+                        record("worker_error", level="WARNING", worker="qa", stage="ui", exc=e)
+                        ui.notify("Dosya seçimi başarısız; ayrıntılar gizli.", type="negative")
 
                 nbtn("📁", click=browse_ass, variant="icon", size="sm")
 
@@ -144,6 +150,14 @@ def build_reports():
                 qa_warn_lbl = ui.html(f'<span class="chip chip-yellow">⚠️ —</span>')
                 qa_err_lbl  = ui.html(f'<span class="chip chip-red">❌ —</span>')
                 qa_tag_lbl  = ui.html(f'<span class="chip" style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.4);color:#a78bfa">🔠 —</span>')
+
+            def _set_qa_counts(counts):
+                ok, warn, err, tag = (map(str, counts) if counts is not None
+                                      else ("—",) * 4)
+                qa_ok_lbl.set_content(f'<span class="chip chip-green">✅ {ok}</span>')
+                qa_warn_lbl.set_content(f'<span class="chip chip-yellow">⚠️ {warn}</span>')
+                qa_err_lbl.set_content(f'<span class="chip chip-red">❌ {err}</span>')
+                qa_tag_lbl.set_content(f'<span class="chip" style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.4);color:#a78bfa">🔠 {tag}</span>')
 
             # Progress log kutusu
             qa_log = ui.element("div").style(
@@ -159,60 +173,81 @@ def build_reports():
                 import asyncio
                 fpath = qa_path_inp.value.strip()
                 if not fpath:
-                    ui.notify("Önce bir ASS/SRT dosyası seçin!", type="warning"); return
-                if not os.path.exists(fpath):
-                    ui.notify("Dosya bulunamadı!", type="negative"); return
+                    ui.notify("Önce bir ASS/SRT/VTT dosyası seçin!", type="warning"); return
+                if not os.path.isfile(fpath) or os.path.splitext(fpath)[1].lower() not in ('.ass', '.srt', '.vtt'):
+                    ui.notify("Var olan bir ASS/SRT/VTT dosyası seçin!", type="negative"); return
                 if _qa_state["running"]:
                     ui.notify("QA zaten çalışıyor...", type="info"); return
 
                 _qa_state["running"] = True
+                _set_qa_counts(None)  # Never carry a prior success into a new/failed run.
                 qa_log.clear()
                 with qa_log:
-                    ui.html(f'<span style="color:{C["CYAN"]}">QA başlatılıyor: {os.path.basename(fpath)}...</span>')
+                    ui.html(f'<span style="color:{C["CYAN"]}">QA başlatılıyor (dosya adı gizli)...</span>')
 
+                run_id = new_run_id()
+                worker_started = False
                 try:
                     _no_win = 0x08000000 if os.name == "nt" else 0
+                    env = prepare_worker_env()
+                    env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
                     proc = await asyncio.create_subprocess_exec(
                         *worker_command("qa", [fpath]),
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.STDOUT,
                         creationflags=_no_win,
                         cwd=PARENT_DIR,
-                        env=prepare_worker_env(),
+                        env=env,
                     )
+                    worker_started = True
+                    record("worker_started", worker="qa", stage="qa", run_id=run_id)
                     stdout, _ = await proc.communicate()
                     output = stdout.decode("utf-8", errors="replace") if stdout else ""
+                    stream = WorkerStream("qa", run_id)
+                    safe_lines = []
+                    counts = None
+                    for line in output.splitlines():
+                        stream.feed(line)
+                        safe = public_worker_status_line(line, "qa")
+                        if safe:
+                            safe_lines.append(safe)
+                            counts = qa_counts_line(line)
+                    stream.finish()
+                    record("worker_finished" if proc.returncode == 0 else "worker_failed",
+                           worker="qa", stage="qa", run_id=run_id, returncode=proc.returncode)
+                    if proc.returncode != 0:
+                        counts = None
+                        safe_lines = []  # Never show success counters from a failed worker.
 
-                    # Log'u güncelle
+                    # The worker's stdout can include subtitle text, paths and
+                    # account metadata. Show only rebuilt counters, not output.
                     qa_log.clear()
                     with qa_log:
-                        ui.html(output.replace("\n", "<br>").replace(" ", "&nbsp;"))
-
-                    # İstatistikleri parse et
-                    import re as _re
-                    def _find(pat):
-                        m = _re.search(pat, output, _re.IGNORECASE)
-                        return m.group(1) if m else "—"
-                    ok   = _find(r'(?:basarili|ok|success)[^\d]*(\d+)')
-                    warn = _find(r'(?:uyari|warn)[^\d]*(\d+)')
-                    err  = _find(r'(?:hata|error)[^\d]*(\d+)')
-                    tag  = _find(r'(?:tag|ass)[^\d]*(\d+)')
-
-                    qa_ok_lbl.set_content(f'<span class="chip chip-green">✅ {ok}</span>')
-                    qa_warn_lbl.set_content(f'<span class="chip chip-yellow">⚠️ {warn}</span>')
-                    qa_err_lbl.set_content(f'<span class="chip chip-red">❌ {err}</span>')
-                    qa_tag_lbl.set_content(f'<span class="chip" style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.4);color:#a78bfa">🔠 {tag}</span>')
+                        summary = "\n".join(safe_lines[-3:]) if safe_lines else (
+                            "QA işçisi tamamlandı; ham çıktı gizli." if proc.returncode == 0 else
+                            "QA işçisi başarısız; ham çıktı gizli. Tanılama Günlüğü'nü inceleyin.")
+                        ui.html(html.escape(summary).replace("\n", "<br>"))
+                    _set_qa_counts(counts)
 
                     if proc.returncode == 0:
-                        ui.notify("QA tamamlandı ✅", type="positive")
+                        copied = copy_qa_report(fpath, REPORTS_CENTRAL_DIR)
+                        if not copied:
+                            record("qa_report_missing", worker="qa", stage="reports", run_id=run_id)
+                        ui.notify("QA tamamlandı ✅ Raporu görmek için Yenile'ye basın." if copied
+                                  else "QA tamamlandı; rapor bulunamadı.",
+                                  type="positive" if copied else "warning", timeout=7000)
                     else:
-                        ui.notify("QA bitti (bazı hatalar var)", type="warning")
+                        ui.notify("QA başarısız; Tanılama Günlüğü'ndeki aynı koşu olaylarını inceleyin.",
+                                  type="negative")
 
                 except Exception as e:
+                    record("worker_error" if worker_started else "worker_launch_failed",
+                           worker="qa", stage="qa", run_id=run_id, exc=e)
+                    _set_qa_counts(None)
                     qa_log.clear()
                     with qa_log:
-                        ui.html(f'<span style="color:{C["RED"]}">Hata: {e}</span>')
-                    ui.notify(f"QA hatası: {e}", type="negative")
+                        ui.html(f'<span style="color:{C["RED"]}">QA çalıştırılamadı; ayrıntılar gizli.</span>')
+                    ui.notify("QA hatası; Tanılama Günlüğü'nü inceleyin.", type="negative")
                 finally:
                     _qa_state["running"] = False
 
@@ -258,9 +293,9 @@ def build_reports():
                                 f'<div style="font-size:12px;font-weight:700;'
                                 f'color:{"var(--accent1)" if is_sel else C["TEXT"]};'
                                 f'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px">'
-                                f'{fname}</div>'
+                                f'{html.escape(fname)}</div>'
                                 f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:3px;display:flex;gap:8px">'
-                                f'<span>📁 {dir_label}</span>'
+                                f'<span>📁 {html.escape(dir_label)}</span>'
                                 f'<span>🕐 {ts}</span>'
                                 f'<span>💾 {fsize}</span></div>'
                             )
@@ -278,7 +313,7 @@ def build_reports():
                                     f"var ifr=document.getElementById('report-iframe');"
                                     f"if(ifr) ifr.src='/api/serve_report?path={encoded_p}&t='+Date.now();"
                                 )
-                                ui.notify(f"Rapor: {os.path.basename(p)}", type="info", timeout=1200)
+                                ui.notify("Rapor seçildi (dosya adı gizli)", type="info", timeout=1200)
 
                             row_div.props(f'id="rpt-{id(row_div)}"').classes("rpt-row")
                             row_div.on("click", select_report)
@@ -331,7 +366,8 @@ def build_reports():
                                     "if(ifr) ifr.src='about:blank';"
                                 )
                             except Exception as e:
-                                ui.notify(f"Silinemedi: {e}", type="negative")
+                                record("worker_error", level="WARNING", worker="qa", stage="reports", exc=e)
+                                ui.notify("Rapor silinemedi (ayrıntılar gizli).", type="negative")
 
                     nbtn("🌐 Tarayıcıda Aç", click=open_in_browser, size="sm", variant="ghost")
                     nbtn("📁 Klasörü Aç",   click=open_folder,     size="sm", variant="ghost")

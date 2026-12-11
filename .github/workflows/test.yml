@@ -27,5 +27,5 @@ jobs:
 
       - name: UI import smoke (no window)
         run: |
-          pip install "nicegui>=1.4.0" "fastapi>=0.104.0" "uvicorn>=0.24.0" "pywebview>=5.0.0" "httpx>=0.25.0"
+          pip install "pywebview>=5.0.0"
           python "Sadece Çeviri/ng_app.py" --nexus-worker smoke-ui

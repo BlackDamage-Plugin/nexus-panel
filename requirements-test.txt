@@ -1,6 +1,8 @@
-# Golden testler için asgari bağımlılıklar (CI + yerel)
-# Minimum dependencies for golden tests (CI + local)
+# Golden ve NiceGUI model-seçici testleri için bağımlılıklar (CI + yerel)
+# Dependencies for golden tests and the NiceGUI model selector (CI + local)
 pytest>=7.0
+# Exercise the actual NiceGUI selector in the offline model-catalog tests.
+nicegui>=2.0,<3.0
 requests>=2.31.0
 colorama>=0.4.6
 tqdm>=4.66.0
@@ -9,3 +11,5 @@ ftfy>=6.1.0
 diskcache>=5.6.0
 rapidfuzz>=3.5.0
 tenacity>=8.2.0
+# Run the real one-file ASS/SRT/VTT QA worker with small offline subtitles.
+pysubs2>=1.6.0

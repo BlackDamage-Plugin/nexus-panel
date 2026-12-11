@@ -9,13 +9,16 @@ import re
 import json
 import time
 import threading
-import requests
 import urllib.parse
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional, Dict, List, Tuple
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
+from nexus_diagnostics import configure_diagnostics, record
+if __name__ == "__main__":
+    configure_diagnostics("glossary")
+import requests
 from glossary.models import Candidate, _glossary_path, HEADERS, _session_cache
 from glossary.resolver import resolve_media_details
 from glossary.cache import _normalize_title
@@ -677,6 +680,8 @@ if __name__ == "__main__":
         # _fetch_all_terms slug'ı direkt alır
         _new_terms, _new_metadata = _fetch_all_terms(_slug)
         _tot_new   = sum(len(v) for v in _new_terms.values())
+        if not _tot_new:
+            record("glossary_unavailable", stage="glossary", worker="glossary")
         print(f"  Çekilen: {_tot_new} yeni terim")
 
         if args.merge and _existing_entry:
@@ -741,5 +746,6 @@ if __name__ == "__main__":
             print(f"{'─'*60}")
             print(get_prompt_injection(title))
         else:
+            record("glossary_unavailable", stage="glossary", worker="glossary")
             print("Glossary oluşturulamadı.")
 

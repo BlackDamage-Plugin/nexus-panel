@@ -10,7 +10,7 @@ Kullanım (modül):
     qa_stats = run_qa_rescue_pass(subs, en_file, translator, prefs, output_path, report)
 
 Kullanım (standalone):
-    python ass_qa_checker.py TR_DOSYA EN_DOSYA
+    python ass_qa_checker.py TR_DOSYA [EN_DOSYA]
 """
 
 import os, re, sys, json, time
@@ -18,6 +18,10 @@ from typing import Optional, List, Dict, Tuple
 
 # ── Base dir ──────────────────────────────────────────────────────────────────
 _HERE = os.path.dirname(os.path.abspath(__file__))
+from nexus_diagnostics import configure_diagnostics, record
+from provider_guard import ProviderHalt
+if __name__ == "__main__":
+    configure_diagnostics("qa")
 
 # ── Modül yükleme (lazy, graceful) ───────────────────────────────────────────
 try:
@@ -174,7 +178,8 @@ def _load_pnouns(anime_title: str, extra: list = None) -> set:
 
 
     # ── 2. series_glossary.json'dan oku ─────────────────────────────────────
-    gpath = os.path.join(_HERE, 'series_glossary.json')
+    gpath = os.path.join(os.environ.get('NEXUS_USER_DIR') or _HERE,
+                         'series_glossary.json')
     if os.path.exists(gpath):
         try:
             data  = _json.load(open(gpath, 'r', encoding='utf-8')) \
@@ -328,7 +333,7 @@ def _is_skip_marker(text: str) -> bool:
 
 
 def _is_valid_translation(original: str, translated: str) -> bool:
-    """
+    r"""
     Ceviri sonucunu dogrular. Asagidaki durumlarda REJECT eder:
     1. ASS tag iceriyorsa ({\an8}, {\pos...} vb.)
     2. Orijinalin 3x'inden uzunsa (AI hallusinasyon)
@@ -423,16 +428,16 @@ def run_qa_rescue_pass(
     report=None,            # TranslationReport nesnesi (varsa)
     anime_title: str = '',
     verbose: bool = True,
+    save_output: bool = False,  # Only the pipeline's validated writer may save.
 ) -> dict:
-    """
-    1. Bellekteki pysubs2 eventlerini tarar
-    2. Hâlâ İngilizce kalan Dialogue satırlarını bulur
-    3. DEDUP: aynı metni 1 kez çevirir, kopyalara yayar
-    4. pysubs2_subs'u günceller ve output_path'e yeniden kaydeder
-    5. TranslationReport'a QA verilerini yazar
-    6. HTML raporun QA bölümünü günceller
+    """Rescue plain dialogue in memory; the pipeline validates and publishes it.
+
+    Complex/timed cues are excluded. Direct pysubs2 serialization is disabled:
+    it would rewrite unrelated headers, styles, unknown fields and metadata.
     Returns: {'rescued':int, 'remaining':int, 'signs_missed':int, 'total_checked':int}
     """
+    if save_output:
+        raise ValueError('QA cannot save directly; publish with the source-preserving writer')
     if pysubs2_subs is None:
         return {}
 
@@ -513,6 +518,13 @@ def run_qa_rescue_pass(
     for ev in pysubs2_subs:
         text  = ev.text
         style = ev.style
+        # Rescue used to strip inline styles and prepend every block to the
+        # result, moving timed/word-level formatting. Only plain cue text is
+        # eligible; formatted or malformed cues retain their original layout.
+        from subtitle_safety import protect_inline as _protect_rescue
+        _check = _protect_rescue(text, dialect='ass')
+        if _check.reason or any(kind == 'opaque' for kind, _ in _check.parts):
+            continue
 
         # Comment → sadece sign tespiti
         if ev.type == 'Comment':
@@ -605,17 +617,22 @@ def run_qa_rescue_pass(
     for clean_key, rep_ev, group in unique_items:
         raw_text = _strip(rep_ev.text)
         try:
-            translated = translator.translate_single_line(raw_text, retries=3)
+            _subtitle_line = getattr(translator, 'translate_subtitle_line', None)
+            if _subtitle_line is None:
+                _subtitle_line = translator.translate_single_line
+            translated = _subtitle_line(raw_text, retries=3)
+        except ProviderHalt:
+            raise  # Never resend a denied subtitle or keep rescuing other cues.
         except Exception as ex:
             if verbose:
-                print(f"{Fore.RED}     [QA-Rescue] HATA '{raw_text[:30]}': {ex}{Style.RESET_ALL}")
+                print(f"{Fore.RED}     [QA-Rescue] HATA ({type(ex).__name__}); içerik gizli{Style.RESET_ALL}")
             still_en += len(group)
             time.sleep(0.5)
             continue
 
         if not translated or translated.strip().lower() == raw_text.strip().lower():
             if verbose:
-                print(f"{Fore.CYAN}     [QA-Rescue] Değişmedi: '{raw_text[:40]}'{Style.RESET_ALL}")
+                print(f"{Fore.CYAN}     [QA-Rescue] Değişmedi (içerik gizli){Style.RESET_ALL}")
             still_en += len(group)
             time.sleep(0.5)
             continue
@@ -623,44 +640,37 @@ def run_qa_rescue_pass(
         # AI meta/refuse cevabi filtrele
         if _is_ai_refuse(translated):
             if verbose:
-                print(f"{Fore.YELLOW}     [QA-Rescue] AI refuse \u2192 orijinal korunuyor: '{raw_text[:35]}'{Style.RESET_ALL}")
+                print(f"{Fore.YELLOW}     [QA-Rescue] Yanıt kullanılamadı → kaynak korundu (içerik gizli){Style.RESET_ALL}")
             still_en += len(group)
             time.sleep(0.5)
+            continue
+
+        # An API must not create new instructions even for a formerly plain
+        # line. The writer checks again before the final atomic publication.
+        _translated_check = _protect_rescue(translated, dialect='ass')
+        if (_translated_check.reason or '\n' in translated or '\r' in translated or
+                any(kind == 'opaque' for kind, _ in _translated_check.parts)):
+            still_en += len(group)
             continue
 
         # Ceviri gecerlilik kontrolu: ASS tag, 3x uzunluk, cok satir
         if not _is_valid_translation(raw_text, translated):
             if verbose:
-                print(f"{Fore.RED}     [QA-Rescue] GECERSIZ ceviri (tag/uzunluk) → red: '{raw_text[:30]}' → '{translated[:40]}'{Style.RESET_ALL}")
+                print(f"{Fore.RED}     [QA-Rescue] GECERSIZ ceviri (tag/uzunluk) → kaynak korundu (içerik gizli){Style.RESET_ALL}")
             still_en += len(group)
             time.sleep(0.5)
             continue
 
-        # Çeviri başarılı → tüm grup event'lerine yay
+        # Every eligible cue is plain text; there are no tags to move.
         for ev in group:
-            # Tag'leri koru: orijinal tag'leri çeviri sonucunun başına ekle
-            orig_tags = _TAG_RE.findall(ev.text)
-            prefix = ''.join(orig_tags)
-            ev.text = prefix + translated if prefix else translated
+            ev.text = translated
 
         rescued += len(group)
         if verbose:
-            print(f"{Fore.GREEN}     [QA-Rescue OK] '{raw_text[:35]}' → '{translated[:35]}'"
-                  f" (+{len(group)-1} kopya){Style.RESET_ALL}")
+            print(f"{Fore.GREEN}     [QA-Rescue OK] İçerik gizli (+{len(group)-1} kopya){Style.RESET_ALL}")
         time.sleep(0.8)  # Rate limit koruması
 
-    # ── Adım 5: Değişikliklerle birlikte yeniden kaydet ──────────────────────
-    if rescued > 0 and output_path and _PS_OK:
-        try:
-            pysubs2_subs.save(output_path, encoding='utf-8-sig')
-            if verbose:
-                print(f"{Fore.GREEN}   [QA-Rescue] Dosya yeniden kaydedildi: "
-                      f"{os.path.basename(output_path)} "
-                      f"({rescued} satır düzeltildi){Style.RESET_ALL}")
-        except Exception as ex:
-            if verbose:
-                print(f"{Fore.RED}   [QA-Rescue] Kayıt hatası: {ex}{Style.RESET_ALL}")
-
+    # Publication is owned by the pipeline after its source-event validation.
     # Özet
     if verbose:
         print(f"{Fore.CYAN}   [QA-Rescue] Sonuç: {rescued}/{total_checked} kurtarıldı, "
@@ -701,7 +711,8 @@ def _finalize_qa_report(report, output_path, untr_list, signs_list, vfail_list, 
 
         # HTML rapor mevcut mu? Enjekte et
         if output_path:
-            rpath = re.sub(r'\.ass$', '', output_path, flags=re.IGNORECASE) + '.report.html'
+            from nexus_reports import report_html_path
+            rpath = str(report_html_path(output_path))
             if os.path.exists(rpath):
                 _inject_qa_html(rpath, report)
     except Exception as ex:
@@ -759,28 +770,48 @@ def _inject_qa_html(report_path: str, report) -> None:
 
 
     except Exception as ex:
-        print(f"   [QA-Rapor] HTML enjeksiyon hatası: {ex}")
+        record("worker_error", level="WARNING", worker="qa", stage="reports", exc=ex)
+        print(f"   [QA-Rapor] HTML enjeksiyon hatası ({type(ex).__name__}); ayrıntılar gizli")
 
 
 # ── Standalone çalışma (C:\tmp_ass_compare.py ile aynı işlev) ────────────────
 if __name__ == '__main__':
     import subprocess, sys as _sys
     _args = _sys.argv[1:]
-    if len(_args) >= 2:
-        tr_f, en_f = _args[0], _args[1]
-    else:
-        tr_f = r"D:\Anime\Oshi no Ko - S03\[CrappySubs] Oshi no Ko - S03E11 - (WEB 1080p H.265 AAC) [ACF82930].tr.ass"
-        en_f = r"D:\Anime\Oshi no Ko - S03\Çevrilenler\[CrappySubs] Oshi no Ko - S03E11 - (WEB 1080p H.265 AAC) [ACF82930]_track2_eng.ass"
+    # Both UI QA buttons pass ONE selected file; a second source file is
+    # optional for the standalone CLI. Never fall back to a developer's D: path.
+    if not 1 <= len(_args) <= 2:
+        record("qa_input_invalid", worker="qa", stage="qa")
+        print("Kullanım / Usage: ass_qa_checker.py TR_DOSYA [EN_DOSYA]", file=_sys.stderr)
+        _sys.exit(2)
+    tr_f = os.path.abspath(_args[0])
+    en_f = os.path.abspath(_args[1]) if len(_args) == 2 else tr_f
+    if not os.path.isfile(tr_f) or (len(_args) == 2 and not os.path.isfile(en_f)):
+        record("qa_input_invalid", worker="qa", stage="qa")
+        print("QA dosyası bulunamadı / QA file not found", file=_sys.stderr)
+        _sys.exit(2)
+    if os.path.splitext(tr_f)[1].lower() not in ('.ass', '.srt', '.vtt'):
+        record("qa_input_invalid", worker="qa", stage="qa")
+        print("QA için ASS/SRT/VTT dosyası seçin / Select an ASS/SRT/VTT file", file=_sys.stderr)
+        _sys.exit(2)
 
     # Standalone modda sadece analiz + rapor (rescue olmadan - translator yok)
     _sys.path.insert(0, _HERE)
-    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    if _sys.stdout is not None and hasattr(_sys.stdout, 'reconfigure'):
+        _sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
     if not _PS_OK:
+        record("worker_error", worker="qa", stage="startup", error_type="ImportError")
         print("pysubs2 bulunamadı!"); _sys.exit(1)
 
     import json as _json
-    _anime   = 'Oshi no Ko'
+    # A standalone QA run must use the selected subtitle, not a developer's
+    # example anime (which would also load the wrong series glossary).
+    _anime = os.path.splitext(os.path.basename(tr_f))[0]
+    _anime = re.sub(r'\.(?:tr|tur|en|eng)$', '', _anime, flags=re.I)
+    _anime = re.sub(r'^\[[^]]+\]\s*', '', _anime)
+    _anime = re.split(r'\s*[-.]?\s*S\d{1,2}E\d{1,3}\b', _anime, maxsplit=1, flags=re.I)[0]
+    _anime = _anime.strip(' ._-') or os.path.basename(tr_f)
     _pn      = _load_pnouns(_anime)
     _phrases = _load_phrases(_anime)
 
@@ -820,15 +851,27 @@ if __name__ == '__main__':
         'untranslated': len(_untr), 'signs': len(_signs), 'vfail': 0,
     })
 
-    _rpath = re.sub(r'\.ass$', '', tr_f, flags=re.IGNORECASE) + '.report.html'
+    from nexus_reports import report_html_path
+    _rpath = str(report_html_path(tr_f))
     if os.path.exists(_rpath):
         _inject_qa_html(_rpath, _report)
         print(f"HTML raporu güncellendi: {_rpath}")
     else:
         _report.finalize(output_file=tr_f, duration_sec=0, mode='EN', series_title=_anime)
         _saved = _report.save()
+        if not _saved:
+            record("qa_report_missing", level="ERROR", worker="qa", stage="qa")
+            print("QA raporu kaydedilemedi / Could not save QA report", file=_sys.stderr)
+            _sys.exit(1)
         print(f"Yeni rapor oluşturuldu: {_saved}")
 
     print(f"\nÖzet:")
     print(f"  ❌ Çevrilmemiş : {len(_untr)}")
     print(f"  💬 Kaçırılan   : {len(_signs)}")
+    # Both QA panels parse these explicit fields; prose/log messages are not
+    # reliable machine-readable counters (and may contain unrelated numbers).
+    if _untr or _signs:
+        record("qa_issues", worker="qa", stage="qa",
+               qa_errors=len(_untr), qa_warnings=len(_signs))
+    print(f"QA_OK={_report.qa_stats['ok']} QA_WARN={len(_signs)} "
+          f"QA_ERR={len(_untr)} QA_TAG={len(_signs)}")

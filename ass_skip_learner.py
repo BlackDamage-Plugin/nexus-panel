@@ -63,8 +63,8 @@ from datetime import datetime
 from typing import Optional, Tuple, List, Dict
 
 # ─── Veritabanı dosyası yolu ─────────────────────────────────────────────────
-_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(_BASE_DIR, '_learned_skip_patterns.json')
+from nexus_paths import user_root
+DB_PATH = os.path.join(str(user_root()), '_learned_skip_patterns.json')
 
 # ─── Tag ismi çıkarma (ass_tags_database'e bağımlılık olmadan) ───────────────
 _TAG_NAME_RE = re.compile(r'\\(\d?[a-zA-Z]+)(?=[\d&.(\\]|$)')

@@ -3,34 +3,29 @@ ng_config.py — Renkler, sabitler, config yükleme/kaydetme
 """
 import os, json, sys
 from datetime import datetime
+from nexus_paths import user_root
 
-# ─── Dizin tespiti ────────────────────────────────────────────────────────────
-# Portable mod: NEXUS_USER_DIR ortam değişkeni varsa onu kullan
+# BASE_DIR is the read-only UI/assets folder. PARENT_DIR is the writable user
+# folder for preferences, keys and glossary data in frozen builds. Source-tree
+# execution keeps the old layout unless NEXUS_USER_DIR is explicitly supplied.
 _NEXUS_USER_DIR = os.environ.get('NEXUS_USER_DIR', '')
-_NEXUS_DATA_DIR = os.environ.get('NEXUS_DATA_DIR', '')
-
 if getattr(sys, 'frozen', False):
-    # PyInstaller EXE modu
-    BASE_DIR   = os.path.dirname(sys.executable)
-    PARENT_DIR = _NEXUS_USER_DIR if _NEXUS_USER_DIR else BASE_DIR
-    _MEIPASS   = getattr(sys, '_MEIPASS', BASE_DIR)
-    if _MEIPASS not in sys.path:
-        sys.path.insert(0, _MEIPASS)
-elif _NEXUS_USER_DIR:
-    # Portable mod veya Installer mod (BAŞLAT.bat ortam değişkeni ayarladı)
-    # Installer: NEXUS_USER_DIR = %APPDATA%\NexusAI
-    # Portable : NEXUS_USER_DIR = Nexus_Portable\data
-    BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
-    PARENT_DIR = _NEXUS_USER_DIR
-    os.makedirs(PARENT_DIR, exist_ok=True)
+    BASE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(sys.executable))
+    PARENT_DIR = str(user_root())
+    if BASE_DIR not in sys.path:
+        sys.path.insert(0, BASE_DIR)
 else:
-    # Normal geliştirme modu
-    BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
-    PARENT_DIR = os.path.dirname(BASE_DIR)
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    PARENT_DIR = _NEXUS_USER_DIR or os.path.dirname(BASE_DIR)
+if getattr(sys, 'frozen', False) or _NEXUS_USER_DIR:
+    os.makedirs(PARENT_DIR, exist_ok=True)
 
-SCRIPT_TRANSLATOR  = os.path.join(BASE_DIR,   "manual_translator.py")
-SCRIPT_QA          = os.path.join(PARENT_DIR, "ass_qa_checker.py")
-SCRIPT_GLOSSARY    = os.path.join(PARENT_DIR, "fandom_glossary.py")
+SCRIPT_TRANSLATOR  = os.path.join(BASE_DIR, "manual_translator.py")
+# Source-mode code remains in the checkout even when NEXUS_USER_DIR redirects
+# writable data elsewhere; frozen worker_command dispatches via the EXE.
+_SCRIPT_CODE_DIR  = PARENT_DIR if getattr(sys, 'frozen', False) else os.path.dirname(BASE_DIR)
+SCRIPT_QA          = os.path.join(_SCRIPT_CODE_DIR, "ass_qa_checker.py")
+SCRIPT_GLOSSARY    = os.path.join(_SCRIPT_CODE_DIR, "fandom_glossary.py")
 
 _WORKER_SCRIPTS = {
     "manual": SCRIPT_TRANSLATOR,
@@ -70,11 +65,13 @@ TRANS_CFG          = os.path.join(PARENT_DIR, "translator_config.json")
 API_FILE           = os.path.join(PARENT_DIR, "api_keys.txt")
 EX_FILE            = os.path.join(PARENT_DIR, "exhausted_api_keys.txt")
 GLOSSARY_FILE      = os.path.join(PARENT_DIR, "series_glossary.json")
-REPORT_DIR         = os.path.join(BASE_DIR,   "Çevrilenler")
+REPORT_DIR         = os.path.join(PARENT_DIR if getattr(sys, 'frozen', False) else BASE_DIR,
+                                  "Çevrilenler")
 
-# Tüm HTML raporların toplandığı merkezi klasör (Sadece Çeviri/reports/)
-REPORTS_CENTRAL_DIR = os.path.join(BASE_DIR, "reports")
-os.makedirs(REPORTS_CENTRAL_DIR, exist_ok=True)   # yoksa oluştur
+# Bundled assets are read-only: central reports live in the user's folder.
+REPORTS_CENTRAL_DIR = os.path.join(PARENT_DIR if getattr(sys, 'frozen', False) else BASE_DIR,
+                                   "reports")
+os.makedirs(REPORTS_CENTRAL_DIR, exist_ok=True)
 
 
 def collect_html_reports(source_path: str) -> list[str]:
@@ -104,7 +101,9 @@ def collect_html_reports(source_path: str) -> list[str]:
         # Özyinelemeli tara
         for dirpath, _, files in os.walk(root):
             for fname in files:
-                if not fname.lower().endswith(".html"):
+                # Never copy unrelated HTML (e.g. a user's local web page)
+                # into the app's served report directory.
+                if not fname.lower().endswith(".report.html"):
                     continue
                 src_file = os.path.join(dirpath, fname)
                 dst_file = os.path.join(REPORTS_CENTRAL_DIR, fname)
@@ -140,31 +139,12 @@ C = {
     "GLASS":     "rgba(255,255,255,0.06)",
 }
 
-# ─── Model listesi ────────────────────────────────────────────────────────────
-DEFAULT_MODELS = [
-    "deepseek/deepseek-chat:free",
-    "deepseek/deepseek-chat",
-    "deepseek/deepseek-r1:free",
-    "meta-llama/llama-3.3-70b-instruct:free",
-    "google/gemini-2.5-flash",
-    "google/gemini-2.5-pro",
-    "google/gemini-2.0-flash-001",
-    "google/gemini-2.5-pro-preview-03-25",
-    "google/gemini-flash-1.5-8b",
-    "anthropic/claude-3-5-sonnet",
-    "anthropic/claude-3-haiku",
-    "openai/gpt-4o",
-    "openai/gpt-4o-mini",
-    "deepseek/deepseek-r1",
-    "meta-llama/llama-3.3-70b-instruct",
-    "mistralai/mistral-nemo",
-    "microsoft/phi-4",
-]
-
 # ─── Config yükleme / kaydetme ───────────────────────────────────────────────
 def load_prefs() -> dict:
     defaults = {
-        "ai_model":              "google/gemini-2.0-flash-001",
+        "ai_model":              "",  # Pick a model from a live provider catalog.
+        "ai_provider":           "openrouter",
+        "allow_openrouter_preparation": False,  # AG -> OR optional AI preparation requires opt-in.
         "source_lang":           "English",
         "target_lang":           "Turkish",
         "target_language_code":  "tr",   # ISO 639-1 — dedektör/verifier/dil header
@@ -201,7 +181,7 @@ def load_prefs() -> dict:
         "skip_romaji_mode":      True,   # romaji_block ile senkron — translator bu anahtarı kullanır
         "use_style_suffix_detection": True,
         "use_song_lyrics_pass":  True,
-        "use_karaoke_collapse":  True,
+        "use_karaoke_collapse":  False,  # Timed cues remain intact in lossless mode.
         "force_no_style":        False,
         "content_detect":        True,
         "cps_shorten":           False,
@@ -303,13 +283,7 @@ def total_terms(glossary: dict) -> int:
             total += len(lst)
     return total
 
-def get_models() -> list[str]:
-    models = list(DEFAULT_MODELS)
-    try:
-        cfg = load_trans_cfg()
-        for k, v in cfg.get("available_models", {}).items():
-            if k not in models:
-                models.insert(0, k)
-    except Exception:
-        pass
-    return models
+def get_models(provider: str) -> list[str]:
+    """Live models for one provider only (errors must not expose stale IDs)."""
+    from model_catalog import fetch_catalog
+    return list(fetch_catalog(provider, load_trans_cfg(), API_FILE).models)

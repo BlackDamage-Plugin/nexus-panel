@@ -3,7 +3,7 @@ pages/api_keys.py
 =================
 API anahtarları yönetimi.
 """
-import os, json
+import os, json, html
 from nicegui import ui
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
@@ -104,7 +104,7 @@ def build_api_keys():
                         ui.html(f'<div class="card-title" style="color:#10b981;margin-bottom:0">✅ AKTİF ANAHTARLAR ({len(active_keys)})</div>')
                         def _copy_all_active(keys=active_keys):
                             txt = "\n".join(keys)
-                            ui.run_javascript(f'navigator.clipboard.writeText({repr(txt)})')
+                            ui.run_javascript(f'navigator.clipboard.writeText({json.dumps(txt, ensure_ascii=True)})')
                             ui.notify(f"📋 {len(keys)} anahtar kopyalandı", type="positive", timeout=2000)
                         nbtn("📋 Tümünü Kopyala", click=_copy_all_active, size="sm", variant="ghost")
 
@@ -123,7 +123,7 @@ def build_api_keys():
                                     ui.html(
                                         f'<span style="flex:1;font-size:11px;color:#a7f3d0;'
                                         f'font-family:Consolas,monospace;overflow:hidden;'
-                                        f'text-overflow:ellipsis;white-space:nowrap">{masked}</span>'
+                                        f'text-overflow:ellipsis;white-space:nowrap">{html.escape(masked)}</span>'
                                     )
                                     ui.html(f'<span style="font-size:9px;color:rgba(16,185,129,0.5);flex-shrink:0">#{idx+1}</span>')
                                     def _del_active(i=idx, all_k=list(active_keys)):
@@ -215,7 +215,7 @@ def build_api_keys():
                                     ui.html(
                                         f'<span style="flex:1;font-size:11px;color:#fca5a5;opacity:0.7;'
                                         f'font-family:Consolas,monospace;overflow:hidden;'
-                                        f'text-overflow:ellipsis;white-space:nowrap">{masked}</span>'
+                                        f'text-overflow:ellipsis;white-space:nowrap">{html.escape(masked)}</span>'
                                     )
 
                 # ── Kontrol butonları ──

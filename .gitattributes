@@ -1,0 +1,6 @@
+# Legacy modules use CRLF; new lines must keep their existing endings.
+media_id/episode.py whitespace=cr-at-eol
+glossary/cache.py whitespace=cr-at-eol
+glossary/characters.py whitespace=cr-at-eol
+glossary/models.py whitespace=cr-at-eol
+glossary_prescanner.py whitespace=cr-at-eol

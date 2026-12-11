@@ -24,6 +24,7 @@ from glossary.slug import (
     _WIKI_API_ENDPOINTS, _MIN_SLUG_LEN,
 )
 from glossary.cache import _fuzzy
+from nexus_diagnostics import record
 
 def _parse_fandom_id(value: str) -> Tuple[str, str]:
     """P4073/P6262 değerini (slug, lang) olarak çöz."""
@@ -319,7 +320,8 @@ def find_wiki_slug(title: str, media_type: str = 'auto', use_ai_fallback: bool =
                 print(f"[Glossary] AI Fandom wiki onayladı: '{ai_slug}'")
                 return ai_slug
         except Exception as e:
-            print(f"[Glossary] AI slug tespiti sırasında hata: {e}")
+            record("worker_error", level="WARNING", stage="glossary", exc=e)
+            print(f"[Glossary] AI slug tespiti hatası ({type(e).__name__}); ayrıntılar gizli")
 
     # 2. Mekanik Fallback (AI kotası / hatası durumunda yedek arama)
     titles = details['titles']

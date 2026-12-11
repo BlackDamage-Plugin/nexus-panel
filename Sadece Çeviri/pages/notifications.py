@@ -3,8 +3,10 @@ pages/notifications.py
 ======================
 Bildirimler sayfası.
 """
-import os, json
+import html
 from nicegui import ui
+from nexus_notifications import export_history
+from nexus_diagnostics import record
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
     api_counts, REPORT_DIR, REPORTS_CENTRAL_DIR, collect_html_reports,
@@ -13,14 +15,14 @@ from ng_config import (
 from pages.helpers import get_prefs, nbtn
 
 def build_notifications():
-    import sys as _sys, os as _os, time as _time, json as _json, datetime as _dt
+    import sys as _sys, os as _os, time as _time, datetime as _dt
 
     _nb_dir = _os.path.normpath(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
     if _nb_dir not in _sys.path:
         _sys.path.insert(0, _nb_dir)
     try:
         from notif_bus import get_history, clear_history, get_history_stats
-        _hist_path = _os.path.join(_nb_dir, "_notif_history.jsonl")
+        _hist_path = _os.path.join(PARENT_DIR, "_notif_history.jsonl")
     except ImportError:
         ui.html('<div style="color:#ef4444;padding:40px">notif_bus modulu bulunamadi</div>')
         return
@@ -134,25 +136,19 @@ def build_notifications():
                         _render_list(list_wrap[0])
                     ui.notify("Yenilendi ✓", type="positive", timeout=1500)
 
-                def _export_json():
+                def _export(fmt):
                     hist = get_history(limit=500)
                     if not hist:
                         ui.notify("Geçmiş boş", type="info"); return
-                    out = _os.path.join(_nb_dir, "_notif_export.json")
-                    with open(out, "w", encoding="utf-8") as f:
-                        _json.dump(hist, f, ensure_ascii=False, indent=2)
-                    ui.notify(f"Dışa aktarıldı: {_os.path.basename(out)}", type="positive", timeout=5000)
+                    try:
+                        export_history(hist, fmt)
+                    except (OSError, ValueError) as exc:
+                        record("worker_error", level="WARNING", stage="ui", exc=exc)
+                        ui.notify("Dışa aktarma başarısız (ayrıntılar gizli).", type="negative"); return
+                    ui.notify("Bildirim geçmişi dışa aktarıldı (yerel yol gizli).", type="positive", timeout=8000)
 
-                def _export_txt():
-                    hist = get_history(limit=500)
-                    if not hist:
-                        ui.notify("Geçmiş boş", type="info"); return
-                    out = _os.path.join(_nb_dir, "_notif_export.txt")
-                    with open(out, "w", encoding="utf-8") as f:
-                        for n in reversed(hist):
-                            ts = _dt.datetime.fromtimestamp(n.get("ts", 0)).strftime("%d.%m.%Y %H:%M:%S")
-                            f.write(f"[{ts}] [{n.get('type','info').upper():8s}] {n.get('msg','')}\n")
-                    ui.notify(f"TXT aktarıldı: {_os.path.basename(out)}", type="positive", timeout=5000)
+                def _export_json(): _export("json")
+                def _export_txt(): _export("txt")
 
                 _clr_c = [False]
                 def _clear_all():
@@ -200,7 +196,7 @@ def build_notifications():
                 for n in hist:
                     ntype = n.get("type", "info")
                     meta  = TYPE_META.get(ntype, TYPE_META["info"])
-                    msg   = n.get("msg", "")
+                    msg   = html.escape(str(n.get("msg", "")))
                     ts    = n.get("ts", 0)
                     ts_str = _dt.datetime.fromtimestamp(ts).strftime("%d.%m.%Y %H:%M:%S") if ts else "—"
                     diff   = _time.time() - ts
@@ -240,7 +236,7 @@ def build_notifications():
         # ── ALT BİLGİ ────────────────────────────────────────────────────
         ui.html(
             f'<div style="text-align:center;font-size:10px;color:{_muted};padding:8px 0">'
-            f'📁 Geçmiş: <span style="font-family:Consolas,monospace">{_hist_path}</span>'
+            f'📁 Geçmiş: <span style="font-family:Consolas,monospace">{html.escape(_hist_path)}</span>'
             f' &nbsp;·&nbsp; Son 200 gösteriliyor (max 500 saklanır)'
             f'</div>'
         )

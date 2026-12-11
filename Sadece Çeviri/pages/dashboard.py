@@ -3,14 +3,14 @@ pages/dashboard.py
 ==================
 Dashboard sayfası.
 """
-import os, json, asyncio, subprocess, threading
+import os, json, asyncio, subprocess, threading, html
 from datetime import datetime
 from nicegui import ui, app
 from ng_config import (
     C, SCRIPT_TRANSLATOR, SCRIPT_QA, SCRIPT_GLOSSARY,
     GLOSSARY_FILE, PREFS_FILE, PARENT_DIR, BASE_DIR,
     api_counts, load_glossary, total_terms, load_prefs, save_prefs,
-    get_models, REPORTS_CENTRAL_DIR, collect_html_reports,
+    REPORTS_CENTRAL_DIR, collect_html_reports,
 )
 from pages.helpers import get_prefs, get_glossary, state, nbtn, refresh_status, _stat_card
 
@@ -79,7 +79,7 @@ def build_dashboard():
                         ui.html(
                             f'<div style="background:{C["PANEL"]};border:1px solid {C["BORDER"]};'
                             f'border-radius:10px;padding:10px 16px;min-width:150px">'
-                            f'<div style="font-size:13px;font-weight:600;color:{C["TEXT"]}">{sname}</div>'
+                            f'<div style="font-size:13px;font-weight:600;color:{C["TEXT"]}">{html.escape(sname)}</div>'
                             f'<div style="font-size:11px;color:{C["MUTED"]};margin-top:3px">{count} terim</div>'
                             f'</div>'
                         )

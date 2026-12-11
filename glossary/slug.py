@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional, Dict, List, Tuple
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
+from nexus_diagnostics import record, record_provider_exception
 from glossary.models import REQUEST_TIMEOUT, HEADERS
 from glossary.cache import _is_slug_blacklisted, _add_to_blacklist
 # FIX41: _make_slug_candidates adım 5 bu fonksiyonları çağırıyordu ama import yoktu → NameError.
@@ -233,27 +234,30 @@ def _check_wiki_and_get_real_slug(slug: str) -> Optional[str]:
 
 # ─── AI Destekli Slug Tespiti ─────────────────────────────────────────────────
 # ── media_identifier.py ile AYNI key-rotator altyapısı ──────────────────────
-# api_keys.txt'deki TÜM key'ler sırayla denenir.
+# api_keys.txt'deki OpenRouter keyleri sırayla denenir.
 # 402/429 (kota doldu) → sıradaki key'e geç.
 # Başka hata → aynı key'de devam (geçici ağ sorunu olabilir).
 # Bu, media_identifier._ai_classify_media() ile birebir aynı mantık.
 
 _WIKI_AI_KEY_CURSOR = 0   # Modül geneli cursor (session boyunca ilerler)
 
+def _wiki_ai_data_dir() -> str:
+    """Use the same key/preferences folder as the UI and translation worker."""
+    return (os.environ.get('NEXUS_USER_DIR') or
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
 def _get_all_api_keys():
-    """api_keys.txt'deki tüm geçerli OpenRouter key'lerini döner."""
-    # FIX41: api_keys.txt repo KÖK'ünde (termbase/paths da oradan okur) — glossary/ altı değil.
-    key_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'api_keys.txt')
-    if not os.path.exists(key_file):
-        return [], None
+    """Return only OpenRouter keys; never send another provider's key to OR."""
+    key_file = os.path.join(_wiki_ai_data_dir(), 'api_keys.txt')
     try:
-        with open(key_file, 'r', encoding='utf-8') as f:
-            keys = [l.strip() for l in f if l.strip() and not l.startswith('#')]
+        with open(key_file, encoding='utf-8') as f:
+            keys = [line.strip() for line in f if line.strip().startswith('sk-or-')]
         if keys:
             return keys, "https://openrouter.ai/api/v1/chat/completions"
-    except Exception:
+    except (OSError, UnicodeError):
         pass
-    return [], None   # FIX41: tutarlı tuple (çağırıcılar 2'li unpack yapıyor)
+    return [], None
 
 
 def _verify_wiki_relevance(slug: str, anime_title: str, verbose: bool = True) -> bool:
@@ -404,22 +408,47 @@ def _verify_wiki_relevance(slug: str, anime_title: str, verbose: bool = True) ->
             pass
 
         if verbose:
-            print(f"[Glossary] Relevance check failed for slug '{slug}' (keywords: {keywords}, matching: {matching_keywords})")
+            print("[Glossary] Relevance check failed (slug/keywords hidden)")
         return False
 
     except Exception as e:
+        record("worker_error", level="WARNING", stage="glossary", exc=e)
         if verbose:
-            print(f"[Glossary] Error during relevance check for slug '{slug}': {e}")
+            print(f"[Glossary] Relevance check error ({type(e).__name__}); details hidden")
         return False
 
 
 def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
     """
     1. Fandom Unified Search API ile canlı wiki adaylarını ve site isimlerini toplayıp,
-    2. Gemini 2.5 Flash'a bu adayları ve medya başlığını vererek en doğru eşleşen Wiki subdomain'ini seçtirir.
+    2. Hesaba açık canlı OpenRouter modeliyle en doğru Wiki subdomain'ini seçtirir.
     3. Seçilen subdomain HTTP ile doğrulanır ve döndürülür.
     """
     global _WIKI_AI_KEY_CURSOR
+
+    from model_catalog import auxiliary_model, preparation_routes
+    from provider_guard import provider_halted
+    data_dir = _wiki_ai_data_dir()
+
+    def load_dict(filename):
+        try:
+            with open(os.path.join(data_dir, filename), encoding='utf-8') as f:
+                value = json.load(f)
+            return value if isinstance(value, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    config = load_dict('translator_config.json')
+    prefs = load_dict('user_preferences.json')
+    # This AI helper only speaks OpenRouter. Keep deterministic wiki discovery,
+    # but never route around a provider's explicit denial, even with opt-in.
+    routes = preparation_routes(prefs, config)
+    if routes and routes[0] == 'antigravity' and provider_halted('antigravity'):
+        return None
+    if 'openrouter' not in routes:
+        if verbose:
+            print('[Glossary] OpenRouter hazirlik yedegi kapali; AI wiki slug adimi atlandi.')
+        return None
 
     # 1. Canlı Aday Toplama (Fandom Search API + Slugify)
     search_cands = []
@@ -454,12 +483,20 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
                             "hub": item.get("hub", ""),
                             "pages": item.get("pageCount", 0)
                         })
-    except Exception:
-        pass
+    except Exception as exc:
+        record("worker_error", level="WARNING", stage="glossary", exc=exc)
 
     keys_list, endpoint = _get_all_api_keys()
     if not keys_list or not endpoint:
+        record("provider_unavailable", stage="glossary", provider="openrouter")
         return None
+
+    model = auxiliary_model('openrouter', prefs, config,
+                            os.path.join(data_dir, 'api_keys.txt'))
+    if not model:
+        record("provider_unavailable", stage="glossary", provider="openrouter")
+        return None  # No account-accessible model: leave this optional AI step off.
+    endpoint = config.get('api_url') or endpoint
 
     # 2. AI Prompt Oluşturma
     cands_formatted = json.dumps(search_cands, ensure_ascii=False, indent=2)
@@ -490,7 +527,7 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
                     "Content-Type": "application/json",
                 },
                 json={
-                    "model": "google/gemini-2.5-flash",
+                    "model": model,
                     "messages": [{"role": "user", "content": prompt}],
                     "max_tokens": 150,
                     "temperature": 0.0,
@@ -498,11 +535,11 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
                 timeout=15,
             )
 
-            if resp.status_code in (402, 429):
-                _WIKI_AI_KEY_CURSOR = (idx + 1) % total
-                continue
-
             if resp.status_code != 200:
+                record("provider_http_error", stage="glossary", provider="openrouter",
+                       status=resp.status_code)
+                if resp.status_code in (402, 429):
+                    _WIKI_AI_KEY_CURSOR = (idx + 1) % total
                 continue
 
             _WIKI_AI_KEY_CURSOR = idx
@@ -516,7 +553,8 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
             try:
                 data = json.loads(raw)
                 best_slug = data.get("best_slug")
-            except Exception:
+            except Exception as exc:
+                record("provider_error", stage="glossary", provider="openrouter", exc=exc)
                 m_slug = re.search(r'"best_slug"\s*:\s*"([a-z0-9\-]+)"', raw.lower())
                 if m_slug:
                     best_slug = m_slug.group(1)
@@ -531,7 +569,8 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
                 elif verbose:
                     print(f"[Glossary] AI slug '{best_slug}' önerdi ancak Fandom üzerinde mevcut değil.")
 
-        except Exception:
+        except Exception as exc:
+            record_provider_exception(exc, stage="glossary", provider="openrouter")
             continue
 
     return None

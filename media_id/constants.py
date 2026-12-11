@@ -61,8 +61,8 @@ if sys.platform == 'win32':
 # ──────────────────────────────────────────────────────────────
 
 if getattr(sys, 'frozen', False):
-    _SCRIPT_DIR = os.path.dirname(sys.executable)
-    _CONFIG_DIR  = _SCRIPT_DIR
+    from nexus_paths import user_root
+    _SCRIPT_DIR = str(user_root())
 else:
     _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
     # FIX39: translator_config.json repo KÖK'ünde (GUI sayfaları oraya yazar);
@@ -136,6 +136,8 @@ def _save_cache(cache: dict):
         with open(CACHE_FILE, 'w', encoding='utf-8') as f:
             json.dump(cache, f, ensure_ascii=False, indent=2)
     except Exception as e:
+        from nexus_diagnostics import record
+        record("worker_error", level="WARNING", stage="media_id", exc=e)
         print(f"{Fore.YELLOW}[MediaID] Cache yazma hatasi: {e}{Style.RESET_ALL}")
 
 def _cache_get(title: str) -> dict | None:

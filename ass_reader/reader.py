@@ -216,11 +216,25 @@ class ASSFileReader:
             except Exception:
                 pass
 
-        # ADIM 2: pysubs2 ile yükleme — önce tespit edilen, sonra fallback listesi
-        _encs_to_try = []
-        if detected_enc and detected_enc not in ('utf-8-sig', 'utf-8'):
+        # ADIM 2: first honor strict UTF-8/BOM. Charset-normalizer frequently
+        # mislabels short Turkish cp1254 files as cp1252 or cp1250 (Işık would
+        # become Iþýk). Prefer cp1254 when the actual bytes include Turkish-
+        # distinctive code points and the guess is only a Western fallback.
+        _encs_to_try = [self.encoding, 'utf-8', 'utf-8-sig']
+        try:
+            with open(self.filepath, 'rb') as _source_file:
+                _bytes = _source_file.read()
+        except OSError:
+            _bytes = b''
+        _guess = re.sub(r'[-_ ]', '', (detected_enc or '').lower())
+        _western = {'cp1252', 'windows1252', 'cp1250', 'windows1250',
+                    'latin1', 'iso88591', 'iso88592'}
+        if (_guess in _western and
+                any(value in _bytes for value in (0xD0, 0xDD, 0xDE, 0xF0, 0xFD, 0xFE))):
+            _encs_to_try.append('cp1254')
+        if detected_enc:
             _encs_to_try.append(detected_enc)
-        _encs_to_try.extend([self.encoding, 'utf-8', 'utf-8-sig', 'cp1252', 'latin-1'])
+        _encs_to_try.extend(['cp1254', 'cp1252', 'latin-1'])
         # Tekrar edenler kaldır (sıralı)
         seen = set()
         _encs_to_try = [e for e in _encs_to_try if e not in seen and not seen.add(e)]

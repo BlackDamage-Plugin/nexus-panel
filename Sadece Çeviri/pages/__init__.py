@@ -14,6 +14,7 @@ from pages.about import build_about
 from pages.reports import build_reports
 from pages.datasources import build_datasources
 from pages.notifications import build_notifications
+from pages.diagnostics import build_diagnostics
 from pages.api_keys import build_api_keys
 from pages.accounts import build_accounts
 
@@ -21,6 +22,6 @@ __all__ = [
     "get_prefs", "get_glossary", "state", "nbtn", "refresh_status", "_stat_card",
     "build_dashboard", "build_translate", "build_glossary",
     "build_theme_page", "build_settings", "build_about",
-    "build_reports", "build_datasources", "build_notifications",
+    "build_reports", "build_datasources", "build_notifications", "build_diagnostics",
     "build_api_keys", "build_accounts",
 ]
