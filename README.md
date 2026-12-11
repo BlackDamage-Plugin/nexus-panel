@@ -31,15 +31,18 @@
 
 ## 🪟 Windows kurulum / Windows installation
 
-**🇹🇷** Kurulumun yeni sürümü **beta.6**'dır: masaüstü/Başlat kısayolu,
-EXE, native pencere ve favicon için sağlanan NEXUS logosunu paketler. Beta.5'teki
-E21/HAR sağlayıcı durdurma ve mahremiyet korumalarını korur; beta.5 yayımlaması değişmez.
-**🇬🇧** The **beta.6** installer bundles the supplied NEXUS icon for shortcuts,
-the EXE, native window and favicon. It retains beta.5's E21/HAR provider-stop and
-privacy protections; the published beta.5 release remains unchanged.
+**🇹🇷** Bu dalda NEXUS logosunu EXE/kısayol/native pencere/favicon'a ekleyen
+**beta.7 adayı** vardır, ancak **henüz yayımlanmadı**. Yayımlanmış beta.5 kurulumunda
+logo düzeltmesi bulunmaz. Main dalındaki ayrı beta.6 GUI/dil değişiklikleri bu adayla
+henüz birleştirilmedi; sürümleri ve kodu uzlaştırmadan yeni kurulum yayımlanmayacak.
+**🇬🇧** This branch has an **unpublished beta.7 candidate** with the NEXUS icon for
+EXE/shortcuts/native window/favicon. The published beta.5 installer does **not** include
+that fix. Separate beta.6 GUI/language changes on main have not been merged here;
+reconcile them before publishing a new installer.
 
 **🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-`NEXUS-Setup-v0.1.0-beta.6.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
+yayımlanmış `NEXUS-Setup-v0.1.0-beta.5.exe` dosyasını indirin. **Bu eski sürümde logo
+düzeltmesi yoktur.** Setup.exe gerçek kurulumdur;
 `NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
 özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
 arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
@@ -48,24 +51,25 @@ Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştır
 sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.6.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.5.exe -Algorithm SHA256
 ```
 
-**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.6.exe` from
-[GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
-This **Setup.exe is the installer**; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
+**🇬🇧** The published `NEXUS-Setup-v0.1.0-beta.5.exe` is available from
+[GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases), but it
+**does not include this icon fix**. This Setup.exe is the installer;
+`NEXUS-Portable-*.zip` is a separate uninstalled archive.
 Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
 then test the UI, live model list, a subtitle and its report using your own API key or local proxy.
 This unsigned beta may trigger Windows SmartScreen: verify the source and published SHA-256
 checksum before running it.
 
-**🇹🇷 Logo/kısayol:** Masaüstü simgesi isteğe bağlıdır; kurulumda **Masaüstü simgesi
-oluştur** seçeneğini işaretleyin. Eski sürümden kalmış görev çubuğu sabitlemesinde logo
-hâlâ yanlış görünüyorsa eski sabitlemeyi kaldırıp yeni NEXUS kısayolunu tekrar sabitleyin.
-**🇬🇧 Icon/shortcut:** Select the optional **Create desktop icon** setup task. If an old
-pinned taskbar shortcut still shows a cached icon, unpin it and pin the new NEXUS shortcut.
-Windows CI checks EXE/shortcut icon resources and the favicon, but cannot visually verify
-the native window or taskbar on your desktop.
+**🇹🇷 Logolu aday yayımlandıktan sonra:** Masaüstü simgesi isteğe bağlıdır; kurulumda
+**Masaüstü simgesi oluştur** seçeneğini işaretleyin. Eski görev çubuğu sabitlemesinde logo
+önbellekte kalırsa sabitlemeyi kaldırıp yeni NEXUS kısayolunu tekrar sabitleyin.
+**🇬🇧 After the icon-fix candidate is published:** Select the optional **Create desktop
+icon** setup task. If an old pinned taskbar shortcut still shows a cached icon, unpin it
+and pin the new NEXUS shortcut. Candidate Windows CI checks the EXE/shortcut icon resources
+and favicon, but cannot visually verify the native window or taskbar on your desktop.
 
 **🇹🇷 Çevrimdışı ilk test:** Raporlar & QA sayfasında var olan küçük bir ASS/SRT/VTT
 altyazıyı seçin, QA Çalıştır'a basın ve Yenile ile raporu açın; bu adım API anahtarı
