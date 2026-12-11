@@ -86,6 +86,9 @@ jobs:
       - name: Build PyInstaller onedir bundle
         run: python -m PyInstaller --noconfirm --clean packaging/nexus.spec
 
+      - name: Verify embedded NEXUS.exe icon matches the supplied logo
+        run: python packaging/verify_windows_icons.py
+
       - name: Smoke-test frozen Unicode logging, glossary, QA and UI imports
         run: python packaging/smoke_frozen.py
 

@@ -27,6 +27,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 LicenseFile=..\LICENSE
+SetupIconFile=..\assets\nexus_icon.ico
 UninstallDisplayIcon={app}\NEXUS.exe
 CloseApplications=yes
 
@@ -43,8 +44,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\dist\NEXUS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\NEXUS"; Filename: "{app}\NEXUS.exe"
-Name: "{autodesktop}\NEXUS"; Filename: "{app}\NEXUS.exe"; Tasks: desktopicon
+; Pin each shortcut to the bundled .ico rather than a Windows/PyInstaller default.
+; The file is shipped in the onedir bundle and remains at this path on upgrade.
+Name: "{group}\NEXUS"; Filename: "{app}\NEXUS.exe"; IconFilename: "{app}\assets\nexus_icon.ico"
+Name: "{autodesktop}\NEXUS"; Filename: "{app}\NEXUS.exe"; IconFilename: "{app}\assets\nexus_icon.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\NEXUS.exe"; Description: "{cm:LaunchProgram,NEXUS}"; Flags: nowait postinstall skipifsilent

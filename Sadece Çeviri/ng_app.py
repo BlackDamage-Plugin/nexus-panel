@@ -9,7 +9,7 @@ if not getattr(sys, "frozen", False):
     if _SOURCE_ROOT not in sys.path:
         sys.path.insert(0, _SOURCE_ROOT)
 
-from nexus_paths import initialize_runtime
+from nexus_paths import bundled_root, initialize_runtime
 from nexus_diagnostics import configure_diagnostics, install_asyncio_handler, record
 from nexus_version import VERSION
 
@@ -171,14 +171,21 @@ async def _capture_async_failures():
 
 app.on_startup(_capture_async_failures)
 
-# NiceGUI native-window settings are read by its spawned window process, so set
-# them at import time rather than only inside the __main__ block.
+# Resolve branding from bundled read-only assets, never from the working/data
+# directory (which changes to LocalAppData in an installed Windows build).
+_BRAND_ICON_ICO = bundled_root() / "assets" / "nexus_icon.ico"
+_BRAND_ICON_PNG = bundled_root() / "assets" / "nexus_icon.png"
+
+# NiceGUI's spawned pywebview process reads these settings on import. pywebview
+# 6.2.1+ passes start(icon=...) to WinForms, so both the title-bar and taskbar
+# window icon use the supplied ICO even if Windows ignores the EXE resource.
 try:
     app.native.window_args["width"] = 1300
     app.native.window_args["height"] = 840
     app.native.window_args["title"] = "NEXUS"
+    app.native.start_args["icon"] = str(_BRAND_ICON_ICO)
 except Exception:
-    # Browser-only/development environments may not expose pywebview settings.
+    # Browser-only/development environments may not expose native settings.
     pass
 
 # PyInstaller can leave an incompatible __main__.__spec__ for NiceGUI's native
@@ -1040,5 +1047,5 @@ if __name__ == "__main__":
         port        = _SMOKE_SERVER_PORT,  # native mode picks a free local port
         show        = False,
         dark        = True,
-        favicon     = "🎌",
+        favicon     = _BRAND_ICON_PNG,
     )
