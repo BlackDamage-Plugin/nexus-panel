@@ -14,6 +14,7 @@ from ng_config import (
     worker_command, prepare_worker_env,
 )
 from pages.helpers import get_prefs, get_glossary, state, nbtn
+from nexus_diagnostics import WorkerStream, new_run_id, record
 
 def build_glossary():
     glossary = get_glossary()
@@ -170,21 +171,44 @@ def build_glossary():
             with ui.element("div").style("display:flex;gap:10px;align-items:center;flex-wrap:wrap"):
 
                 async def _run_wiki_cmd(wname: str, extra_flags: list, notify_msg: str):
-                    cmd = worker_command("glossary", ["--wiki", wname, *extra_flags])
-                    _no_win = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
-                    proc = await asyncio.create_subprocess_exec(
-                        *cmd, cwd=os.path.dirname(SCRIPT_GLOSSARY),
-                        stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.STDOUT,
-                        creationflags=_no_win,
-                        env=prepare_worker_env(),
-                    )
-                    _out, _ = await proc.communicate()
+                    run_id = new_run_id()
+                    worker_started = False
+                    try:
+                        cmd = worker_command("glossary", ["--wiki", wname, *extra_flags])
+                        _no_win = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+                        env = prepare_worker_env()
+                        env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
+                        proc = await asyncio.create_subprocess_exec(
+                            *cmd, cwd=os.path.dirname(SCRIPT_GLOSSARY),
+                            stdout=asyncio.subprocess.PIPE,
+                            stderr=asyncio.subprocess.STDOUT,
+                            creationflags=_no_win,
+                            env=env,
+                        )
+                        worker_started = True
+                        record("worker_started", worker="glossary", stage="glossary", run_id=run_id)
+                        _out, _ = await proc.communicate()
+                        stream = WorkerStream("glossary", run_id)
+                        for line in (_out or b"").decode("utf-8", errors="replace").splitlines():
+                            stream.feed(line)
+                        stream.finish()
+                        record("worker_finished" if proc.returncode == 0 else "worker_failed",
+                               worker="glossary", stage="glossary", run_id=run_id,
+                               returncode=proc.returncode)
+                    except Exception as exc:
+                        record("worker_error" if worker_started else "worker_launch_failed",
+                               worker="glossary", stage="glossary", run_id=run_id, exc=exc)
+                        ui.notify("Sözlük işçisi çalıştırılamadı; Tanılama kaydını inceleyin.", type="negative")
+                        return
                     state["glossary"] = None
                     if _out:
                         for _ln in _out.decode("utf-8", errors="replace").splitlines():
                             if _ln.strip():
                                 state.setdefault("log_lines", []).append(_ln.strip())
+                    if proc.returncode != 0:
+                        ui.notify(f"Sözlük işlemi başarısız (kod {proc.returncode}); Tanılama kaydını inceleyin.",
+                                  type="negative", timeout=7000)
+                        return
                     ui.notify(notify_msg, type="positive", timeout=4000)
                     # Sayfayı başa atmak yerine sadece listeyi yenile
                     state["glossary"] = None
@@ -853,10 +877,14 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
     import subprocess
     _ansi = _re.compile(r'\x1b\[[0-9;]*[mGKHF]')
     _script_dir = os.path.dirname(SCRIPT_TRANSLATOR)
-    env = os.environ.copy()
+    env = prepare_worker_env()
     env["PYTHONUNBUFFERED"]  = "1"
     env["PYTHONIOENCODING"]  = "utf-8"
     env["NO_COLOR"]          = "1"   # colorama'ya renk kullanma de
+    run_id = new_run_id()
+    env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
+    stream = WorkerStream("glossary", run_id)
+    proc = None
 
     try:
         CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -874,6 +902,7 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
             creationflags=CREATE_NO_WINDOW,
         )
         state["proc"] = proc
+        record("worker_started", worker="glossary", stage="glossary", run_id=run_id)
 
         loop = asyncio.get_running_loop()
 
@@ -886,16 +915,23 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
             if not line:          # EOF → process bitti
                 break
             line = _ansi.sub("", line.rstrip())
-            if line and log_el:
-                log_el.push(line)
+            if line:
+                stream.feed(line)
+                if log_el:
+                    log_el.push(line)
 
         proc.wait()
         rc = proc.returncode
+        record("worker_finished" if rc == 0 else "worker_failed", worker="glossary",
+               stage="glossary", run_id=run_id, returncode=rc)
         _append_log(log_el, f"{'✅' if rc == 0 else '⚠️'} İşlem bitti — çıkış kodu: {rc}")
 
     except Exception as e:
+        record("worker_error" if proc else "worker_launch_failed", worker="glossary",
+               stage="glossary", run_id=run_id, exc=e)
         _append_log(log_el, f"❌ _run_proc Hata: {e}")
     finally:
+        stream.finish()
         state["running"] = False
         state["proc"]    = None
         btn.set_text(btn_reset_text)

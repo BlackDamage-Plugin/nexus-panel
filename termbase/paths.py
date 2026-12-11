@@ -5,6 +5,7 @@ Yol ve API yardımcıları.
 """
 import os, re, json, time, threading
 from typing import Optional, List
+from nexus_diagnostics import record, record_provider_exception
 
 """
 termbase_manager.py — Terim Tabanı Yöneticisi
@@ -257,6 +258,7 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
     def _try_antigravity():
         ag_id = auxiliary_model('antigravity', _pref_data, _tcfg, keys_path)
         if not _ag_url or not ag_id:
+            record("provider_unavailable", stage="termbase", provider="antigravity")
             print('[Termbase] Canlı AG proxy modeli bulunamadı.')
             return None
         ag_model_name = ag_id.removeprefix('AG:')
@@ -281,8 +283,13 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
                 if _txt:
                     print('[Termbase] Antigravity cevabi basariyla alindi.')
                     return _txt
+                record("provider_error", stage="termbase", provider="antigravity", status=200)
+            else:
+                record("provider_http_error", stage="termbase", provider="antigravity",
+                       status=r_ag.status_code)
             print(f'[Termbase] Antigravity HTTP {r_ag.status_code}')
         except Exception as e:
+            record_provider_exception(e, stage="termbase", provider="antigravity")
             print(f'[Termbase] Antigravity baglanti hatasi: {e}')
         return None
 
@@ -291,6 +298,7 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
         if km is None:
             km = _make_keymanager()
         if km is None or not km.keys:
+            record("provider_unavailable", stage="termbase", provider="google" if routes == ('google',) else "openrouter")
             print('[Termbase] KeyManager icinde hic gecerli API key yok.')
             return None
 
@@ -303,6 +311,7 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
             km.keys = [k for k in km.keys if k.startswith('sk-or-')]
         if not resolved_model_or or not km.keys:
             provider_name = 'Google' if routes == ('google',) else 'OpenRouter'
+            record("provider_unavailable", stage="termbase", provider="google" if routes == ('google',) else "openrouter")
             print(f'[Termbase] Kullanılabilir {provider_name} modeli ve key bulunamadı.')
             return None
         model_gg = resolved_model_or.split('/')[-1]
@@ -358,21 +367,31 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
                     if txt:
                         print(f'[Termbase] API Key basarili ({tries}. denemede).')
                         return txt
+                    record("provider_error", stage="termbase",
+                           provider="google" if is_google else "openrouter", status=200)
                 elif sc == 429:
+                    record("provider_http_error", stage="termbase",
+                           provider="google" if is_google else "openrouter", status=sc)
                     print(f'[Termbase] 429 rate-limit — key cooldown ({tries}/{max_tries})')
                     km.mark_rate_limited(key)
                     if _key_switch_delay > 0 and tries < max_tries:
                         time.sleep(_key_switch_delay)
                 elif sc in (401, 402):
+                    record("provider_http_error", stage="termbase",
+                           provider="google" if is_google else "openrouter", status=sc)
                     print(f'[Termbase] {sc} exhausted — key silindi ({tries}/{max_tries})')
                     km.mark_as_exhausted(key, reason=str(sc))
                     skip_402.add(key)
                     max_tries = len(km.keys)
                 else:
+                    record("provider_http_error", stage="termbase",
+                           provider="google" if is_google else "openrouter", status=sc)
                     print(f'[Termbase] HTTP {sc} — key atlandi ({tries}/{max_tries}).')
                     if _key_switch_delay > 0 and tries < max_tries:
                         time.sleep(_key_switch_delay)
             except Exception as e:
+                record_provider_exception(e, stage="termbase",
+                                          provider="google" if is_google else "openrouter")
                 print(f'[Termbase] API hatası ({tries}/{max_tries}): {e}')
                 if _key_switch_delay > 0 and tries < max_tries:
                     time.sleep(_key_switch_delay)

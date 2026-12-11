@@ -6,6 +6,7 @@ pages/reports.py
 import os, json, sys, html
 from nicegui import ui
 from nexus_reports import copy_qa_report
+from nexus_diagnostics import WorkerStream, new_run_id, record
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
     api_counts, REPORT_DIR, REPORTS_CENTRAL_DIR, collect_html_reports,
@@ -173,18 +174,30 @@ def build_reports():
                 with qa_log:
                     ui.html(f'<span style="color:{C["CYAN"]}">QA başlatılıyor: {html.escape(os.path.basename(fpath))}...</span>')
 
+                run_id = new_run_id()
+                worker_started = False
                 try:
                     _no_win = 0x08000000 if os.name == "nt" else 0
+                    env = prepare_worker_env()
+                    env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
                     proc = await asyncio.create_subprocess_exec(
                         *worker_command("qa", [fpath]),
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.STDOUT,
                         creationflags=_no_win,
                         cwd=PARENT_DIR,
-                        env=prepare_worker_env(),
+                        env=env,
                     )
+                    worker_started = True
+                    record("worker_started", worker="qa", stage="qa", run_id=run_id)
                     stdout, _ = await proc.communicate()
                     output = stdout.decode("utf-8", errors="replace") if stdout else ""
+                    stream = WorkerStream("qa", run_id)
+                    for line in output.splitlines():
+                        stream.feed(line)
+                    stream.finish()
+                    record("worker_finished" if proc.returncode == 0 else "worker_failed",
+                           worker="qa", stage="qa", run_id=run_id, returncode=proc.returncode)
 
                     # Log'u güncelle
                     qa_log.clear()
@@ -205,6 +218,8 @@ def build_reports():
 
                     if proc.returncode == 0:
                         copied = copy_qa_report(fpath, REPORTS_CENTRAL_DIR)
+                        if not copied:
+                            record("qa_report_missing", worker="qa", stage="reports", run_id=run_id)
                         ui.notify("QA tamamlandı ✅ Raporu görmek için Yenile'ye basın." if copied
                                   else "QA tamamlandı; rapor bulunamadı.",
                                   type="positive" if copied else "warning", timeout=7000)
@@ -212,6 +227,8 @@ def build_reports():
                         ui.notify("QA başarısız; yukarıdaki günlükteki hatayı inceleyin.", type="negative")
 
                 except Exception as e:
+                    record("worker_error" if worker_started else "worker_launch_failed",
+                           worker="qa", stage="qa", run_id=run_id, exc=e)
                     qa_log.clear()
                     with qa_log:
                         ui.html(f'<span style="color:{C["RED"]}">Hata: {html.escape(str(e))}</span>')

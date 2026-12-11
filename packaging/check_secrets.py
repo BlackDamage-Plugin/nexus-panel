@@ -66,6 +66,9 @@ def main() -> int:
     for path in files:
         if path.name in FORBIDDEN_BASENAMES:
             issues.append(f"{path.relative_to(ROOT)}: forbidden credential/state file")
+        if ("diagnostics" in path.relative_to(ROOT).parts
+                or (path.name.startswith("nexus-") and ".jsonl" in path.name)):
+            issues.append(f"{path.relative_to(ROOT)}: private diagnostic journal must not be committed")
 
     config_path = ROOT / "translator_config.json"
     if config_path.is_file():

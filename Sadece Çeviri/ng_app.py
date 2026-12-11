@@ -10,6 +10,7 @@ if not getattr(sys, "frozen", False):
         sys.path.insert(0, _SOURCE_ROOT)
 
 from nexus_paths import initialize_runtime
+from nexus_diagnostics import configure_diagnostics, install_asyncio_handler, record
 from nexus_version import VERSION
 
 # CI can exercise the *installed* EXE's actual HTTP UI without requiring an
@@ -114,6 +115,11 @@ def _dispatch_worker() -> bool:
         if import_path and import_path not in sys.path:
             sys.path.insert(0, import_path)
 
+    if mode in ("manual", "qa", "glossary"):
+        # Before importing any worker libraries: even import-time failures can
+        # now be matched to a safe diagnostic event and its launch run ID.
+        configure_diagnostics(mode)
+
     # Preserve normal script-style argv semantics for each existing worker.
     sys.argv = [sys.argv[0], *worker_args]
     if mode == "manual":
@@ -154,9 +160,16 @@ if __name__ == "__main__":
     multiprocessing.freeze_support()
     if _dispatch_worker():
         raise SystemExit(0)
+    configure_diagnostics("ui")  # catch failures while importing/starting NiceGUI too
 
 from datetime import datetime
 from nicegui import ui, app
+
+async def _capture_async_failures():
+    configure_diagnostics("ui")  # also covers importing ng_app as a server module
+    install_asyncio_handler()
+
+app.on_startup(_capture_async_failures)
 
 # NiceGUI native-window settings are read by its spawned window process, so set
 # them at import time rather than only inside the __main__ block.
@@ -198,7 +211,9 @@ if _PARENT_DIR not in sys.path:
 from ng_config  import C, api_counts, load_glossary, total_terms, load_prefs, save_prefs
 from ng_styles  import CSS
 from ng_pages_a import build_dashboard, build_translate, build_glossary, state, refresh_status
-from ng_pages_b import build_settings, build_theme_page, build_about, build_reports, build_datasources, build_notifications, build_api_keys, build_accounts
+from ng_pages_b import (build_settings, build_theme_page, build_about, build_reports,
+                        build_datasources, build_notifications, build_diagnostics,
+                        build_api_keys, build_accounts)
 
 # ── ui.notify → her zaman top-left ────────────────────────────────────────────
 _orig_notify = ui.notify
@@ -238,6 +253,7 @@ NAV = [
     ("theme",         "🎨", "Tema & Ses"),
     ("settings",      "⚙️", "Settings"),
     ("notifications", "🔔", "Bildirimler"),
+    ("diagnostics",   "🩺", "Tanılama Günlüğü"),
     ("about",         "ℹ️", "Uygulama Hakkında"),
 ]
 
@@ -252,6 +268,7 @@ PAGE_BUILDERS = {
     "theme":         build_theme_page,
     "settings":      build_settings,
     "notifications": build_notifications,
+    "diagnostics":   build_diagnostics,
     "about":         build_about,
 }
 
@@ -984,6 +1001,8 @@ if __name__ == "__main__":
             _sub = _st_ng.get("proc")
             if _sub and hasattr(_sub, "pid") and hasattr(_sub, "poll"):
                 if _sub.poll() is None:   # hala çalışıyor mu?
+                    record("worker_stopped", worker=_st_ng.get("_diagnostic_worker"),
+                           run_id=_st_ng.get("_diagnostic_run"))
                     try:
                         _sp_ng.run(
                             ["taskkill", "/F", "/PID", str(_sub.pid), "/T"],

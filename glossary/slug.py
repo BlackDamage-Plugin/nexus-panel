@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional, Dict, List, Tuple
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
+from nexus_diagnostics import record, record_provider_exception
 from glossary.models import REQUEST_TIMEOUT, HEADERS
 from glossary.cache import _is_slug_blacklisted, _add_to_blacklist
 
@@ -472,16 +473,18 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
                             "hub": item.get("hub", ""),
                             "pages": item.get("pageCount", 0)
                         })
-    except Exception:
-        pass
+    except Exception as exc:
+        record("worker_error", level="WARNING", stage="glossary", exc=exc)
 
     keys_list, endpoint = _get_all_api_keys()
     if not keys_list or not endpoint:
+        record("provider_unavailable", stage="glossary", provider="openrouter")
         return None
 
     model = auxiliary_model('openrouter', prefs, config,
                             os.path.join(data_dir, 'api_keys.txt'))
     if not model:
+        record("provider_unavailable", stage="glossary", provider="openrouter")
         return None  # No account-accessible model: leave this optional AI step off.
     endpoint = config.get('api_url') or endpoint
 
@@ -522,11 +525,11 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
                 timeout=15,
             )
 
-            if resp.status_code in (402, 429):
-                _WIKI_AI_KEY_CURSOR = (idx + 1) % total
-                continue
-
             if resp.status_code != 200:
+                record("provider_http_error", stage="glossary", provider="openrouter",
+                       status=resp.status_code)
+                if resp.status_code in (402, 429):
+                    _WIKI_AI_KEY_CURSOR = (idx + 1) % total
                 continue
 
             _WIKI_AI_KEY_CURSOR = idx
@@ -540,7 +543,8 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
             try:
                 data = json.loads(raw)
                 best_slug = data.get("best_slug")
-            except Exception:
+            except Exception as exc:
+                record("provider_error", stage="glossary", provider="openrouter", exc=exc)
                 m_slug = re.search(r'"best_slug"\s*:\s*"([a-z0-9\-]+)"', raw.lower())
                 if m_slug:
                     best_slug = m_slug.group(1)
@@ -555,7 +559,8 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
                 elif verbose:
                     print(f"[Glossary] AI slug '{best_slug}' önerdi ancak Fandom üzerinde mevcut değil.")
 
-        except Exception:
+        except Exception as exc:
+            record_provider_exception(exc, stage="glossary", provider="openrouter")
             continue
 
     return None

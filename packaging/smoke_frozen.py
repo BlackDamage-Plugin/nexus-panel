@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from nexus_reports import report_html_path  # noqa: E402
+from nexus_diagnostics import recent_events  # noqa: E402
 EXECUTABLE = ROOT / "dist" / "NEXUS" / "NEXUS.exe"
 
 
@@ -66,6 +67,19 @@ def main() -> int:
             metadata = json.loads(qa_report.with_suffix(".json").read_text(encoding="utf-8"))
             if metadata["qa_stats"]["total_tr"] != 1 or metadata["series_title"] != "Different Show":
                 print("Frozen QA reported the wrong input file or series.")
+                return 1
+            bad_qa = run_worker("qa", str(Path(tmp) / "PRIVATE-SUBTITLE-ALPHA.ass"), env=env)
+            events = recent_events(root=user_dir, limit=200)
+            if (bad_qa.returncode != 2 or not any(e["event"] == "qa_input_invalid" for e in events)
+                    or not any(e["event"] == "session_started" and e["role"] == "qa" for e in events)):
+                print("Frozen QA failure did not leave a private, persistent diagnostic event.")
+                return 1
+            if any("PRIVATE-SUBTITLE-ALPHA" in p.read_text(encoding="utf-8")
+                   for p in (user_dir / "diagnostics").glob("nexus-*.jsonl*")):
+                print("Frozen diagnostics leaked a subtitle filename.")
+                return 1
+            if (EXECUTABLE.parent / "diagnostics").exists():
+                print("Frozen diagnostics wrote to the read-only application bundle.")
                 return 1
     except (OSError, subprocess.TimeoutExpired) as error:
         print(f"Frozen worker smoke test could not run: {type(error).__name__}")

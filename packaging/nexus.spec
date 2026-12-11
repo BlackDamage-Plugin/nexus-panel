@@ -111,6 +111,7 @@ hiddenimports = [
     "pages.api_keys",
     "pages.dashboard",
     "pages.datasources",
+    "pages.diagnostics",
     "pages.glossary_page",
     "pages.helpers",
     "pages.notifications",

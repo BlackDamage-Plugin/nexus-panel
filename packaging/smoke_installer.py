@@ -10,6 +10,7 @@ import tempfile
 
 from release_metadata import ROOT, installer_filename, verify_installer  # adds ROOT to sys.path
 from nexus_reports import report_html_path
+from nexus_diagnostics import recent_events
 from smoke_ui_server import run_ui_server_smoke
 
 
@@ -77,6 +78,14 @@ def main() -> int:
             qa_metadata = json.loads(qa_report.with_suffix(".json").read_text(encoding="utf-8"))
             if qa_metadata["series_title"] != "Different Show" or qa_metadata["qa_stats"]["total_tr"] != 1:
                 raise RuntimeError("Installed QA reported the wrong subtitle or series.")
+            events = recent_events(root=data_dir)
+            if not any(e["event"] == "session_started" and e["role"] == "qa" for e in events):
+                raise RuntimeError("Installed QA did not persist a journal under LocalAppData.")
+            if (install_dir / "diagnostics").exists():
+                raise RuntimeError("Installed app wrote private diagnostics to its installation folder.")
+            if any("Different Show" in p.read_text(encoding="utf-8")
+                   for p in (data_dir / "diagnostics").glob("nexus-*.jsonl*")):
+                raise RuntimeError("Installed QA diagnostics leaked a subtitle name.")
             run_ui_server_smoke(executable, work, data_dir, env)
 
             # Re-running setup simulates an upgrade: the stable data root and

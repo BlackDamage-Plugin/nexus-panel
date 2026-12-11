@@ -6,6 +6,7 @@ AI destekli medya tanımlama.
 import os, re, sys, json, time, hashlib, threading
 import requests
 from typing import Optional
+from nexus_diagnostics import record, record_provider_exception
 from media_id.constants import *
 
 _AI_CLASSIFY_CACHE = {}
@@ -65,6 +66,7 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
     def _try_antigravity() -> str | None:
         ag_id = auxiliary_model('antigravity', pref, _tcfg, keys_path)
         if not _ag_url or not ag_id:
+            record("provider_unavailable", stage="media_id", provider="antigravity")
             return None
         ag_model_name = ag_id.removeprefix('AG:')
         try:
@@ -79,9 +81,16 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
             }
             _resp = requests.post(_ag_url, headers=_headers, json=_payload, timeout=15)
             if _resp.status_code == 200:
-                return _resp.json()["choices"][0]["message"]["content"].strip()
+                content = _resp.json()["choices"][0]["message"]["content"].strip()
+                if content:
+                    return content
+                record("provider_error", stage="media_id", provider="antigravity", status=200)
+                return None
+            record("provider_http_error", stage="media_id", provider="antigravity",
+                   status=_resp.status_code)
             print(f"[MediaID] Antigravity HTTP {_resp.status_code}")
         except Exception as e:
+            record_provider_exception(e, stage="media_id", provider="antigravity")
             print(f"[MediaID] Antigravity baglanti hatasi: {e}")
         return None
 
@@ -90,6 +99,7 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
         model_or = auxiliary_model('openrouter', pref, _tcfg, keys_path)
         keys_list, endpoint = _ai_get_api_key()
         if not keys_list or not endpoint or not model_or:
+            record("provider_unavailable", stage="media_id", provider="openrouter")
             print("[MediaID] Canlı OpenRouter modeli veya key bulunamadı.")
             return None
         endpoint = _tcfg.get('api_url') or endpoint
@@ -107,14 +117,19 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
                     "max_tokens": max_tokens, "temperature": temperature,
                 }
                 _resp = requests.post(endpoint, headers=_headers, json=_payload, timeout=12)
-                if _resp.status_code in (402, 429):
-                    _key_cursor = (idx + 1) % total
-                    continue
                 if _resp.status_code != 200:
+                    record("provider_http_error", stage="media_id", provider="openrouter",
+                           status=_resp.status_code)
+                    if _resp.status_code in (402, 429):
+                        _key_cursor = (idx + 1) % total
                     continue
                 _key_cursor = idx
-                return _resp.json()["choices"][0]["message"]["content"].strip()
-            except Exception:
+                content = _resp.json()["choices"][0]["message"]["content"].strip()
+                if content:
+                    return content
+                record("provider_error", stage="media_id", provider="openrouter", status=200)
+            except Exception as exc:
+                record_provider_exception(exc, stage="media_id", provider="openrouter")
                 continue
         return None
 

@@ -18,6 +18,9 @@ from typing import Optional, List, Dict, Tuple
 
 # ── Base dir ──────────────────────────────────────────────────────────────────
 _HERE = os.path.dirname(os.path.abspath(__file__))
+from nexus_diagnostics import configure_diagnostics, record
+if __name__ == "__main__":
+    configure_diagnostics("qa")
 
 # ── Modül yükleme (lazy, graceful) ───────────────────────────────────────────
 try:
@@ -732,14 +735,17 @@ if __name__ == '__main__':
     # Both UI QA buttons pass ONE selected file; a second source file is
     # optional for the standalone CLI. Never fall back to a developer's D: path.
     if not 1 <= len(_args) <= 2:
+        record("qa_input_invalid", worker="qa", stage="qa")
         print("Kullanım / Usage: ass_qa_checker.py TR_DOSYA [EN_DOSYA]", file=_sys.stderr)
         _sys.exit(2)
     tr_f = os.path.abspath(_args[0])
     en_f = os.path.abspath(_args[1]) if len(_args) == 2 else tr_f
     if not os.path.isfile(tr_f) or (len(_args) == 2 and not os.path.isfile(en_f)):
+        record("qa_input_invalid", worker="qa", stage="qa")
         print("QA dosyası bulunamadı / QA file not found", file=_sys.stderr)
         _sys.exit(2)
     if os.path.splitext(tr_f)[1].lower() not in ('.ass', '.srt', '.vtt'):
+        record("qa_input_invalid", worker="qa", stage="qa")
         print("QA için ASS/SRT/VTT dosyası seçin / Select an ASS/SRT/VTT file", file=_sys.stderr)
         _sys.exit(2)
 
@@ -749,6 +755,7 @@ if __name__ == '__main__':
         _sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
     if not _PS_OK:
+        record("worker_error", worker="qa", stage="startup", error_type="ImportError")
         print("pysubs2 bulunamadı!"); _sys.exit(1)
 
     import json as _json
@@ -807,6 +814,7 @@ if __name__ == '__main__':
         _report.finalize(output_file=tr_f, duration_sec=0, mode='EN', series_title=_anime)
         _saved = _report.save()
         if not _saved:
+            record("qa_report_missing", level="ERROR", worker="qa", stage="qa")
             print("QA raporu kaydedilemedi / Could not save QA report", file=_sys.stderr)
             _sys.exit(1)
         print(f"Yeni rapor oluşturuldu: {_saved}")
@@ -816,5 +824,8 @@ if __name__ == '__main__':
     print(f"  💬 Kaçırılan   : {len(_signs)}")
     # Both QA panels parse these explicit fields; prose/log messages are not
     # reliable machine-readable counters (and may contain unrelated numbers).
+    if _untr or _signs:
+        record("qa_issues", worker="qa", stage="qa",
+               qa_errors=len(_untr), qa_warnings=len(_signs))
     print(f"QA_OK={_report.qa_stats['ok']} QA_WARN={len(_signs)} "
           f"QA_ERR={len(_untr)} QA_TAG={len(_signs)}")

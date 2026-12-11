@@ -20,9 +20,12 @@ else:
 if getattr(sys, 'frozen', False) or _NEXUS_USER_DIR:
     os.makedirs(PARENT_DIR, exist_ok=True)
 
-SCRIPT_TRANSLATOR  = os.path.join(BASE_DIR,   "manual_translator.py")
-SCRIPT_QA          = os.path.join(PARENT_DIR, "ass_qa_checker.py")
-SCRIPT_GLOSSARY    = os.path.join(PARENT_DIR, "fandom_glossary.py")
+SCRIPT_TRANSLATOR  = os.path.join(BASE_DIR, "manual_translator.py")
+# Source-mode code remains in the checkout even when NEXUS_USER_DIR redirects
+# writable data elsewhere; frozen worker_command dispatches via the EXE.
+_SCRIPT_CODE_DIR  = PARENT_DIR if getattr(sys, 'frozen', False) else os.path.dirname(BASE_DIR)
+SCRIPT_QA          = os.path.join(_SCRIPT_CODE_DIR, "ass_qa_checker.py")
+SCRIPT_GLOSSARY    = os.path.join(_SCRIPT_CODE_DIR, "fandom_glossary.py")
 
 _WORKER_SCRIPTS = {
     "manual": SCRIPT_TRANSLATOR,

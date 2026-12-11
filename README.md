@@ -32,7 +32,7 @@
 ## 🪟 Windows kurulum / Windows installation
 
 **🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-`NEXUS-Setup-v0.1.0-beta.3.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
+`NEXUS-Setup-v0.1.0-beta.4.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
 `NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
 özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
 arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
@@ -41,10 +41,10 @@ Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştır
 sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.3.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.4.exe -Algorithm SHA256
 ```
 
-**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.3.exe` from
+**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.4.exe` from
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
 This **Setup.exe is the installer**; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
 Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
@@ -61,6 +61,27 @@ inspect its report, then try QA Check on the Translate page. Once notification h
 exists, check both exports in `%LOCALAPPDATA%\NEXUS`. Windows CI starts the installed
 EXE's local HTTP UI and tests QA/report access, but **cannot prove a native window opened
 or a live provider translation succeeded on your desktop**; please check those yourself.
+
+**🇹🇷 Kalıcı tanılama:** Kenar çubuğundaki **Tanılama Günlüğü** sayfası hata/uyarı ve işçi
+çıkışlarını gösterir. **Klasörü Aç** ile `%LOCALAPPDATA%\NEXUS\diagnostics` altındaki
+JSONL olay dosyalarını bulun (taşınabilir sürüm: `userdata\diagnostics`). Kayıt sürekli
+ve yereldir; otomatik gönderilmez. İşlem başına 1 MiB + iki yedek döner; yaklaşık 36 dosya
+ve 14 gün sınırı, çalışmakta olan işlemlerin dosyalarını silmeden uygulanır. Olay kodu,
+zaman, `run` kimliği, çıkış/HTTP kodu, QA sayısı ve izinli hata türü/kod konumu tutulur;
+**API key, dosya yolu, ham altyazı/istek içeriği veya hata mesajı bu dosyaya yazılmaz.**
+Canlı çeviri günlüğü ve HTML QA raporları yine özel metin içerebilir. Bir hata için aynı
+`run` altındaki *önceki* kayıtlara bakın; yalnız MediaID hazırlık uyarısı çıkış kodu 1'in
+kanıtlanmış sebebi değildir. Dosyayı paylaşmadan önce kalan üstveriyi de gözden geçirin.
+
+**🇬🇧 Persistent diagnostics:** Open the sidebar **Diagnostic Journal** to filter failures,
+worker exits, and QA/provider warnings. **Open Folder** leads to local JSONL files under
+`%LOCALAPPDATA%\NEXUS\diagnostics` (portable: `userdata\diagnostics`). Each process has
+1 MiB + two rotating backups; closed files are pruned at roughly 36 files/14 days while
+active files are retained. Only structured codes, times, run IDs, numeric statuses/counts,
+allowlisted error classes, and app module/line numbers are stored — **not keys, paths, raw
+subtitle/request text, exception messages, or stdout**. The live UI and HTML reports may
+still contain private text. Look for the *preceding* event with the same `run` ID; a MediaID
+preparation fallback alone does not prove why a worker exited 1. Review metadata before sharing.
 
 - **🇹🇷 Kullanıcı dosyaları / 🇬🇧 user data:** `%LOCALAPPDATA%\NEXUS` (ayarlar,
   anahtarlar, sözlükler, önbellekler, raporlar). Güncelleme veya kaldırma bu klasörü **silmez**.

@@ -16,6 +16,7 @@ from ng_config import (
 from pages.helpers import get_prefs, get_glossary, state, nbtn
 from model_catalog import (CatalogError, fetch_catalog, provider_for_model,
                            preferred_model, remember_model)
+from nexus_diagnostics import WorkerStream, new_run_id, record
 
 def build_translate():
     prefs  = get_prefs()
@@ -1013,15 +1014,31 @@ def build_translate():
                     _lq(f"[SIRADAKI] {os.path.basename(next_path)} başlatılıyor...")
                     _lq("=" * 56)
                     env = prepare_worker_env(os.environ.copy())
+                    run_id = new_run_id()
+                    env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
                     import subprocess as _sp2, threading as _th2
                     _script2 = SCRIPT_TRANSLATOR
-                    proc2 = _sp2.Popen(
-                        worker_command("manual", [next_path]),
-                        stdout=_sp2.PIPE, stderr=_sp2.STDOUT, stdin=_sp2.DEVNULL,
-                        cwd=os.path.dirname(_script2), env=env,
-                        text=False, bufsize=0, creationflags=0x08000000,
-                    )
+                    try:
+                        proc2 = _sp2.Popen(
+                            worker_command("manual", [next_path]),
+                            stdout=_sp2.PIPE, stderr=_sp2.STDOUT, stdin=_sp2.DEVNULL,
+                            cwd=os.path.dirname(_script2), env=env,
+                            text=False, bufsize=0,
+                            creationflags=0x08000000 if os.name == "nt" else 0,
+                        )
+                    except Exception as exc:
+                        record("worker_launch_failed", worker="manual", stage="translation",
+                               run_id=run_id, exc=exc)
+                        state["_pending_paths"] = []
+                        prog_lbl.set_text("Başlatılamadı")
+                        start_btn.props(remove="disabled")
+                        start_btn.style("opacity:1;cursor:pointer")
+                        ui.notify("Sonraki çeviri işçisi başlatılamadı; Tanılama kaydını inceleyin.", type="negative")
+                        return
+                    record("worker_started", worker="manual", stage="translation", run_id=run_id)
                     state["proc"] = proc2; state["running"] = True
+                    state["_diagnostic_run"] = run_id; state["_diagnostic_worker"] = "manual"
+                    stream2 = WorkerStream("manual", run_id)
                     def _reader2(proc=proc2):
                         import re as _re2
                         _ansi2 = _re2.compile(rb'\x1b\[[0-9;]*[mGKHF]')
@@ -1034,16 +1051,34 @@ def build_translate():
                                 while b"\n" in buf:
                                     lb, buf = buf.split(b"\n", 1)
                                     ls = _ansi2.sub(b"", lb).decode("utf-8", errors="replace").strip()
-                                    if ls: state["log_q"].put(ls)
+                                    if ls:
+                                        stream2.feed(ls)
+                                        state["log_q"].put(ls)
+                            if buf:
+                                ls = _ansi2.sub(b"", buf).decode("utf-8", errors="replace").strip()
+                                if ls:
+                                    stream2.feed(ls)
+                                    state["log_q"].put(ls)
                         except Exception as ex:
+                            record("worker_reader_failed", worker="manual", stage="translation",
+                                   run_id=run_id, exc=ex)
                             state["log_q"].put(f"[READER2 ERR] {ex}")
                         finally:
-                            try: proc2.wait(timeout=30)
-                            except Exception: pass
+                            stream2.finish()
+                            try:
+                                proc2.wait(timeout=30)
+                            except Exception as ex:
+                                record("worker_reader_failed", worker="manual", stage="translation",
+                                       run_id=run_id, exc=ex)
                             if state.get("proc") is proc2:
-                                state["log_q"].put(f"[BITTI] returncode={proc2.returncode}")
-                                state["_worker_exit_code"] = proc2.returncode
+                                rc = proc2.returncode
+                                record("worker_finished" if rc == 0 else "worker_failed",
+                                       worker="manual", stage="translation", run_id=run_id,
+                                       returncode=rc)
+                                state["log_q"].put(f"[BITTI] returncode={rc}")
+                                state["_worker_exit_code"] = rc
                                 state["running"] = False; state["proc"] = None; state["_proc_done"] = True
+                                state["_diagnostic_run"] = None
                     _th2.Thread(target=_reader2, daemon=True).start()
                 else:
                     # Tüm dosyalar bitti
@@ -1102,6 +1137,8 @@ def build_translate():
             def _lq(msg):
                 if _q: _q.put(msg)
 
+            run_id = None
+            worker_started = False
             try:
                 # Stuck state auto-fix
                 if state["running"] and state.get("proc") is None:
@@ -1157,6 +1194,8 @@ def build_translate():
                 env["PYTHONUNBUFFERED"]  = "1"
                 env["PYTHONIOENCODING"] = "utf-8"
                 env["NO_COLOR"]         = "1"
+                run_id = new_run_id()
+                env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
 
                 _script = SCRIPT_TRANSLATOR
                 _cwd    = os.path.dirname(_script)
@@ -1192,10 +1231,15 @@ def build_translate():
                     env=env,
                     text=False,
                     bufsize=0,
-                    creationflags=0x08000000,
+                    creationflags=0x08000000 if os.name == "nt" else 0,
                 )
+                worker_started = True
                 state["proc"] = proc
+                state["_diagnostic_run"] = run_id
+                state["_diagnostic_worker"] = "manual"
+                record("worker_started", worker="manual", stage="translation", run_id=run_id)
                 _lq(f"[OK] PID={proc.pid} baslatildi, output bekleniyor...")
+                stream = WorkerStream("manual", run_id)
 
                 def _reader():
                     import re as _re
@@ -1213,19 +1257,30 @@ def build_translate():
                                 line_s = line_b.decode("utf-8", errors="replace").strip()
                                 line_s = line_s.replace("\x0c", "").replace("\r", "")
                                 if line_s:
+                                    stream.feed(line_s)
                                     state["log_q"].put(line_s)
                         if buf:
                             line_s = _ansi.sub(b"", buf).decode("utf-8", errors="replace").strip()
                             if line_s:
+                                stream.feed(line_s)
                                 state["log_q"].put(line_s)
                     except Exception as ex:
+                        record("worker_reader_failed", worker="manual", stage="translation",
+                               run_id=run_id, exc=ex)
                         state["log_q"].put(f"[READER ERR] {ex}")
                     finally:
-                        try: proc.wait(timeout=30)
-                        except Exception: pass
+                        stream.finish()
+                        try:
+                            proc.wait(timeout=30)
+                        except Exception as ex:
+                            record("worker_reader_failed", worker="manual", stage="translation",
+                                   run_id=run_id, exc=ex)
                         # A stopped or superseded process must not finish a newer run.
                         if state.get("proc") is proc:
                             rc = proc.returncode
+                            record("worker_finished" if rc == 0 else "worker_failed",
+                                   worker="manual", stage="translation", run_id=run_id,
+                                   returncode=rc)
                             state["log_q"].put("=" * 56)
                             state["log_q"].put(f"[BITTI] returncode={rc}")
                             # UI updates via flag — NOT direct call from thread
@@ -1233,15 +1288,22 @@ def build_translate():
                             state["running"] = False
                             state["proc"]    = None
                             state["_proc_done"] = True
+                            state["_diagnostic_run"] = None
 
                 threading.Thread(target=_reader, daemon=True).start()
 
             except Exception as _ex:
                 import traceback
+                record("worker_error" if worker_started else "worker_launch_failed",
+                       worker="manual", stage="translation", run_id=run_id, exc=_ex)
+                if worker_started and state.get("proc") is not None:
+                    try: state["proc"].terminate()
+                    except Exception: pass
                 _lq(f"[CRITICAL ERROR] {_ex}")
                 _lq(traceback.format_exc()[:500])
                 state["running"] = False
                 state["proc"]    = None
+                state["_diagnostic_run"] = None
                 # Hata durumunda da butonu geri ac
                 start_btn.props(remove="disabled")
                 start_btn.style("opacity:1;cursor:pointer")
@@ -1256,8 +1318,12 @@ def build_translate():
             state["_proc_done"]     = False
             state["_worker_exit_code"] = None
             if proc:
+                record("worker_stopped", worker=state.get("_diagnostic_worker"),
+                       run_id=state.get("_diagnostic_run"),
+                       stage="qa" if state.get("_diagnostic_worker") == "qa" else "translation")
                 try: proc.terminate()
                 except Exception: pass
+            state["_diagnostic_run"] = None
             _stop_msg = "■ Durduruldu — Tekrar başlatabilirsiniz"
             log_el.push(_stop_msg)
             state.setdefault("log_lines", []).append(_stop_msg)
@@ -1291,6 +1357,8 @@ def build_translate():
             env["PYTHONUNBUFFERED"] = "1"
             env["PYTHONIOENCODING"] = "utf-8"
             env["NO_COLOR"]         = "1"
+            run_id = new_run_id()
+            env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
             CW = 0x08000000 if os.name == "nt" else 0
             try:
                 proc = subprocess.Popen(
@@ -1302,17 +1370,29 @@ def build_translate():
                     errors="replace", bufsize=1,
                     creationflags=CW,
                 )
-            except OSError as exc:
+            except Exception as exc:
+                record("worker_launch_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
                 state["running"] = False
                 ui.notify(f"QA başlatılamadı: {exc}", type="negative")
                 return
             state["proc"] = proc
+            state["_diagnostic_run"] = run_id; state["_diagnostic_worker"] = "qa"
+            record("worker_started", worker="qa", stage="qa", run_id=run_id)
+            stream = WorkerStream("qa", run_id)
             def _reader():
                 try:
-                    for raw in proc.stdout: _q.put(raw.rstrip())
-                except: pass
+                    for raw in proc.stdout:
+                        stream.feed(raw)
+                        _q.put(raw.rstrip())
+                except Exception as exc:
+                    record("worker_reader_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
                 finally:
-                    proc.wait(); _q.put(None)
+                    stream.finish()
+                    try:
+                        proc.wait()
+                    except Exception as exc:
+                        record("worker_reader_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
+                    _q.put(None)
             threading.Thread(target=_reader, daemon=True).start()
             _timer = [None]
             def _poll():
@@ -1324,11 +1404,16 @@ def build_translate():
                                 if _timer[0]: _timer[0].cancel()
                                 return  # The user stopped or replaced this QA run.
                             rc = proc.returncode
+                            record("worker_finished" if rc == 0 else "worker_failed",
+                                   worker="qa", stage="qa", run_id=run_id, returncode=rc)
                             if rc == 0:
                                 try:
                                     copied = copy_qa_report(path, REPORTS_CENTRAL_DIR)
-                                except OSError:
+                                except OSError as exc:
+                                    record("worker_error", worker="qa", stage="reports", run_id=run_id, exc=exc)
                                     copied = None
+                                if not copied:
+                                    record("qa_report_missing", worker="qa", stage="reports", run_id=run_id)
                                 _done_msg = (f"[OK] QA bitti — rapor: {copied}" if copied
                                              else "[UYARI] QA bitti ama rapor kopyalanamadı")
                             else:
@@ -1338,13 +1423,18 @@ def build_translate():
                             state["running"] = False; state["proc"] = None
                             state["_worker_exit_code"] = rc
                             state["_proc_done"] = True
+                            state["_diagnostic_run"] = None
                             if _timer[0]: _timer[0].cancel()
                             return
                         line = _ansi.sub("", item)
                         if line:
                             log_el.push(line)
                             state.setdefault("log_lines", []).append(line)
-                except: pass
+                except _queue.Empty:
+                    pass
+                except Exception as exc:
+                    record("worker_reader_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
+                    if _timer[0]: _timer[0].cancel()
             _timer[0] = ui.timer(0.1, _poll)
 
         _reset_pending = [False]
@@ -1361,8 +1451,12 @@ def build_translate():
             _reset_pending[0] = False
             proc = state.get("proc")
             if proc:
+                record("worker_stopped", worker=state.get("_diagnostic_worker"),
+                       run_id=state.get("_diagnostic_run"),
+                       stage="qa" if state.get("_diagnostic_worker") == "qa" else "translation")
                 try: proc.terminate()
                 except Exception: pass
+            state["_diagnostic_run"] = None
             state["running"]    = False
             state["proc"]       = None
             state["_proc_done"] = False

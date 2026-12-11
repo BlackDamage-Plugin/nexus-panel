@@ -86,6 +86,15 @@ def run_ui_server_smoke(executable: Path | list[str], work: Path, data: Path, en
         expect(reports / "no-html.txt", 403)
         expect(reports / "missing.report.html", 404)
         expect(None, 400)
+        # There is deliberately no HTTP endpoint for raw diagnostic JSONL files.
+        for route in ("/api/diagnostics", "/diagnostics/nexus-ui-private.jsonl"):
+            try:
+                with opener.open(base + route, timeout=8) as response:
+                    status = response.status
+            except HTTPError as error:
+                status = error.code
+            if status != 404:
+                raise RuntimeError(f"Private diagnostics were reachable over HTTP ({status}).")
         print("Installed NEXUS root page and restricted HTML report route passed (loopback-only, no native window).")
     except Exception as exc:
         failure = exc

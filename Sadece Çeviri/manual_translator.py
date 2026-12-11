@@ -4,8 +4,6 @@ import sys
 import json
 import time
 import glob
-from colorama import Fore, Style, init
-import requests
 
 # Kaynak dosyalar ve değişken kullanıcı verileri için kök dizinler.
 # PyInstaller'ın frozen modunda sys.executable uygulama klasörünü gösterir;
@@ -33,10 +31,18 @@ def load_translator_config() -> dict:
 if _APP_ROOT not in sys.path:
     sys.path.insert(0, _APP_ROOT)
 
+from nexus_diagnostics import configure_diagnostics, record
+if __name__ == "__main__":
+    configure_diagnostics("manual")
+
+from colorama import Fore, Style, init
+import requests
+
 try:
     from subtitle_processor import process_and_replace_subtitle
     from translator import SubtitleTranslator # Key yönetimi için gerekli olabilir
 except ImportError as e:
+    record("worker_error", worker="manual", stage="startup", exc=e)
     print(f"{Fore.RED}HATA: Modül yükleme hatası!{Style.RESET_ALL}")
     print(f"{Fore.RED}Detay: {e}{Style.RESET_ALL}")
     print(f"{Fore.YELLOW}Lütfen 'subtitle_processor.py' ve 'translator.py' dosyalarının üst klasörde olduğundan emin olun.{Style.RESET_ALL}")
@@ -546,8 +552,9 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                 targets.extend(glob.glob(os.path.join(safe_path, ext)))
                 
     else:
+        record("translation_no_input", worker="manual", stage="translation")
         print(f"{Fore.RED}Geçersiz yol: {path}{Style.RESET_ALL}")
-        return
+        return 2
 
     # Filtreleme: Zaten ".tr." (bizim ürettiğimiz) dosyaları ayırabiliriz, ama belki tekrar işletmek istiyor?
     # Şimdilik hepsini listele ama kullanıcıya sayıyı göster.
@@ -646,10 +653,11 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
               f"{'...' if len(bonus_skipped) > 5 else ''}{Style.RESET_ALL}")
     
     if not targets:
+        record("translation_no_input", worker="manual", stage="translation")
         print(f"{Fore.RED}Hiç altyazı dosyası bulunamadı.{Style.RESET_ALL}")
         # auto_scan_mode'da stdin kapalı olabilir (harici çağrı / otomasyon),
         # input() EOFError fırlatır — bekleme gereksiz, direkt çık.
-        return
+        return 2
 
     print(f"\n{Fore.GREEN}Bulunan Dosyalar ({len(targets)} adet):{Style.RESET_ALL}")
     for i, t in enumerate(targets[:10]):
@@ -880,6 +888,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             except ImportError:
                 pass
             except Exception as _mid_err:
+                record("worker_error", level="WARNING", worker="manual", stage="media_id", exc=_mid_err)
                 print(f"{Fore.YELLOW}   [Bağlam] Medya tespiti hatası: {_mid_err}{Style.RESET_ALL}")
             # ────────────────────────────────────────────────────────────────
 
@@ -912,7 +921,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                                   f"Track#{jp_only.index}{Style.RESET_ALL}")
                         else:
                             print(f"{Fore.YELLOW}   [ATLANDI] Kullanılabilir İngilizce veya Japonca track bulunamadı.{Style.RESET_ALL}")
-                            skipped_file_count += 1
+                            record("translation_source_unavailable", worker="manual", stage="translation")
+                            fail_count += 1
                             continue
                     else:
                         filepath = best_en.extracted_path
@@ -956,13 +966,15 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                     # subtitle_tracks.py yoksa eski yöntemle devam et
                     extracted_sub = extract_subtitles_from_video(filepath, output_dir)
                     if not extracted_sub:
-                        skipped_file_count += 1
+                        record("translation_source_unavailable", worker="manual", stage="translation")
+                        fail_count += 1
                         continue
                     filepath = extracted_sub
                     filename = os.path.basename(filepath)
                 except Exception as _te:
+                    record("worker_error", worker="manual", stage="translation", exc=_te)
                     print(f"{Fore.RED}   [!] Track analiz hatası: {_te}{Style.RESET_ALL}")
-                    skipped_file_count += 1
+                    fail_count += 1
                     continue
             # ─────────────────────────────────────────
 
@@ -1056,6 +1068,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                         translator.clear_reference_lines()
 
                 except Exception as _ctx_err:
+                    record("worker_error", level="WARNING", worker="manual", stage="translation", exc=_ctx_err)
                     print(f"{Fore.YELLOW}   [Bagiam] Context uygulanamadi: {_ctx_err}{Style.RESET_ALL}")
 
 
@@ -1138,7 +1151,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                             if _rpt_path:
                                 print(f"{Fore.LIGHTBLACK_EX}   [Rapor] HTML rapor kaydedildi: {os.path.basename(_rpt_path)}{Style.RESET_ALL}")
                     except Exception as _re:
-                        pass  # Rapor hatasi ceviriyi durdurmasin
+                        record("worker_error", level="WARNING", worker="manual", stage="reports", exc=_re)
+                        # Rapor hatasi ceviriyi durdurmasin
                     # ────────────────────────────────────────────────────────────────
 
                     # ── Video Sidecar: Videonun yanina kopyala ─────────────────
@@ -1152,15 +1166,18 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                             _shutil.copy2(out_path, _sidecar)
                             print(f"{Fore.GREEN}   [Sidecar] Video yanına kopyalandı: {os.path.basename(_sidecar)}{Style.RESET_ALL}")
                         except Exception as _se:
+                            record("worker_error", level="WARNING", worker="manual", stage="translation", exc=_se)
                             print(f"{Fore.YELLOW}   [Sidecar] Kopyalama hatası: {_se}{Style.RESET_ALL}")
                     # ────────────────────────────────────────────────────────────────
 
                 elif result.get("error"):
+                    record("worker_error", worker="manual", stage="translation")
                     print(f"{Fore.RED}   [!] Hata: {result.get('error')}{Style.RESET_ALL}")
                     fail_count += 1
                     print("[SOUND:error]")     # GUI bu satırı okuyunca sesi çalar
                     _play_tone('error')         # Subprocess’tan da çal (yedek)
                 else:
+                    record("worker_error", worker="manual", stage="translation")
                     fail_count += 1
                     print("[SOUND:error]")     # GUI bu satırı okuyunca sesi çalar
                     _play_tone('error')         # Subprocess’tan da çal (yedek)
@@ -1178,10 +1195,12 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                         _shutil.copy2(out_path, _sidecar)
                         print(f"{Fore.GREEN}   [Sidecar] Video yanına kopyalandı: {os.path.basename(_sidecar)}{Style.RESET_ALL}")
                     except Exception as _se:
+                        record("worker_error", level="WARNING", worker="manual", stage="translation", exc=_se)
                         print(f"{Fore.YELLOW}   [Sidecar] Kopyalama hatası: {_se}{Style.RESET_ALL}")
                 # ────────────────────────────────────────────────────────────────
 
             else:
+                record("worker_error", worker="manual", stage="translation")
                 fail_count += 1
             
             # Dosya arası bekleme (API koruması)
@@ -1196,6 +1215,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                 
         except Exception as e:
             import traceback
+            record("worker_error", worker="manual", stage="translation", exc=e)
             print(f"{Fore.RED}Dosya hatası: {e}{Style.RESET_ALL}")
             print(f"{Fore.YELLOW}--- HATA DETAYI ---{Style.RESET_ALL}")
             traceback.print_exc()
@@ -1252,11 +1272,16 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
     
     if success_count > 0:
         print(f"{Fore.CYAN}Çeviriler şuraya kaydedildi: {output_dir}{Style.RESET_ALL}")
-        
+    if fail_count:
+        record("translation_partial_failure", worker="manual", stage="translation",
+               failed_files=fail_count)
+
     try:
         input("Devam etmek için ENTER...")
     except (EOFError, KeyboardInterrupt):
         pass  # GUI / pipe modunda stdin yok — sessizce devam
+    # A processed batch with file failures is not an all-success worker run.
+    return 1 if fail_count else 0
 
 # ----------------- MENÜLER -----------------
 
@@ -1973,16 +1998,18 @@ def main():
                 explicit = [p for p in sys.argv[2:] if os.path.exists(p)]
                 if explicit:
                     _base_dir = os.path.dirname(explicit[0])
-                    scan_and_process_directory(
+                    result = scan_and_process_directory(
                         _base_dir, prefs,
                         auto_scan_mode=True,
                         _explicit_targets=explicit
                     )
                 else:
+                    record("translation_no_input", worker="manual", stage="translation")
                     print(f"{Fore.RED}[--files] Geçerli dosya bulunamadı!{Style.RESET_ALL}")
+                    result = 2
             else:
-                scan_and_process_directory(sys.argv[1], prefs, auto_scan_mode=True)
-            sys.exit(0)
+                result = scan_and_process_directory(sys.argv[1], prefs, auto_scan_mode=True)
+            sys.exit(result or 0)
             
         choice = input(f"\n{Fore.YELLOW}Seçiminiz: {Style.RESET_ALL}").strip()
         
