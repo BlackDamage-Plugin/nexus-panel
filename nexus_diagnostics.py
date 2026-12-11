@@ -47,6 +47,8 @@ _APP_FRAMES = {
     "media_id/ai_tools.py": "media_ai_tools",
     "media_id/fetcher.py": "media_fetcher",
     "media_id/apis.py": "media_apis",
+    "media_id/constants.py": "media_constants",
+    "subtitle_tracks.py": "subtitle_tracks",
     "termbase/paths.py": "termbase_paths",
     "termbase/manager.py": "termbase_manager",
     "translator_pkg/subtitle_translator.py": "subtitle_translator",
@@ -99,6 +101,7 @@ _FAILURE_TIPS = {
     "untagged_source": "Altyazı dili etiketlenmemiş; doğrulanmış İngilizce metin altyazısı seçin.",
     "no_english_source": "Kullanılabilir İngilizce veya Japonca metin altyazısı bulunamadı.",
     "no_dialogue": "Çıkarılan altyazıda çevrilebilir diyalog bulunamadı.",
+    "track_processing_failed": "Altyazı kanalı işlenirken beklenmedik hata; aynı run için Tanılama'daki türe bakın.",
     "unsupported_format": "Altyazı biçimi desteklenmiyor; ASS, SSA, SRT veya VTT seçin.",
     "format_mismatch": "Kayıpsız çıktı için girdi ve çıktı altyazı biçimi aynı olmalı.",
     "font_mode": "Kayıpsız ASS çevirisi için font_size_mode=preserve seçin.",
@@ -118,7 +121,7 @@ _FAILURE_TIPS = {
 FAILURE_REASONS = frozenset(_FAILURE_TIPS)
 
 ERROR_TYPES = {
-    "Exception", "RuntimeError", "ValueError", "TypeError", "KeyError", "IndexError",
+    "Exception", "RuntimeError", "ValueError", "TypeError", "NameError", "KeyError", "IndexError",
     "AttributeError", "AssertionError", "OSError", "PermissionError", "FileNotFoundError",
     "ImportError", "ModuleNotFoundError", "UnicodeError", "UnicodeEncodeError",
     "UnicodeDecodeError", "JSONDecodeError", "TimeoutError", "ReadTimeout",

@@ -18,6 +18,11 @@ from dataclasses import dataclass, field
 from nexus_diagnostics import record, record_provider_exception
 from glossary.models import REQUEST_TIMEOUT, HEADERS
 from glossary.cache import _is_slug_blacklisted, _add_to_blacklist
+# FIX41: _make_slug_candidates adım 5 bu fonksiyonları çağırıyordu ama import yoktu → NameError.
+# (titles → characters → models zinciri slug'a geri dönmez.)
+from glossary.titles import (
+    _jikan_get_all_titles, _tvmaze_get_canonical_title, _tmdb_get_canonical_title,
+)
 
 try:
     import offline_db_manager as _offdb

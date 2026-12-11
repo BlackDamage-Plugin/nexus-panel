@@ -242,7 +242,8 @@ def resolve_media_details(query: str, media_type: str = 'auto', verbose: bool = 
                 
         tmdb_key = ''
         try:
-            _cfg = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'translator_config.json')
+            # FIX39: config repo KÖK'ünde (GUI oraya yazar) — glossary/ altı değil
+            _cfg = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'translator_config.json')
             if os.path.exists(_cfg):
                 tmdb_key = json.load(open(_cfg, encoding='utf-8')).get('tmdb_api_key', '')
         except Exception:

@@ -109,6 +109,12 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
     process_and_replace_subtitle._credit_counts = {}
     process_and_replace_subtitle._skip_seen = set()
     process_and_replace_subtitle._banner_seen = set()  # [Fix Asama 3] Her dosyada sifirla
+    # Satır bölme eşiği — GUI/Settings "Max Satır Uzunluğu" ile senkron
+    # (eski davranış: sabit 65; varsayılan da 65 — GUI'de görünen = kodun kullandığı)
+    try:
+        _split_max_len = int(prefs.get('max_line_length', 65) or 65)
+    except Exception:
+        _split_max_len = 65
     # ── Kalite Raporu Başlat ────────────────────────────────────────
     from translation_report import start_report, get_report
     _report = start_report(filepath)
@@ -293,6 +299,40 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 translator  = SubtitleTranslator(model_name=model_name, nsfw_enabled=nsfw_on, simple_mode=simple_mode)
             force_translate = prefs.get('force_translate', False)
             translator.config['ignore_cache'] = force_translate
+            # ── [ÇOK DİLLİ] GUI/tercih dilleri → AI prompt senkronu ────────
+            # Seçilen kaynak/hedef dil, prompt'taki {0}/{1} yer tutucularını
+            # besler — böylece "German" seçince prompt gerçekten Almanca hedefler.
+            # + GUI'deki diğer tercihler de translator.config'e akar (aksi halde
+            #   chip'ler/alanlar yalnızca prefs'e yazar, kod okumazdı).
+            try:
+                from lang_registry import resolve_lang as _rl_lang
+                _sl = _rl_lang(prefs.get('source_lang'))
+                _tl = _rl_lang(prefs.get('target_lang'))
+                if _sl:
+                    translator.config['source_lang'] = _sl.en_ad
+                if _tl:
+                    translator.config['target_lang'] = _tl.en_ad
+                # Doğal diyalog chip'i → prompt kuralı
+                translator.config['natural_dialogue'] = bool(prefs.get('natural_dialogue', True))
+                # "Sadece İngilizce" chip'i → "TRANSLATE ONLY ENGLISH" kuralı
+                translator.config['english_only'] = bool(prefs.get('only_english', True))
+                # "Yetişkin Sözlük" chip'i → NSFW terminoloji kuralları
+                translator.config['use_glossary'] = bool(prefs.get('hentai_glossary', True))
+                # Batch byte slider'ı → gerçek batch boyutu
+                translator.config['max_bytes_per_batch'] = int(prefs.get('max_byte_batch', 1500))
+                # FIX64: delay_sn (CLI "Gecikme (0-10 sn)" ayarı) ölüydü —
+                # istekler arası bekleme olarak uygula (0 = dokunma)
+                try:
+                    _dsn = int(prefs.get('delay_sn', 0) or 0)
+                    if _dsn > 0:
+                        translator.config['delay_between_calls'] = float(_dsn)
+                except (TypeError, ValueError):
+                    pass
+                # API Endpoint: tek mağaza tcfg["api_url"] — settings + datasources alanları
+                # onu yazar, load_config apply eder. (Eski api_endpoint sync kaldırıldı:
+                # datasources'un yazdığı api_url'i eziyordu.)
+            except Exception:
+                pass
             if force_translate:
                 print(f"{Fore.YELLOW}   [ZORLA ÇEVİR] Cache devre dışı - Her satır yeniden çevrilecek{Style.RESET_ALL}")
                 try:
@@ -1555,9 +1595,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                     elif has_pos_tag and len(translated_text) < 60:
                                         pass
                                     elif has_pos_tag:
-                                        translated_text = auto_split_line(translated_text, max_len=65, max_lines=2)
+                                        translated_text = auto_split_line(translated_text, max_len=_split_max_len, max_lines=2)
                                     else:
-                                        translated_text = auto_split_line(translated_text, max_len=65, max_lines=2)
+                                        translated_text = auto_split_line(translated_text, max_len=_split_max_len, max_lines=2)
                                 
                                 # Restore Tags
                                 cached_tag_map = tag_maps.get(idx, {})
@@ -2135,15 +2175,28 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                             # [FIX] Verifier entegrasyonu: sadece similarity eşiği yerine
                                             # _verify_translation ile kalite + glossary bilinciyle kontrol
                                             if _VERIFIER_AVAILABLE:
+                                                # Hedef dile göre doğrulama
+                                                # (seçili dil ne ise o dilde
+                                                #  çevrildi mi kontrolü — "uyku
+                                                #  modu"/wrong-language fix)
+                                                _tgt_code = 'tr'
                                                 try:
-                                                    from tr_lang_detector import turkish_score as _tr_sc
+                                                    if prefs:
+                                                        from lang_registry import resolve_code as _rc
+                                                        _tgt_code = _rc(prefs.get('target_language_code')
+                                                                        or prefs.get('target_lang'), 'tr')
+                                                except Exception:
+                                                    _tgt_code = 'tr'
+                                                try:
+                                                    from lang_detector import language_score as _tr_sc
                                                 except ImportError:
-                                                    def _tr_sc(t): return 0.0
+                                                    def _tr_sc(t, _l='tr'): return 0.5
                                                 _vr = _verify_translation(
                                                     original_text_ai,
                                                     retry_res,
-                                                    lang_score=_tr_sc(retry_res),
+                                                    lang_score=_tr_sc(retry_res, _tgt_code),
                                                     known_terms=prefs.get('_fandom_terms_set') if prefs else None,
+                                                    target_lang=_tgt_code,
                                                 )
                                                 retry_success = _vr.is_valid or len(retry_words) <= 1
                                                 if not retry_success:
@@ -2308,9 +2361,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 elif has_pos_tag and len(res) < 60:
                                     pass  # Kısa konumlu metin: bölme, konumu koru
                                 elif has_pos_tag:
-                                    res = auto_split_line(res, max_len=65, max_lines=2)
+                                    res = auto_split_line(res, max_len=_split_max_len, max_lines=2)
                                 else:
-                                    res = auto_split_line(res, max_len=65, max_lines=2)
+                                    res = auto_split_line(res, max_len=_split_max_len, max_lines=2)
                             # [FIX] Placeholder sistemi: tag'ler orijinal konumlarına
                             if current_tag_map:
                                 final_res = restore_tags_from_placeholders(res, current_tag_map)
@@ -2773,7 +2826,12 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         # Ana çeviri bitti, şimdi İngilizce şarkı eventlerini
         # ayrı, şiirsel bir prompt ile çeviriyoruz.
         # ======================================================
-        if prefs.get('translate') and prefs.get('use_song_lyrics_pass', prefs.get('translate_song_lyrics', True)):
+        # FIX9: İki GUI çipi aynı özelliği kontrol eder (use_song_lyrics_pass +
+        # translate_song_lyrics) — eskiden sadece ilki okunuyordu, ikinci çip ölüydü.
+        # AND: her ikisi de AÇIK olursa şarkı geçişi çalışır.
+        _song_pass_on = (bool(prefs.get('use_song_lyrics_pass', True))
+                         and bool(prefs.get('translate_song_lyrics', True)))
+        if prefs.get('translate') and _song_pass_on:
             _song_media_ctx = {
                 'title':   prefs.get('media_title', '') or prefs.get('series_title', ''),
                 'season':  str(prefs.get('season_number', '') or prefs.get('season', '')),
@@ -2841,7 +2899,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     from notif_bus import push_notif as _pn
                     _pn('song_missing', 'warning', 4000)
                 except Exception: pass
-        elif not prefs.get('use_song_lyrics_pass', True):
+        elif not _song_pass_on:
             print(f"{Fore.YELLOW}   [♫ Motor] Şarkı sözü geçişi KAPALI — normal çeviri kullanıldı{Style.RESET_ALL}")
         # ======================================================
 
@@ -2963,7 +3021,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     _tag_positions = [(m.start(), m.group()) for m in _ASS_TAG_RE.finditer(_t)]
                     _clean = _ASS_TAG_RE.sub('', _t)
                     _combined = ' '.join(p.strip() for p in _clean.split('\\N') if p.strip())
-                    _split_result = auto_split_line(_combined, max_len=65, max_lines=2)
+                    _split_result = auto_split_line(_combined, max_len=_split_max_len, max_lines=2)
                     # Tag'leri orijinal konumlarina gore geri ekle
                     # Basit strateji: pozisyon tag'leri basa, stil tag'leri oldugu yerde
                     _pos_tags = [tg for tg in _tags_saved if re.search(r'\\(pos|move|org|an|clip)', tg)]

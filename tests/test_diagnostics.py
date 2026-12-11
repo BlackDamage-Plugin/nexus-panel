@@ -178,6 +178,27 @@ class DiagnosticPrivacyTests(unittest.TestCase):
             self.assertEqual(events[1]["event"], "worker_error")
             self.assertIn("at=manual_translator:1203", journal.display_event(events[0]))
 
+    def test_frozen_media_id_import_frame_identifies_app_code_without_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recorder = journal.DiagnosticRecorder("manual", root=root)
+            try:
+                recorder.record("worker_error", level="WARNING", stage="media_id",
+                                error_type="NameError", frames=[
+                                    {"file": r"D:\PRIVATE-BUILD\media_id\constants.py", "line": 73},
+                                    {"file": r"C:\PRIVATE-SUBTITLE\episode.ass", "line": 8},
+                                ])
+            finally:
+                recorder.close()
+            event = journal.recent_events(root=root)[0]
+            self.assertEqual(event["frames"][0], {"module": "media_constants", "line": 73})
+            self.assertEqual(event["frames"][1]["module"], "external")
+            self.assertEqual(event["error_type"], "NameError")
+            self.assertIn("at=media_constants:73", journal.display_event(
+                dict(event, frames=event["frames"][:1])))
+            self.assertIsNone(journal.public_failure_hint(event["run"], root=root))
+            self.assertNotIn("PRIVATE-", recorder.path.read_text(encoding="utf-8"))
+
     def test_viewer_ignores_untrusted_jsonl_fields_and_filters_levels(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

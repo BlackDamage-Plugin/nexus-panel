@@ -6,6 +6,9 @@ ASS zaman formatları ve SRT/VTT→ASS dönüştürücü.
 """
 import re
 import os
+# FIX49: convert_srt_vtt_to_ass except bloğu Fore/Style kullanıyordu ama import yoktu →
+# hata yakalayıcı kendisi NameError ile çöküyordu (graceful None yerine crash).
+from colorama import Fore, Style
 
 try:
     from processor.style_detect import JP_PATTERN_NORMAL, JP_PATTERN_FULL, JP_CHARS

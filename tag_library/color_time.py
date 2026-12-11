@@ -4,7 +4,11 @@ try:
     _ATP_AVAILABLE = True
 except ImportError:
     _ATP_AVAILABLE = False
-from tag_library.core import strip_tags, _TAG_STRIP_RE, is_draw_event, _KARA_TYPE_RE, _KARAOKE_RE, extract_text_atp
+from tag_library.core import (  # noqa: F401 — __main__ self-test'i de kullanır
+    strip_tags, _TAG_STRIP_RE, is_draw_event, _KARA_TYPE_RE, _KARAOKE_RE,
+    extract_text_atp, KARA_TYPES,
+    TagProfile, analyze, should_skip_translation, remove_animation_tags_compose,  # FIX31
+)
 """
 tag_library/color_time.py
 =========================
@@ -96,12 +100,7 @@ def get_draw_commands(text: str) -> Optional[List[str]]:
 #   \K   → 'fill'    — \kf ile aynı (alias)
 #   \kf  → 'fill'    — soldan sağa dolum animasyonu
 #   \ko  → 'outline' — sadece kontur, fill yok
-KARA_TYPES: Dict[str, str] = {
-    'k':  'timing',
-    'K':  'fill',
-    'kf': 'fill',
-    'ko': 'outline',
-}
+# KARA_TYPES artık tag_library.core'da (FIX30 — tek kaynak)
 
 
 def get_karaoke_text(text: str) -> str:
@@ -494,6 +493,10 @@ def accelerate_pct(pct: float, acc=1.0) -> float:
 # 11. KAYNAK BILGiSi
 # ═══════════════════════════════════════════════════════════════════════════════
 
+# FIX27: def library_info(): başlık satırı kaybolmuştu — gövde accelerate_pct()
+# return'ünden sonra ölü koddu (shim'de library_info yok → processor/imports.py
+# ImportError → _ATL_AVAILABLE hep False kalıyordu).
+def library_info():
     """Kütüphane bilgilerini yazdırır."""
     print(f"[ASSTagLib] Backend : {_LIBRARY_INFO['backend']} v{_LIBRARY_INFO['version']}")
     print(f"[ASSTagLib] Tag sayısı: {_LIBRARY_INFO['tag_count']}")

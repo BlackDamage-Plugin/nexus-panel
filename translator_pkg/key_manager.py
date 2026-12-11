@@ -67,13 +67,43 @@ except ImportError:
     _PYBREAKER_AVAILABLE = False
     _api_circuit_breaker = None
 
-# Keys live with preferences, not inside the read-only PyInstaller bundle.
-from nexus_paths import user_root
-SCRIPT_DIR = str(user_root())
-KEYS_FILE = os.path.join(SCRIPT_DIR, "api_keys.txt")
-STATUS_FILE = os.path.join(SCRIPT_DIR, "keys_status.json")
-EXHAUSTED_FILE = os.path.join(SCRIPT_DIR, "exhausted_api_keys.txt")
-API_KEYS_FILE = os.path.join(SCRIPT_DIR, "api_keys.txt") # Added for consistency with usage
+# CRITICAL FIX: Use sys.executable for PyInstaller paths, not current working directory!
+if getattr(sys, 'frozen', False):
+    SCRIPT_DIR = os.path.dirname(sys.executable)
+else:
+    SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# ── FIX66: Anahtar dosyaları NG_CONFIG / manual_translator ile SENKRON ────────
+# Eskiden KEYS_FILE = translator_pkg/api_keys.txt idi; GUI (ng_config API_FILE)
+# ve manual_translator ise repo köküne (veya NEXUS_USER_DIR) yazıyordu →
+# GUI'de eklenen anahtarlar KeyManager tarafından GORULMUYORDU.
+# Ayrıca custom_api_keys_path (CLI "Özel API Anahtarı Dosyası Seç") translate
+# akışında hic kullanilmiyordu (olu ayar).
+_USER_DATA_DIR = os.environ.get('NEXUS_USER_DIR') or (
+    os.path.dirname(sys.executable) if getattr(sys, 'frozen', False)
+    else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # translator_pkg → repo koku
+)
+
+
+def _resolve_api_keys_file():
+    """Anahtar dosyasını prefs.custom_api_keys_path + NEXUS_USER_DIR ile çöz (FIX66)."""
+    keys = os.path.join(_USER_DATA_DIR, "api_keys.txt")
+    try:
+        _pp = os.path.join(_USER_DATA_DIR, "user_preferences.json")
+        if os.path.exists(_pp):
+            with open(_pp, "r", encoding="utf-8") as _f:
+                _cp = json.load(_f).get("custom_api_keys_path")
+            if _cp and os.path.isfile(_cp):
+                keys = _cp
+    except Exception:
+        pass
+    return keys
+
+
+KEYS_FILE = _resolve_api_keys_file()
+STATUS_FILE = os.path.join(SCRIPT_DIR, "keys_status.json")  # yerel durum dosyasi — ayni kalir
+EXHAUSTED_FILE = os.path.join(_USER_DATA_DIR, "exhausted_api_keys.txt")
+API_KEYS_FILE = KEYS_FILE  # eski tutarlilik alias'i
 
 class KeyManager:
     def __init__(self):
@@ -148,6 +178,12 @@ class KeyManager:
         Load API keys from file.
         CRITICAL: Always reload from file to get fresh list after deletions.
         """
+        # FIX66: özel anahtar dosyası (FIX65) ayarlıysa yolu tazele; ayar yoksa
+        # global KEYS_FILE korunur (varsayılan yol, öğrenilen/mock'lanan yol).
+        global KEYS_FILE, API_KEYS_FILE
+        _resolved = _resolve_api_keys_file()
+        if _resolved != os.path.join(_USER_DATA_DIR, "api_keys.txt"):
+            KEYS_FILE = API_KEYS_FILE = _resolved
         self.keys = []
         
         if not os.path.exists(KEYS_FILE):

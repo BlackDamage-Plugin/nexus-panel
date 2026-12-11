@@ -335,7 +335,9 @@ def score_track_by_metadata(t: SubtitleTrack) -> float:
         if grp in title:
             score += 25
             break
-    if "dialogue" in title or "full" in title:
+    # MKV titles commonly use "Dialog - ENG" rather than "Dialogue"; don't
+    # let an earlier honorifics variant win solely by stream index.
+    if "full" in title or re.search(r"\bdialog(?:ue)?s?\b", title):
         score += 10
     if any(k in title for k in ("sdh", "cc", "closed caption", "hearing impaired")):
         score -= 20
@@ -763,8 +765,9 @@ def merge_ass_with_signs_smart(main_path: str, signs_path: str, output_path: str
         with open(output_path, 'w', encoding='utf-8') as f:
             f.write('\n'.join(result_lines))
         return True
-    except Exception as e:
-        print(f"  [!] ASS merge hatası: {e}")
+    except Exception:
+        # OSError/parse messages can contain private filenames or subtitle text.
+        print("  [!] ASS merge hatası; ayrıntılar gizli")
         return False
 
 

@@ -274,7 +274,7 @@ def validate_all(
             continue  # Signs/typeset = CPS dogrulamaya dahil etme
         # Drawing satiri ise de dahil etme
         _raw = ev.get('text', '') or ''
-        if re.search(r'\\\\p[1-9]', _raw):
+        if re.search(r'\\p[1-9]', _raw):
             continue  # Drawing mode satiri
         r = validate_event(ev, event_idx=i, cps_critical_max=cps_critical_max)
         results.append(r)

@@ -1,11 +1,13 @@
 """MKV-source failure diagnostics: offline, synthetic data only."""
 from __future__ import annotations
 
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 from unittest import mock
 
 import pytest
@@ -154,7 +156,93 @@ def test_real_ffmpeg_mkv_extraction_and_offline_ass_translation(tmp_path):
     assert out.is_file()
 
 
-def test_synthetic_mkv_reaches_selected_ag_route_without_live_provider(tmp_path, monkeypatch):
+def test_three_track_synthetic_mkv_prefers_dialog_over_signs_and_honorifics(tmp_path):
+    """Use real ffmpeg extraction; mock only ffprobe metadata (unavailable in CI)."""
+    imageio_ffmpeg = pytest.importorskip("imageio_ffmpeg")
+    from tests.test_pipeline_safety import HEADER, dialogue
+
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    sources = []
+    for name, line in (("signs", "The sign says OPEN."),
+                       ("honorifics", "Hello."),
+                       ("dialog", "The boy and the girl will be here.")):
+        source = tmp_path / f"synthetic-{name}.ass"
+        source.write_text(HEADER + dialogue(1, line), encoding="utf-8")
+        sources.append(source)
+    video = tmp_path / "synthetic-three-track.mkv"
+    cmd = [ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error",
+           "-f", "lavfi", "-i", "color=size=16x16:rate=1:duration=4"]
+    for source in sources:
+        cmd += ["-i", str(source)]
+    cmd += ["-map", "0:v", "-map", "1:s", "-map", "2:s", "-map", "3:s",
+            "-c:v", "mpeg4", "-c:s", "ass", str(video)]
+    subprocess.run(cmd, check=True, capture_output=True, timeout=30)
+
+    streams = [
+        tracks.SubtitleTrack(index=1, language="eng", title="S&S", codec="ass", is_signs=True),
+        tracks.SubtitleTrack(index=2, language="eng", title="MTBB (Honorifics) Subs", codec="ass"),
+        tracks.SubtitleTrack(index=3, language="eng", title="Dialog - ENG", codec="ass"),
+    ]
+    output_dir = tmp_path / "extracted"
+    with mock.patch.object(tracks, "probe_tracks", return_value=streams), \
+         redirect_stdout(io.StringIO()):
+        usable = tracks.extract_all_tracks(str(video), str(output_dir),
+                                           ffmpeg=ffmpeg, verbose=False)
+    primary = tracks.select_best_english(usable)
+    signs = tracks.select_signs_track(usable)
+    assert primary is streams[2] and primary.extracted_path
+    assert signs is streams[0] and signs.extracted_path
+    assert streams[1].extracted_path is None  # Only the best dialogue is extracted.
+    merged = tmp_path / "merged.ass"
+    assert tracks.merge_ass_with_signs(primary.extracted_path, signs.extracted_path,
+                                       str(merged)) is True
+    assert tracks._count_dialogues(str(merged)) == 2
+
+
+def test_signs_merge_failure_does_not_print_private_paths(tmp_path):
+    from tests.test_pipeline_safety import HEADER, dialogue
+    primary = tmp_path / "primary.ass"
+    signs = tmp_path / "signs.ass"
+    primary.write_text(HEADER + dialogue(1, "The dialogue is here."), encoding="utf-8")
+    signs.write_text(HEADER + dialogue(1, "The sign says OPEN."), encoding="utf-8")
+    output_is_directory = tmp_path / "PRIVATE-MERGE-OUTPUT.ass"
+    output_is_directory.mkdir()
+    log = io.StringIO()
+    with redirect_stdout(log):
+        result = tracks.merge_ass_with_signs(str(primary), str(signs),
+                                             str(output_is_directory))
+    assert result is False
+    assert "PRIVATE-" not in log.getvalue()
+
+
+def test_media_identifier_import_in_frozen_worker_uses_user_config(tmp_path):
+    """Simulate PyInstaller's sys.frozen without a Windows host or live API."""
+    user_dir = tmp_path / "user-data"
+    user_dir.mkdir()
+    (user_dir / "translator_config.json").write_text(json.dumps({
+        "tmdb_api_key": "synthetic-only", "media_sources": {"jikan": False},
+    }), encoding="utf-8")
+    code = """
+import sys
+sys.frozen = True
+import media_identifier
+from media_id import constants
+from nexus_paths import user_root
+assert constants.CACHE_FILE == str(user_root() / 'anime_context_cache.json')
+assert constants.CONFIG_FILE == str(user_root() / 'translator_config.json')
+assert constants._load_source_config()['jikan'] is False
+assert constants._get_tmdb_key() == 'synthetic-only'
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "NEXUS_USER_DIR": str(user_dir)},
+        capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr[-500:]
+
+
+@pytest.mark.parametrize("media_import_fails", [False, True])
+def test_synthetic_mkv_reaches_selected_ag_route_without_live_provider(
+        tmp_path, monkeypatch, media_import_fails):
     imageio_ffmpeg = pytest.importorskip("imageio_ffmpeg")
     monkeypatch.setenv("NEXUS_USER_DIR", str(tmp_path))
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "Sadece Çeviri"))
@@ -188,6 +276,19 @@ def test_synthetic_mkv_reaches_selected_ag_route_without_live_provider(tmp_path,
                   "generate_html_report": False, "validate_cps_cpl": False,
                   "check_timing_overlaps": False, "fail_safe_translation": False,
                   "use_episode_context": False, "force_translate": True})
+    import_original = __import__
+    import_attempts = []
+
+    def import_with_one_media_failure(name, *args, **kwargs):
+        # The frozen beta.8 NameError occurs while importing media_identifier,
+        # *before* the subsequent subtitle_tracks import can bind its scorer.
+        if name == "media_identifier" and not import_attempts:
+            import_attempts.append(name)
+            raise NameError("PRIVATE-IMPORT-DETAIL")
+        return import_original(name, *args, **kwargs)
+
+    import_context = (mock.patch("builtins.__import__", side_effect=import_with_one_media_failure)
+                      if media_import_fails else nullcontext())
     with mock.patch.object(manual, "load_translator_config", return_value=config), \
          mock.patch.object(model_catalog, "verify_choice"), \
          mock.patch.object(media_identifier, "identify_from_file", return_value=None), \
@@ -202,8 +303,9 @@ def test_synthetic_mkv_reaches_selected_ag_route_without_live_provider(tmp_path,
          mock.patch("builtins.input", side_effect=EOFError), \
          mock.patch.object(provider_guard, "_blocked", {}), \
          mock.patch.object(provider_guard, "_no_content", set()), \
-         redirect_stdout(io.StringIO()):
+         import_context, redirect_stdout(io.StringIO()):
         code = manual.scan_and_process_directory(str(video), prefs, auto_scan_mode=True)
+    assert bool(import_attempts) is media_import_fails
     assert code == 0
     post.assert_called_once()
     assert (tmp_path / "Çevrilenler" / "synthetic_track1_eng.tr.ass").is_file()
@@ -249,6 +351,55 @@ def test_worker_records_only_a_safe_mkv_reason_and_skips_translation(tmp_path, m
         assert journal.public_page_status_line(hint) == hint
         disk = recorder.path.read_text(encoding="utf-8")
         assert "PRIVATE-VIDEO-PATH" not in disk
+        assert "AG:synthetic" not in disk
+    finally:
+        recorder.close()
+
+
+def test_unexpected_track_exception_is_diagnosable_without_private_content(
+        tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "Sadece Çeviri"))
+    import manual_translator as manual
+    import media_identifier
+    import model_catalog
+
+    video = tmp_path / "PRIVATE-MKV-PATH.mkv"
+    video.write_bytes(b"probe and extraction are mocked")
+    source = tmp_path / "PRIVATE-EXTRACTED-SUBTITLE.ass"
+    source.write_text("[Events]\n", encoding="utf-8")
+    primary = tracks.SubtitleTrack(index=4, language="eng", title="Dialog - ENG",
+                                   codec="ass", extracted_path=str(source),
+                                   quality_score=80, quality_label="HIGH")
+    prefs = manual.load_prefs()
+    prefs.update({"ai_model": "AG:synthetic", "ai_provider": "antigravity",
+                  "translate": True, "simple_mode": False, "sub_format": "ASS"})
+    recorder = journal.DiagnosticRecorder("manual", root=tmp_path / "user-data")
+    try:
+        with mock.patch.object(journal, "_active", recorder), \
+             mock.patch.object(manual, "load_translator_config", return_value={
+                 "antigravity_url": "http://localhost:8045/v1/chat/completions"}), \
+             mock.patch.object(model_catalog, "verify_choice"), \
+             mock.patch.object(manual, "SubtitleTranslator", return_value=mock.MagicMock()), \
+             mock.patch.object(media_identifier, "identify_from_file", return_value=None), \
+             mock.patch.object(tracks, "extract_all_tracks", return_value=[primary]), \
+             mock.patch.object(tracks, "score_subtitle_file",
+                               side_effect=NameError("PRIVATE-PROVIDER-BODY")), \
+             mock.patch.object(manual, "process_and_replace_subtitle") as translate, \
+             mock.patch.object(manual, "_play_tone"), \
+             mock.patch("builtins.input", side_effect=EOFError), \
+             redirect_stdout(io.StringIO()):
+            code = manual.scan_and_process_directory(str(video), prefs, auto_scan_mode=True)
+        assert code == 1
+        translate.assert_not_called()
+        events = journal.recent_events(root=tmp_path / "user-data")
+        track_error = next(e for e in events if e.get("reason") == "track_processing_failed")
+        assert track_error["error_type"] == "NameError"
+        assert track_error["stage"] == "translation"
+        hint = journal.public_failure_hint(recorder.run_id, root=tmp_path / "user-data")
+        assert "Altyazı kanalı işlenirken" in hint
+        assert journal.public_page_status_line(hint) == hint
+        disk = recorder.path.read_text(encoding="utf-8")
+        assert "PRIVATE-" not in disk
         assert "AG:synthetic" not in disk
     finally:
         recorder.close()

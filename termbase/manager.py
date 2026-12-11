@@ -546,12 +546,26 @@ def get_termbase_tr_list(
         'items':         'Eşyalar',
         'terminology':   'Ozel Terimler',
     }
+    # FIX58: Prompt şişkinliği sınırı — HAR analizinde 1373 terimlik
+    # blok 24.5 KB'a ulaştı (in≈9900 token). Kategori başına ve toplam
+    # sınır uygula: en bilinçli terimler korunur, prompt ~2 KB civarına iner.
+    _MAX_TERMS_PER_CAT = 12
+    _MAX_TOTAL_TERMS = 50
+    _used_terms = 0
     for cat, label in short_cats.items():
+        if _used_terms >= _MAX_TOTAL_TERMS:
+            break
         vals = list(terms.get(cat, {}).values())
         if vals:
+            vals = vals[:max(0, _MAX_TERMS_PER_CAT - 0)]
+            _room = _MAX_TOTAL_TERMS - _used_terms
+            vals = vals[:_room]
+            _used_terms += len(vals)
             lines.append(f'{label}: {", ".join(vals)}')
     if all_chars:
-        lines.append(f'Karakterler: {", ".join(all_chars)}')
+        # FIX58: karakter listesi de sınırlı (1373'lük dosyada 40+ karakter
+        # prompt'u gereksiz şişiriyordu)
+        lines.append(f'Karakterler: {", ".join(all_chars[:30])}')
     lines.append('─────────────────────────────────────────────────────────')
     return '\n'.join(lines)
 

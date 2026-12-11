@@ -65,3 +65,4 @@ _notif_history.jsonl
 _notif_queue.jsonl
 _notif_export.json
 _notif_export.txt
+offline_db/lotr_api_key.txt

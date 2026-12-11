@@ -8,8 +8,18 @@ from typing import Optional, Tuple, List
 from detector import freq_tools as _ft
 
 # Import all patterns and symbols (_ASS_TAG_RE, _DRAW_RE, etc.) from freq_tools
+# FIX19: LAZY-loaded DB isimleri (_EXT_*, _TURKISH_FREQ, _ANIME_NAMES, _ENGLISH_FREQ)
+# import anında None olarak kopyalanıyordu ve _load_ext_databases() sadece freq_tools
+# globals'unu güncelliyordu → classifier'da hep None kalıyordu (romaji/İngilizce DB
+# katmanları sessizce ölüyordu). Bu isimler artık aşağıdaki gibi _ft.X ile erişiliyor;
+# kopya döngüsünden muaf tutuluyor.
+_LAZY_DB_NAMES = {
+    '_EXT_ROMAJI', '_EXT_ANIME', '_EXT_ENGLISH', '_EXT_OVERLAP',
+    '_TURKISH_FREQ', '_ANIME_NAMES', '_ENGLISH_FREQ',
+    '_MAX_EN_COUNT', '_MAX_TR_COUNT',
+}
 for _k in dir(_ft):
-    if not _k.startswith('__'):
+    if not _k.startswith('__') and _k not in _LAZY_DB_NAMES:
         globals()[_k] = getattr(_ft, _k)
 
 
@@ -49,21 +59,31 @@ def score_word(word: str) -> Tuple[float, str]:
     _load_ext_databases()
 
     # ── ADIM 1: Anime karakter adi mi? → ne EN ne romaji say ──────────────────
-    if _ANIME_NAMES and w in _ANIME_NAMES:
+    if _ft._ANIME_NAMES and w in _ft._ANIME_NAMES:
         return 0.50, 'anime_proper_noun'  # Belirsiz bırak (isim = dil degil)
 
     # ── ADIM 2: TR Frekans kontrolu — zaten Turkce mi? ────────────────────────
     tr_score = _tr_freq_score(w)
     if tr_score > 0.3:  # Turkce frekans DB'de belirgin
-        return 0.0, f'turkish_freq({tr_score:.2f})'
+        # FIX20: 'wa','ne','de','no','ka'... hem TR frekansında hem romaji DB'de.
+        # Bunlara 0.0 (KESİN İngilizce) vermek romaji cümle skorunu çökertiyordu
+        # ('Sekai wa utsukushii' → 0.33 → İngilizce sayılıyordu).
+        # Romaji/animede geçen kelime ise TR erken-çıkışı yapılmaz, devam edilir.
+        _w_in_rom_db2 = bool(
+            (_ft._EXT_ROMAJI and w in _ft._EXT_ROMAJI) or
+            (_ft._EXT_ANIME  and w in _ft._EXT_ANIME) or
+            w in _ROMAJI_ALL_LOWER
+        )
+        if not _w_in_rom_db2:
+            return 0.0, f'turkish_freq({tr_score:.2f})'
 
     # ── ADIM 3: EN Frekans skoru ───────────────────────────────────────────────
     en_score = _en_freq_score(w)
     # Rom DB kontrolu (585k kelime!)
-    in_rom_db  = bool((_EXT_ROMAJI and w in _EXT_ROMAJI) or
-                      (_EXT_ANIME  and w in _EXT_ANIME))
-    in_eng_db  = bool(_EXT_ENGLISH and w in _EXT_ENGLISH)
-    in_overlap = bool(_EXT_OVERLAP and w in _EXT_OVERLAP)
+    in_rom_db  = bool((_ft._EXT_ROMAJI and w in _ft._EXT_ROMAJI) or
+                      (_ft._EXT_ANIME  and w in _ft._EXT_ANIME))
+    in_eng_db  = bool(_ft._EXT_ENGLISH and w in _ft._EXT_ENGLISH)
+    in_overlap = bool(_ft._EXT_OVERLAP and w in _ft._EXT_OVERLAP)
     in_eng_emb = w in _ENGLISH_ALL_LOWER
     in_rom_emb = w in _ROMAJI_ALL_LOWER
 
@@ -159,8 +179,8 @@ def score_text_romaji(text: str) -> Tuple[float, str]:
         # Frekans DB: yuksek EN frekansi + romaji listesinde degil
         _enf = _en_freq_score(_w)
         if _enf > 0.35:
-            _in_rom = ((_EXT_ROMAJI and _w in _EXT_ROMAJI) or
-                       (_EXT_ANIME  and _w in _EXT_ANIME) or
+            _in_rom = ((_ft._EXT_ROMAJI and _w in _ft._EXT_ROMAJI) or
+                       (_ft._EXT_ANIME  and _w in _ft._EXT_ANIME) or
                        _w in _ROMAJI_ALL_LOWER)
             if not _in_rom:
                 _en_hits += 1
@@ -205,6 +225,16 @@ def classify_style(style_name: str) -> Tuple[str, float, str]:
 
     # OP/ED ipucu
     has_oped = bool(_OPED_STYLE_RE.search(s))
+
+    # FIX25: 'Dialogue'/'Dialog' stili → dialog kategorisi
+    # (_GENERIC_STYLE_TOKENS içinde 'dialogue' VARDI → test spec'i 'dialog'
+    #  bekliyordu ama generic dönüyordu)
+    if s in ('dialogue', 'dialog', 'dialogs', 'dialogues'):
+        return ('dialog', 0.9, f'dialog_style_name:{style_name}')
+
+    # FIX26: 'Style0001' gibi otomatik üretilmiş stil adları → generic
+    if re.match(r'^style\s*\d*$', s_clean if (s_clean := re.sub(r'[-_\s]', '', s)) else s):
+        return ('generic', 0.85, f'auto_style_name:{style_name}')
 
     # Generic kontrol
     is_generic = bool(
@@ -275,22 +305,34 @@ def classify_text(
     if tr_count >= 2:
         return ('turkish', 0.95, f'tr_chars={tr_count}')
     # TR frekans DB ile Turkce tespiti (Turkce ozel karakter olmadan da calısir)
-    if tr_count == 0 and len(clean) >= 6:  # TR ozel karakter yoksa
+    # FIX24: 'tr_count == 0' → 'tr_count < 2' — 1 ozel karakterli metinler
+    # ('Bu Dünyan' → tek 'ü') frekans blogunun DISINDA kaliyordu.
+    if tr_count < 2 and len(clean) >= 6:
         _load_ext_databases()
-        if _TURKISH_FREQ:
+        if _ft._TURKISH_FREQ:
             _TR_SPECIFIC = set('ğşçöüıİĞŞÇÖÜ')
             _clean_words = re.findall(r"[a-zA-ZçğışöüÇĞİŞÖÜ']+", clean)
             if _clean_words:
                 _tr_hits = 0
                 for _cw in _clean_words:
-                    if any(c in _TR_SPECIFIC for c in _cw):
+                    if any(ch in _TR_SPECIFIC for ch in _cw):
                         _tr_hits += 2  # Ozel karakter = cok guclu sinyal
-                    elif len(_cw) >= 5:
+                    else:
+                        # FIX22 (revize): TR'YE ÖZGÜ kelime kuralı —
+                        #   tr_freq >= 0.60  VE  tr_freq > 1.5 x en_freq
+                        # 'Bu' (tr0.97/en0.44) sayılır; 'in','not','oh','an'
+                        # (TR frekansı yüksek ama EN de yüksek) sayılmaz —
+                        # aksi halde İngilizce "In an hour" → Türkçe sayılıyordu.
+                        # Bu kural ASCII-Türkçe ('Bu dünyan' → 'Bu'+dunya) ve
+                        # kısa ortak kelimeleri ('var','ama','ne','da') kapsar.
                         _trs = _tr_freq_score(_cw)
-                        if _trs >= 0.60:
+                        _enf2 = _en_freq_score(_cw)
+                        if _trs >= 0.60 and _trs > _enf2 * 1.5:
                             _tr_hits += 1
                 _tr_ratio = _tr_hits / max(len(_clean_words), 1)
-                if _tr_ratio >= 0.55:
+                # 0.55 → 0.50: TR-özgü kuralı EN güvenliği sağladıktan sonra
+                # 2 kelimeli 'Bu dünyan' (1/2=0.50) için eşik düşürüldü.
+                if _tr_ratio >= 0.50:
                     return ('turkish', 0.85, f'tr_freq_ratio={_tr_ratio:.2f}')
 
     # CJK kanji/hiragana/katakana
@@ -551,6 +593,13 @@ def classify_event(
     is_kara, kara_why = is_karaoke_syllable(raw_text, duration)
 
     # ---- Karar mantigi ----
+
+    # 0. Turkce — tr_chars>=2 erken kontrolu DISINDA, frekans tabanli
+    #    Turkce tespiti de burada skip_turkish'e gitmeli
+    #    (FIX23: 'Bu dünyan' gibi ozel-karakersiz Turkce 'uncertain'
+    #     donuyordu — turkish lang'li hicbir dal yoktu)
+    if lang == 'turkish':
+        return ('skip_turkish', lang_conf, f'turkish|{lang_reason}')
 
     # 1. Sadece efekt
     if lang == 'effect_only':

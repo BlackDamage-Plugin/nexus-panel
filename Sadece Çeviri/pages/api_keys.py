@@ -292,6 +292,49 @@ def build_api_keys():
                             f'{path}</div></div>'
                         )
 
+        # ── FIX65: Özel API Anahtar Dosyası (custom_api_keys_path) ──────────
+        # CLI'da "Özel API Anahtarı Dosyası Seç" vardı ama GUI'de hiç
+        # ayarlanamıyordu; FIX66 ile KeyManager artık prefs'tan okuyor.
+        _cakp_cur = get_prefs().get("custom_api_keys_path") or ""
+        with ui.element("div").style(
+            "border-radius:14px;padding:16px 20px;margin-top:16px;"
+            "background:rgba(0,0,0,0.30);border:1px solid rgba(255,255,255,0.10)"
+        ):
+            ui.html(
+                '<div style="font-size:11px;font-weight:700;letter-spacing:1.5px;'
+                'color:var(--accent1);text-transform:uppercase;margin-bottom:4px">'
+                '📁 Özel Anahtar Dosyası</div>'
+                '<div style="font-size:11px;color:rgba(255,255,255,0.55);margin-bottom:10px">'
+                'Boş = varsayılan (api_keys.txt). Özel dosya seçerseniz çeviri '
+                'işlemleri ve anahtar ekleme bu dosyayı kullanır.</div>'
+            )
+            with ui.element("div").style("display:flex;gap:8px;align-items:center"):
+                _cakp_inp = ui.input(
+                    value=_cakp_cur,
+                    placeholder="örn. C:/Anahtarlar/api_keys.txt",
+                ).style("flex:1")
+                def _save_cakp():
+                    v = (_cakp_inp.value or "").strip().strip('"').strip("'").strip()
+                    p = get_prefs()
+                    if not v:
+                        p.pop("custom_api_keys_path", None)
+                        save_prefs(p)
+                        ui.notify("Varsayılana (api_keys.txt) sıfırlandı ✅", type="positive")
+                    elif os.path.isfile(v):
+                        p["custom_api_keys_path"] = v
+                        save_prefs(p)
+                        ui.notify("Özel dosya ayarlandı — çeviri bu dosyadan anahtar okuyacak ✅",
+                                  type="positive")
+                    else:
+                        ui.notify("Dosya bulunamadı — yol geçerli değil ❌", type="negative")
+                        return
+                    _page_body.refresh()
+                def _reset_cakp():
+                    _cakp_inp.set_value("")
+                    _save_cakp()
+                nbtn("💾 Kaydet", click=_save_cakp, size="sm")
+                nbtn("↩ Varsayılan", click=_reset_cakp, size="sm", variant="ghost")
+
     # ── Sayfa başlığı ──
     with ui.element("div").classes("page-header"):
         ui.html('<div class="ph-title">🔑 API Anahtarları</div>')

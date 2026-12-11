@@ -9,7 +9,7 @@ if not getattr(sys, "frozen", False):
     if _SOURCE_ROOT not in sys.path:
         sys.path.insert(0, _SOURCE_ROOT)
 
-from nexus_paths import bundled_root, initialize_runtime
+from nexus_paths import bundled_root, initialize_runtime, user_root
 from nexus_diagnostics import configure_diagnostics, install_asyncio_handler, record
 from nexus_version import VERSION
 
@@ -143,14 +143,25 @@ def _dispatch_worker() -> bool:
         print("NEXUS stderr → güvenli", file=sys.stderr)
         return True
     if mode == "smoke-ui":
-        # CI-only import check: load the same UI modules without opening a
-        # native window or starting the web server.
+        # CI-only import check: load the same UI and optional media-context
+        # modules in the *frozen worker*, without opening a native window or
+        # contacting a provider. beta.8 only failed on the frozen import path.
         from nicegui import app as _app, ui as _ui
         import ng_config as _ng_config
         import ng_styles as _ng_styles
         import ng_pages_a as _ng_pages_a
         import ng_pages_b as _ng_pages_b
+        from media_identifier import identify_from_file, build_translation_context
+        from media_id.constants import CACHE_FILE as _MEDIA_CACHE, CONFIG_FILE as _MEDIA_CONFIG
+        from pathlib import Path
+        _data = user_root()
+        if (not callable(identify_from_file) or not callable(build_translation_context)
+                or Path(_MEDIA_CONFIG) != _data / "translator_config.json"
+                or (getattr(sys, "frozen", False) and
+                    Path(_MEDIA_CACHE) != _data / "anime_context_cache.json")):
+            raise RuntimeError("Media context imports or its user-data configuration are unavailable")
         getattr(_app, "native", None)
+        print("NEXUS MediaID import smoke passed.")
         print("NEXUS UI import smoke passed.")
         return True
     raise SystemExit(f"Unknown NEXUS worker mode: {mode}")
@@ -227,7 +238,15 @@ _orig_notify = ui.notify
 def _notify(*args, **kwargs):
     kwargs.setdefault("position", "top-right")
     kwargs.setdefault("close_button", True)
-    return _orig_notify(*args, **kwargs)
+    try:
+        return _orig_notify(*args, **kwargs)
+    except RuntimeError as _e:
+        # NiceGUI2.x background task slot'suz: bildirim atlanabilir,
+        # akış bozulmaz (mesaj konsola düşer).
+        if "slot cannot be determined" not in str(_e):
+            raise
+        print(f"[notify-atlandi] {args[0] if args else ''}")
+        return None
 ui.notify = _notify
 
 

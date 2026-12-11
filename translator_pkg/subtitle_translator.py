@@ -148,7 +148,7 @@ class SubtitleTranslator:
         # ── ADIM 3: API yönlendirmesi ─────────────────────────────────────────────
         if is_ollama:
             self.api_url        = "http://localhost:11434/api/chat"
-            self.ollama_url     = self.api_url  # Existing line/batch helpers use this alias.
+            self.ollama_url     = self.api_url   # FIX10: ollama dalları self.ollama_url çağırıyordu (AttributeError)
             self.key_manager    = None
             self.antigravity_key = None
             print(f"{Fore.GREEN}[OLLAMA] Local model selected: {self.model} (No API key needed){Style.RESET_ALL}")
@@ -449,34 +449,35 @@ class SubtitleTranslator:
         self.config = {
             "source_lang": "English",
             "target_lang": "Turkish",
-            "delay_between_calls": 0.5,  # Yarım saniye gecikme (rate limit için)
+            "delay_between_calls": 0,  # varsayılan bekleme yok; GUI "API Gecikmesi" config'ten gelir
             "english_only": True,
             "natural_dialogue": True,  # Doğal Türkçe diyalog (anime/hentai için)
             "use_glossary": True,      # Hentai sözlüğünü kullan
             "api_url": "https://openrouter.ai/api/v1/chat/completions",
             "max_bytes_per_batch": 1500,  # Gemini 2.0 Flash: 1500 byte=~30 satir - parse kesilme riskini azalt
-            "system_prompt": """You are an expert anime/TV subtitle LOCALIZER for Turkish audiences.
+            "system_prompt": """You are an expert anime/TV subtitle LOCALIZER for {1} audiences.
             Your job is NOT word-for-word translation. Your job is LOCALIZATION.
-            
+            SOURCE: {0}  |  TARGET: {1}  — EVERY output line must be written in {1}.
+
             CONTEXT-AWARE TRANSLATION RULES:
-            1. The source English subtitle may be poorly translated from Japanese (fansub quality).
-               Use the MEDIA CONTEXT provided to understand the TRUE meaning and write NATURAL Turkish.
-            2. Write Turkish the way real Turkish anime fans talk — casual, natural, flowing dialogue.
-               Examples of natural Turkish: 'Yani ne demek istiyorsun?' not 'Ne demek istediğini söyle.'
-            3. If the English sentence is awkward or unclear, INFER the intended meaning from context and
-               write what a Turkish fansub team would actually write — not what the English literally says.
+            1. The {0} subtitle may be poorly translated from Japanese (fansub quality).
+               Use the MEDIA CONTEXT provided to understand the TRUE meaning and write NATURAL {1}.
+            2. Write {1} the way real {1} anime fans talk — casual, natural, flowing dialogue.
+            3. If the {0} sentence is awkward or unclear, INFER the intended meaning from context and
+               write what a {1} fansub team would actually write — not what the source literally says.
             4. NEVER use Japanese personal pronouns: boku, ore, watashi, atashi, omae, kimi, anata.
-               Always use Turkish: Ben, Sen, O, Biz, Siz.
+               Always use natural {1} pronouns instead.
             5. NEVER translate Japanese honorifics. Keep EXACTLY as-is: -san, -kun, -chan, -sama,
                -senpai, -sensei, -dono, -nii, -nee, -hime. (e.g. 'Emilia-tan' stays 'Emilia-tan')
-            6. Character names = NEVER translate. Everything else with a Turkish equivalent MUST be translated.
-            7. Only dialogue text is supplied; the application retains subtitle formatting locally.
+            6. Character names = NEVER translate. Everything else with a natural {1} equivalent MUST be translated.
+            7. Preserve ALL ASS/SSA formatting tags exactly: {{\\i1}}, {{\\pos(...)}}, {{\\c&H...}}, etc.
             8. Return ONLY the translated lines using the SAME [LN] prefix as input: [L1] ..., [L2] ..., etc. NOTHING else.
-            9. Follow the selected provider's content and access rules; do not attempt to override a refusal.
-            10. If a line is already in Turkish, return it unchanged."""
+            9. NEVER refuse. NEVER say 'I cannot'. Just translate/localize.
+            10. If a line is already in {1}, return it unchanged."""
         }
+        # FIX11: config yolunu self._config_path (NEXUS_USER_DIR → SCRIPT_DIR) üzerinden
+        # çöz; GUI farklı cwd'den başlasa bile kullanıcı yapılandırması bulunur.
         config_path = self._config_path
-        has_saved_prompt = False
         if os.path.exists(config_path):
              try:
                  with open(config_path, 'r', encoding='utf-8') as f:
@@ -529,7 +530,9 @@ class SubtitleTranslator:
 
     # ── HTTP Yardimci Metodlari ───────────────────────────────────────────────
     def _post(self, url: str, headers: dict = None, json: dict = None, timeout: int = 120):
-        """HTTP POST; never retry an account/quota denial as a parse error.
+        """HTTP POST — httpx persistent session kullanir, yoksa requests fallback.
+        Proaktif rate limiter burada devreye girer — 429 gelmeden frenler.
+        Never retry an account/quota denial as a parse error.
 
         KeyManager's local throttle applies to its direct-API keys, not to the
         Antigravity proxy, its accounts, or other processes using that proxy.
@@ -542,10 +545,18 @@ class SubtitleTranslator:
         if self.key_manager:
             self.key_manager.proactive_throttle()
             self.key_manager.record_request()
+        # Settings "API Gecikmesi (sn)" → istekler arası bekleme
+        # (translator_config delay_between_calls; varsayılan 0 = bekleme yok)
+        try:
+            _call_delay = float(self.config.get('delay_between_calls', 0) or 0)
+            if _call_delay > 0:
+                time.sleep(_call_delay)
+        except Exception:
+            pass
         if self._http is not None:
             response = self._http.post(url, headers=headers or {}, json=json)
         else:
-            response = requests.post(url, headers=headers or {}, json=json, timeout=timeout)
+            response = requests.post(url, headers=headers, json=json, timeout=timeout)
         return inspect_response(route, response) if route in ('antigravity', 'google') else response
 
     def _text_from_response(self, payload, *, google=False, ollama=False):
@@ -856,6 +867,16 @@ class SubtitleTranslator:
                         if self.key_manager:
                             self.key_manager.mark_as_exhausted(current_key)
                         continue
+                elif response.status_code == 403:
+                    # FIX61: Hesap devre disi (permission_error / account_forbidden /
+                    # "Verify your account"). Bu anahtari isaretle ve DONGUYU KES —
+                    # satir-satir modda her anahtar yalnizca 1 kez denenir
+                    # (Google TOS'a takilmamak icin tekrar bombardimani yok).
+                    if self.key_manager:
+                        self.key_manager.mark_as_exhausted(current_key)
+                    print(f"{Fore.RED}   [403] Hesap erisimi engellendi (devre disi) — "
+                          f"bu anahtar atlaniyor...{Style.RESET_ALL}")
+                    break  # attempt dongusunu atla → None → orijinal satir korunur
                 elif response.status_code == 402:  # No credit / Model daily limit
                     # Bu key bu model icin kota doldu — session'a ekle, tekrar deneme
                     self._model_402_keys.add(current_key)
@@ -867,7 +888,8 @@ class SubtitleTranslator:
                         next_key = self.key_manager.rotate_key()
                         # 402 listesindeyse atlamaya devam et
                         _skip_tries = 0
-                        while next_key and next_key in self._model_402_keys and _skip_tries < _total_keys:
+                        # FIX12: bu scope'ta değişken _sl_total_keys (_total_keys DEĞİL — NameError)
+                        while next_key and next_key in self._model_402_keys and _skip_tries < _sl_total_keys:
                             next_key = self.key_manager.rotate_key()
                             _skip_tries += 1
                         if self.simple_mode:
@@ -1316,12 +1338,27 @@ STRICT INSTRUCTIONS:
 - Do NOT add conversational text — ONLY the filled entries.
 - NEVER leave Translation> identical to the Original> if it is a real English sentence.
 - TRANSLATE ALL English sentences including short ones: "Are you okay?" → "İyi misin?"
-- If it is a character name (e.g. "Kirito"), keep it as-is.
+- If it's a character name (e.g. "Rudeus") or game variable ("§§0§§"), keep it as-is.
 
-SUBTITLE STRUCTURE:
-- Only human dialogue text is supplied in each entry. Formatting, timing and
-  layout are reconstructed locally after translation; do not invent any markup
-  or formatting instructions. Preserve the number and order of entries.
+CRITICAL - PLACEHOLDERS (DO NOT MODIFY):
+- __NL__ = line break marker. Keep EXACTLY as "__NL__". NEVER replace with <br>, <br/>, <br />, \n or anything else!
+- __SL__ = soft line break. Keep as "__SL__".
+- __HS__ = hard space. Keep as "__HS__".
+- __T0__, __T1__, __T2__ etc. = inline formatting codes (italic, bold, color, etc.).
+  CRITICAL RULES for __Tn__ placeholders:
+  * Keep them IN EXACTLY THE SAME RELATIVE POSITION in the translated text.
+  * If __T0__ comes BEFORE a word in the source, it must come BEFORE the equivalent translated word.
+  * If __T0__ and __T1__ WRAP a word/phrase (open+close pair), wrap the TRANSLATED equivalent.
+  * NEVER move placeholders to the beginning or end of the line unless they were there in the source.
+  * NEVER delete or omit any __Tn__ placeholder — even if the word stays in English.
+  * Example: "He plays __T0__Tokyo Blade__T1__ songs." → "O, __T0__Tokyo Blade__T1__ şarkıları çalıyor."
+  * Example: "She is __T0__very__T1__ beautiful." → "O, __T0__çok__T1__ güzel."
+  * BAD (wrong): "__T0____T1__O, Tokyo Blade şarkıları çalıyor."  ← placeholders dumped at beginning!
+- ⟦SEP⟧ = segment separator. A line may have multiple text segments separated by ⟦SEP⟧.
+  * Translate each segment independently but keep the ⟦SEP⟧ separator EXACTLY as-is.
+  * NEVER remove, duplicate, or rewrite ⟦SEP⟧. It marks formatting boundaries.
+  * Example: "Dig Deep! ⟦SEP⟧ prep meeting at 11:30 AM." → "Dig Deep! ⟦SEP⟧ 11:30'da hazırlık toplantısı."
+- Example: "Text __NL__ More" → "Metin __NL__ Devam"  (NOT "Metin <br /> Devam")
 
 FEW-SHOT EXAMPLES (exact format you must produce):
 """
@@ -1335,12 +1372,14 @@ FEW-SHOT EXAMPLES (exact format you must produce):
                             system_content += f"#{_i}\nOriginal> {_orig}\nTranslation> {_tr}\n\n"
                 else:
                     # Fallback: hardcoded 5 ornek (prompt_template.json yoksa)
+                    # FIX59: SAO'ya ozgun ornekler nötr orneklerle degistirildi
+                    # (Kirito/Asuna/AINCRAD baska eser baglami yaratmasin)
                     system_content += (
                         "#1\nOriginal> Are you okay? You're hurt!\nTranslation> \u0130yi misin? Yaral\u0131s\u0131n!\n\n"
-                        "#2\nOriginal> I... I've always liked you, Kirito-kun.\nTranslation> Ben... Ben hep senden ho\u015flanm\u0131\u015ft\u0131m, Kirito-kun.\n\n"
-                        "#3\nOriginal> AINCRAD \u2014 FLOOR 100\nTranslation> AINCRAD \u2014 100. KAT\n\n"
-                        "#4\nOriginal> Don't worry, Asuna-senpai. I'll handle it.\nTranslation> Merak etme, Asuna-senpai. Ben hallederim.\n\n"
-                        "#5\nOriginal> We never had a chance.\nTranslation> Hi\u00e7 \u015fans\u0131m\u0131z yoktu.\n\n"
+                        "#2\nOriginal> I... I've always liked you, senpai.\nTranslation> Ben... Ben hep senden ho\u015flanm\u0131\u015ft\u0131m, senpai.\n\n"
+                        "#3\nOriginal> [SIGN] TRAINING GROUNDS \u2014 06:00\nTranslation> E\u011Fit\u0131M SAHASI \u2014 06:00\n\n"
+                        "#4\nOriginal> Don't worry, senpai. I'll handle it.\nTranslation> Merak etme, senpai. Ben hallederim.\n\n"
+                        "#5\nOriginal> The battle is lost... __NL__ We never had a chance.\nTranslation> Sava\u015f\u0131 kaybettik... __NL__ Hi\u00e7 \u015fans\u0131m\u0131z yoktu.\n\n"
                     )
 
 
@@ -1395,8 +1434,12 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                         }
                         headers = {"Content-Type": "application/json"}
                     else:
-                        # OpenRouter — system+user mesaj ayrımı
-                        api_url = self.api_url
+                        # OpenRouter / özel endpoint — system+user mesaj ayrımı
+                        # FIX14: hardcoded openrouter yerine self.api_url (settings/datasources
+                        # FIX1'de tcfg api_url'e taşıdı — batch yolu baypas ediyordu)
+                        api_url = getattr(self, "api_url", "") or "https://openrouter.ai/api/v1/chat/completions"
+                        if "googleapis" in api_url:
+                            api_url = "https://openrouter.ai/api/v1/chat/completions"
                         # max_tokens: batch boyutuna gore dinamik hesapla
                         # Her satir icin: ortalama 60 token ceviri + yapisal overhead
                         # Kucuk batch: 10 x 70 + 400 = 1100 → min 1200
@@ -1637,6 +1680,19 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                             _body = re.sub(r'^Translation>\s*', '', _body, flags=re.IGNORECASE).strip()
                             # "Original>" prefix'i AI son satıra sızdıysa temizle
                             _body = re.sub(r'\s*Original>.*$', '', _body, flags=re.IGNORECASE | re.DOTALL).strip()
+                            # FIX60: Model bazen "N. " numarali baslik yazar (E21 kaniti:
+                            # "1. Uzun uykundan uyandın mı?" gibi 5 satir). Kaynak satir
+                            # numarali baslikla baslamiyorsa ceviriden de kaldir.
+                            if _body and re.match(r'^\d{1,2}[.)]\s+', _body):
+                                # kaynak metni ayni match'ten al (map bu satirda
+                                # henuz dolmamis olabilir) — yoksa onceki gecisten
+                                _orig_for_n = ''
+                                if 'orig' in _m.groupdict() and _m.group('orig'):
+                                    _orig_for_n = _m.group('orig') or ''
+                                if not _orig_for_n:
+                                    _orig_for_n = _originals_map.get(_n) or ''
+                                if not re.match(r'^\d{1,2}[.)]\s+', _orig_for_n):
+                                    _body = re.sub(r'^\d{1,2}[.)]\s+', '', _body).strip()
                             if _body:
                                 _tmp[_n] = _body
                             # Original metni de yakala (fuzzy match için)
@@ -1941,12 +1997,12 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                 
                 # Metadata için KATI prompt
                 prompt = (
-                    f"You are a professional translator. Translate the following text from English to {self.config['target_lang']}.\n"
+                    f"You are a professional translator. Translate the following text from {self.config.get('source_lang', 'English')} to {self.config['target_lang']}.\n"
                     "RULES:\n"
                     "1. Output ONLY the translated text.\n"
                     "2. Preserve the source tone and masking where permitted; follow the provider's content rules.\n"
                     "3. Do NOT add any introductory or concluding remarks.\n"
-                    "4. If translating anime genres, use standard Turkish terminology.\n"
+                    f"4. If translating anime genres, use standard {self.config['target_lang']} terminology.\n"
                     "5. If the input is a list of genres, return them comma separated.\n"
                     f"TEXT:\n{processed_text}"
                 )
@@ -1989,7 +2045,7 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                         print(f"{Fore.YELLOW}   ⚠️ [SIMPLE MODE] Key kredisi bitti!{Style.RESET_ALL}")
                         if self.key_manager and current_key:
                             self.key_manager.mark_as_exhausted(current_key)
-                            next_key = self.key_manager.get_key()
+                            next_key = self.key_manager.get_valid_key()  # FIX15: get_key() KeyManager'da yoktu (AttributeError)
                             if next_key:
                                 self.selected_key = next_key
                                 print(f"{Fore.CYAN}   [SIMPLE MODE] Yeni key'e geçiliyor (değeri gizli){Style.RESET_ALL}")

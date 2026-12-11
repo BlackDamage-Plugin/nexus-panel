@@ -229,7 +229,7 @@ def turkish_score(text: str) -> float:
     score = 0.0
 
     # [PRE-KONTROL 1] JP/CJK Unicode karakter tespiti (unicodedataplus)
-    if '_has_jp_unicode' in dir() and _has_jp_unicode(text_clean):
+    if _has_jp_unicode(text_clean):
         return 0.0  # Hiragana/Katakana/CJK → kesinlikle Türkçe değil
 
     # [PRE-KONTROL 2] JP kelime yoğunluğu → erken çık
@@ -251,7 +251,19 @@ def turkish_score(text: str) -> float:
     if not words:
         return 0.0
 
-    suffix_hits = sum(1 for w in words if _TR_STRONG_SUFFIX.search(w))
+    # FIX36: İngilizce -ken kelimeleri (broken, taken, chicken...) TR son eki
+    # gibi görünüyor → skor şişiyordu ("Or maybe already broken" → TR sahte+).
+    _EN_KEN_WORDS = frozenset({
+        'broken', 'taken', 'spoken', 'woken', 'token', 'chicken', 'kitchen',
+        'pollen', 'wooden', 'golden', 'forbidden', 'silken', 'liken', 'awoken',
+        'mistaken', 'overtaken', 'unspoken', 'shorten', 'darken', 'fasten',
+        'waken', 'deepen', 'sweeten', 'soften', 'dampen', 'straighten',
+        'threaten', 'brighten', 'enlighten', 'lichen', 'oaken', 'reawaken',
+    })
+    suffix_hits = sum(
+        1 for w in words
+        if w not in _EN_KEN_WORDS and _TR_STRONG_SUFFIX.search(w)
+    )
     if suffix_hits >= 2:
         score += 0.45
     elif suffix_hits == 1:

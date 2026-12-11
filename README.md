@@ -31,35 +31,38 @@
 
 ## 🪟 Windows kurulum / Windows installation
 
-**🇹🇷** **Beta.7**, beta.5 temelli **NEXUS logosu hotfix'idir**: EXE, kurulum,
-masaüstü/Başlat kısayolu, native pencere ve favicon için sağlanan logo paketlenir.
-Beta.5 yayımlaması değişmez. Main dalında ayrı geliştirilen beta.6 GUI/dil değişiklikleri
-**bu pakete birleştirilmedi**; bunlara ihtiyacınız varsa beta.7'yi onların yerini alan
-bir sürüm saymayın.
-**🇬🇧** **Beta.7 is an icon hotfix based on beta.5**, branding the EXE, installer,
-shortcuts, native window and favicon. The beta.5 release is unchanged. Separate beta.6
-GUI/language changes on main have **not** been merged; do not assume this build contains them.
+**🇹🇷 Beta.8 uyarısı:** Yayımlanmış beta.8'in donmuş EXE'sinde `media_id` içe
+aktarımı tanımsız bir değişken nedeniyle bozulur; ardından MKV kanalı işlenirken
+ikinci bir hata görülebilir. Bu **kaynak kodunda yeniden üretilen bir kusurdur**:
+API anahtarı değiştirmek veya beta.8'i yeniden kurmak bunu düzeltmez. Beta.8'in
+GUI/dil eşitlemeleri, beta.5 gizlilik korumaları ve beta.7 logosu **beta.9 adayında**
+korunur. Bkz. [beta.9 notları](docs/releases/v0.1.0-beta.9.md).
 
-**🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-`NEXUS-Setup-v0.1.0-beta.7.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
-`NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
-özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
-arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
-Çeviri için kendi API anahtarınız veya yapılandırılmış yerel proxy gerekir. Beta imzasızdır:
-Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştırmayın. İndirme
-sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
+**🇬🇧 Beta.8 warning:** Its frozen EXE has a reproducible `media_id` import bug
+followed by a possible second MKV-track failure. Changing API keys or reinstalling
+beta.8 will not fix this code defect. The **beta.9 candidate** retains beta.8's
+GUI/language fixes, beta.5 privacy protections and beta.7 branding; see the
+[beta.9 notes](docs/releases/v0.1.0-beta.9.md).
+
+**🇹🇷** beta.9'un Windows testleri tamamlanıp yeni sürümü yayımlanınca
+[GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases)
+sayfasından `NEXUS-Setup-v0.1.0-beta.9.exe` ve eşleşen `.sha256` dosyasını indirin.
+**Setup.exe gerçek kurulumdur**; `NEXUS-Portable-*.zip` kurulum gerektirmeyen ayrı
+bir pakettir. Kurulum kullanıcıya özeldir; yönetici yetkisi gerekmez. Başlat menüsünden
+**NEXUS**'u açın. Arayüzü, model listesini, küçük bir test dosyasını ve raporunu yerel
+olarak kontrol edin. Beta imzasızdır, SmartScreen uyarısı verebilir. Kurulumun
+bütünlüğünü yayımlanan `.sha256` dosyasıyla doğrulayın:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.7.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.9.exe -Algorithm SHA256
 ```
 
-**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.7.exe` from
+**🇬🇧** After beta.9 passes Windows checks and is published, get
+`NEXUS-Setup-v0.1.0-beta.9.exe` and its matching `.sha256` from
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
-This Setup.exe is the installer; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
-Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
-then test the UI, live model list, a subtitle and its report using your own API key or local proxy.
-This unsigned beta may trigger Windows SmartScreen: verify the source and published SHA-256
-checksum before running it.
+Setup.exe installs per user (no administrator rights needed); the separate portable ZIP
+is not an installer. Test a small subtitle and its report using your own configured
+proxy. This unsigned beta may trigger SmartScreen; check the published SHA-256 first.
 
 **🇹🇷 Logo/kısayol:** Masaüstü simgesi isteğe bağlıdır; kurulumda **Masaüstü simgesi
 oluştur** seçeneğini işaretleyin. Eski görev çubuğu sabitlemesinde logo önbellekte kalırsa

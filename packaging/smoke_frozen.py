@@ -93,8 +93,9 @@ def main() -> int:
         return 1
 
     ui_output = f"{ui.stdout}\n{ui.stderr}"
-    if ui.returncode != 0 or "NEXUS UI import smoke passed." not in ui_output:
-        print("Frozen UI import smoke test failed.")
+    if (ui.returncode != 0 or "NEXUS UI import smoke passed." not in ui_output
+            or "NEXUS MediaID import smoke passed." not in ui_output):
+        print("Frozen UI/MediaID import smoke test failed.")
         print(f"Exit code: {ui.returncode}")
         print(ui_output[-8000:])
         return 1

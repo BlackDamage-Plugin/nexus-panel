@@ -131,30 +131,77 @@ def verify_translation(
     source: Optional[str],
     candidate: str,
     *,
-    lang_score: float = 0.0,      # tr_lang_detector'dan gelen skor (varsa)
+    lang_score: Optional[float] = None,  # Dil skoru; None = hedef dilden hesapla
     min_word_count: int = 1,
     strict: bool = False,          # True = daha katı (çeviri hataları için)
     known_terms: Optional[set] = None,  # Fandom glossary kelime seti (özel isimler)
+    target_lang: str = "tr",       # Hedef dil: ISO kod veya ad ('de','French'...)
 ) -> TranslationResult:
     """
     Bir `candidate` metninin gerçek bir çeviri olup olmadığını doğrular.
 
     Args:
-        source:       Kaynak metin (İngilizce). None ise kaynak karşılaştırması yapılmaz.
-        candidate:    Hedef metin (Türkçe çeviri adayı).
-        lang_score:   tr_lang_detector'dan gelen Türkçe dil skoru (0-1).
+        source:       Kaynak metin. None ise kaynak karşılaştırması yapılmaz.
+        candidate:    Hedef metin (çeviri adayı).
+        lang_score:   Hedef dil skoru (0-1). None ise lang_detector ile hesaplanır.
         min_word_count: Geçerli sayılmak için min kelime sayısı.
         strict:       True = daha sıkı kontrol (retry pass için).
+        target_lang:  Hedef dil ('tr','en','de','fr','es','pt','it','ru','ar',
+                      'ja','ko','zh' veya adları). Varsayılan 'tr' — eski
+                      çağrılar aynen çalışır.
 
     Returns:
         TranslationResult(is_valid, score, reason, signals)
     """
-    signals = {}
+    from lang_registry import resolve_lang as _resolve_lang
+    from lang_detector import language_score as _compute_lang_score
+
+    spec = _resolve_lang(target_lang)
+    tgt_kod = spec.kod if spec else "tr"
+
+    signals = {'target_lang': tgt_kod}
     penalty = 0.0
     bonus   = 0.0
 
     cand = (candidate or '').strip()
     src  = (source or '').strip()
+
+    # Dil skoru yoksa hedef dilden hesapla (kopya/wrong-language kapısı)
+    if lang_score is None:
+        lang_score = _compute_lang_score(cand, tgt_kod) if cand else 0.0
+
+    # Hedef dile özgü sinyal üreticileri (alfabe + morfoloji)
+    from lang_registry import (
+        _CYRILLIC as _S_CYR, _ARABIC as _S_ARB,
+        _HIRAGANA as _S_HIRA, _KATAKANA as _S_KATA, _CJK as _S_CJK,
+        _HANGUL as _S_HANG,
+    )
+    _SCRIPT_SETS = {
+        'cyrillic': _S_CYR, 'arabic': _S_ARB, 'han': _S_CJK,
+        'kana': _S_HIRA | _S_KATA, 'hangul': _S_HANG,
+    }
+
+    def _tgt_char_count(text: str) -> int:
+        """Hedef alfabeye özgü karakter sayısı."""
+        if not spec:
+            return 0
+        if spec.char_class == 'latin':
+            if not spec.unique_chars:
+                return 0
+            return sum(1 for c in text if c in spec.unique_chars)
+        sset = _SCRIPT_SETS.get(spec.char_class)
+        if not sset:
+            return 0
+        return sum(1 for c in text if c in sset)
+
+    def _tgt_morph_hits(text: str) -> int:
+        """Hedef dile özgü morfoloji/ek isabeti."""
+        if tgt_kod == 'tr':
+            return len(_TR_MORPH.findall(text))
+        if spec and spec.suffixes and lang_score >= 0.25:
+            words = text.lower().split()
+            return sum(1 for w in words if any(w.endswith(s) for s in spec.suffixes))
+        return 0
 
     # ── 0. Boş metin kontrolü
     if not cand:
@@ -178,12 +225,40 @@ def verify_translation(
 
     # ── 0c. Kaynak yok iken dil skoru çok düşük = geçersiz (EN kalmis)
     if not src and lang_score < 0.30:
-        # Kaynak olmadan dogrulama yapamayiz, tr_lang_detector'a güven
-        tr_chars = len(_TR_CHARS_RE.findall(cand))
-        morph = len(_TR_MORPH.findall(cand))
-        if tr_chars == 0 and morph == 0:
-            # Hiçbir TR sinyali yok ve kaynak da yok → çevrilmemiş say
-            return TranslationResult(False, 0.10, 'no_source_no_tr_signal', signals)
+        # Kaynak olmadan dogrulama yapamayiz, dil dedektörüne güven
+        tgt_chars = _tgt_char_count(cand)
+        morph = _tgt_morph_hits(cand)
+        if tgt_chars == 0 and morph == 0:
+            # Hiçbir hedef dil sinyali yok ve kaynak da yok → çevrilmemiş say
+            return TranslationResult(False, 0.10, 'no_source_no_signal', signals)
+
+    # ── 0d. HEDEF DİL KAPISI: metin hedef dilde değilse (kaynak dil kopyası,
+    #       yanlış dil, İngilizce kalmış vs.) — kesin geçersiz.
+    #       Bu, "çevrilmemiş uyku modu" sorununun kök çözümüdür: artık
+    #       hangi hedef dil seçilirse seçilsin doğru kapı çalışır.
+    #       (Kelime sayısı yerine karakter sayısı: CJK'de cümle = 1 "kelime")
+    if lang_score < 0.20 and len(cand) >= 6:
+        signals['lang_score'] = round(lang_score, 3)
+        return TranslationResult(
+            False, 0.0, f'wrong_language_{tgt_kod}', signals)
+
+    # ── 0e. YAKIN DİL RAKİP KONTROLÜ: es/pt/it/fr gibi birbirine çok benzeyen
+    #       dillerde (ve ja/zh karışımında) rakip dil, hedef dilinden belirgin
+    #       şekilde daha yüksek skor alıyorsa metin O RAKİP DİLDEDİR.
+    if 0.20 <= lang_score < 0.90:
+        try:
+            from lang_detector import detect_language as _detect
+            _best_kod, _best_rs, _all_rs = _detect(cand)
+            if (_best_kod and _best_kod != tgt_kod
+                    and _best_rs >= 0.50
+                    and _best_rs > lang_score + 0.15):
+                signals['rival_lang'] = f'{_best_kod}:{_best_rs:.2f}'
+                signals['lang_score'] = round(lang_score, 3)
+                return TranslationResult(
+                    False, 0.0,
+                    f'wrong_language_{tgt_kod}_is_{_best_kod}', signals)
+        except Exception:
+            pass
 
     if src:
         # [FIX] Glossary özel isim tespiti: kaynak tamamen bilinen terimlerden
@@ -207,9 +282,16 @@ def verify_translation(
         signals['source_similarity'] = round(sim, 3)
 
         if sim >= 0.90:
-            # Neredeyse aynı → çevrilmemiş
-            penalty += 0.80
-            signals['verdict_sim'] = 'COPY (not translated)'
+            if lang_score >= 0.40:
+                # Neredeyse aynı AMA aday zaten HEDEF DİLDE →
+                # kaynak==hedef dil seçimi veya satır zaten hedef dilde.
+                # Bu bir "kopya" değil, geçerli durum.
+                bonus += 0.30
+                signals['verdict_sim'] = 'already_in_target_lang'
+            else:
+                # Neredeyse aynı + hedef dilde değil → çevrilmemiş
+                penalty += 0.80
+                signals['verdict_sim'] = 'COPY (not translated)'
         elif sim >= 0.70:
             penalty += 0.40
             signals['verdict_sim'] = 'very_similar'
@@ -217,8 +299,13 @@ def verify_translation(
             penalty += 0.15
             signals['verdict_sim'] = 'somewhat_similar'
         else:
-            bonus += 0.20
-            signals['verdict_sim'] = 'well_translated'
+            # Düşük benzerlik = iyi çeviri, AMA hedef dil skoru da makul olmalı
+            if lang_score >= 0.25:
+                bonus += 0.20
+                signals['verdict_sim'] = 'well_translated'
+            else:
+                penalty += 0.10
+                signals['verdict_sim'] = 'low_sim_low_lang'
 
     # ── 2. Uzunluk oranı (TR genelde EN'den %10-40 uzun)
     if src:
@@ -272,16 +359,16 @@ def verify_translation(
     elif alpha_ratio < 0.50:
         penalty += 0.15
 
-    # ── 6. Türkçe özel karakter varlığı
-    tr_char_count = len(_TR_CHARS_RE.findall(cand))
-    signals['tr_char_count'] = tr_char_count
+    # ── 6. Hedef alfabeye özgü karakter varlığı (tr: çğıöşü, de: äöüß, ...)
+    tr_char_count = _tgt_char_count(cand)
+    signals['tgt_char_count'] = tr_char_count
     if tr_char_count >= 3:
         bonus += 0.30
     elif tr_char_count >= 1:
         bonus += 0.15
 
-    # ── 7. Türkçe morfoloji
-    morph_hits = len(_TR_MORPH.findall(cand))
+    # ── 7. Hedef dil morfolojisi/ekleri (tr: -yor/-lar/-mış, de: -ung, ...)
+    morph_hits = _tgt_morph_hits(cand)
     signals['morph_hits'] = morph_hits
     if morph_hits >= 2:
         bonus += 0.30
@@ -300,7 +387,7 @@ def verify_translation(
         else:
             penalty += 0.10
 
-    # ── 9. Sadece ASCII + sıfır morfoloji + yüksek kaynak benzerliği = kopyala
+    # ── 9. Hedef sinyal yok + yüksek kaynak benzerliği = kopyala
     if (tr_char_count == 0
             and morph_hits == 0
             and lang_score < 0.25
@@ -327,7 +414,7 @@ def verify_translation(
         elif signals.get('verdict_len') == 'too_short_vs_source':
             reason = 'too_short'
         elif lang_score < 0.20 and tr_char_count == 0 and morph_hits == 0:
-            reason = 'not_turkish'
+            reason = f'not_{tgt_kod}'
         else:
             reason = 'low_confidence'
 
@@ -340,8 +427,9 @@ def verify_translation(
 
 def verify_candidate_only(
     candidate: str,
-    lang_score: float = 0.0,
+    lang_score: float = None,
     strict: bool = False,
+    target_lang: str = "tr",
 ) -> TranslationResult:
     """Kaynak metin olmadan sadece hedef metin ile doğrulama."""
     return verify_translation(
@@ -349,6 +437,7 @@ def verify_candidate_only(
         candidate=candidate,
         lang_score=lang_score,
         strict=strict,
+        target_lang=target_lang,
     )
 
 

@@ -147,9 +147,31 @@ def load_prefs() -> dict:
         "allow_openrouter_preparation": False,  # AG -> OR optional AI preparation requires opt-in.
         "source_lang":           "English",
         "target_lang":           "Turkish",
+        "target_language_code":  "tr",   # ISO 639-1 — dedektör/verifier/dil header
         "batch_size":            10,
-        "max_byte_batch":        2000,
+        # Varsayılan 1500: translator config'teki etkili değerle aynı
+        # (slider'ın gösterdiği = kodun kullandığı)
+        "max_byte_batch":        1500,
         "only_english":          True,
+        # NSFW terminoloji sözlüğü — translator config'use_glossary ile senkron
+        "hentai_glossary":       True,
+        # ── Denetim: kanonik defaults (GUI + kod aynı default'u görsün) ──
+        "qa_rescue_pass":        True,    # QA kurtarma geçişi
+        "qa_rescue_signs":       True,    # QA imza kurtarma
+        "fail_safe_translation": False,   # Hiç çeviri yoksa batch'i durdur
+        "hstream_mode":          False,   # Prompt şişmesi önleme modu
+        "rescue_pass":           True,    # Satır-içi kurtarma geçişi
+        "translate_song_lyrics": True,    # Şarkı sözü çevirisi
+        "ignore_song_style_for_romaji": False,
+        "line_merge_mode":       "default",
+        "max_retries":           6,
+        "account_rpm_limit":     20,
+        "batch_delay_seconds":   3,
+        "content_type":          "auto",
+        "write_language_header": True,
+        "check_timing_overlaps": True,
+        "validate_cps_cpl":      True,
+        "collapse_animation_frames": True,
         "use_fandom_glossary":   True,
         "generate_html_report":  True,
         "use_episode_context":   True,
@@ -163,7 +185,7 @@ def load_prefs() -> dict:
         "force_no_style":        False,
         "content_detect":        True,
         "cps_shorten":           False,
-        "max_line_length":       75,
+        "max_line_length":       65,   # auto_split_line eşiği ile aynı (eski etkili değer)
         "force_translate":       True,
         "natural_dialogue":      True,
         # ── Çeviri motor kontrol ───────────────────────────────────────────────

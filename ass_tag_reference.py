@@ -348,7 +348,9 @@ def classify_line_translatability(text: str, style: str = '') -> Tuple[str, str]
         return 'skip', 'empty_after_strip'
     if len(clean) < 2:
         return 'skip', 'too_short'
-    if not re.search(r'[a-zA-ZğşçöüıİĞŞÇÖÜ\u3040-\u9fff\uac00-\ud7af]', clean):
+    # FIX32: Kiril (ru) + Arapça (ar) + Latin-1 (ñ, ç, fr/es/pt/it aksanları) da
+    # 'harf' sayılır — 10 dil hedefiyle uyumlu (daha önce RU/AR → no_letters oluyordu).
+    if not re.search(r'[a-zA-ZğşçöüıİĞŞÇÖÜ\u00C0-\u024F\u0400-\u04FF\u0530-\u058F\u0600-\u06FF\u0750-\u077F\u3040-\u9fff\uac00-\ud7af]', clean):
         return 'skip', 'no_letters'
     # Invisible alpha: \1a&HFF& veya \alpha&HFF& = primary kanal TAMAMEN saydam
     # Bu katmanlar görsel olarak yoktur (maskeleme, glow alt katmanı).

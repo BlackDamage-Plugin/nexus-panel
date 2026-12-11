@@ -136,8 +136,11 @@ def build_accounts():
         _body.refresh()
 
     def _trigger_fetch_accounts():
-        import asyncio
-        asyncio.create_task(_fetch_accounts())
+        # FIX67: NiceGUI background_tasks.create — düz asyncio.create_task
+        # slot/exception yönetiminden yoksun; create() görevi NiceGUI
+        # tracking'ine bağlar (lista dolması için gerekli).
+        from nicegui import background_tasks as _bt
+        _bt.create(_fetch_accounts(), name='fetch_accounts')
 
     # Toggle proxy status
     def _toggle_proxy(account_id):

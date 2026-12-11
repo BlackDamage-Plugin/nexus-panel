@@ -21,8 +21,10 @@ def test_theme_page_renders_and_vfx_controls_persist_without_leaking_background_
              "bg_image_path": "C:\\Users\\Private\\" + attack + ".png",
              "bg_blur": "not-a-number", "bg_dark": "not-a-number"}
     view = ui.element("div")
+    timers = []
     with mock.patch.object(theme.ui, "run_javascript") as javascript, \
-         mock.patch.object(theme.ui, "timer"), \
+         mock.patch.object(theme.ui, "timer",
+                           side_effect=lambda delay, callback, **kwargs: timers.append(callback)), \
          mock.patch.object(settings, "load_prefs", side_effect=lambda: dict(prefs)), \
          mock.patch.object(settings, "save_prefs", side_effect=lambda saved: prefs.update(saved)), \
          mock.patch.object(theme, "load_prefs", side_effect=lambda: dict(prefs)), \
@@ -34,12 +36,18 @@ def test_theme_page_renders_and_vfx_controls_persist_without_leaking_background_
         assert len(toggles) == 7  # Six VFX switches and the background switch.
         first = toggles[0]
         assert "on" not in first._classes  # Persisted off state, not hard-coded True.
+        assert len(timers) >= 6  # Deferred until the NiceGUI client is connected.
+        for callback in timers:
+            callback()
         assert any("no-aurora" in call.args[0] and "var v=false" in call.args[0]
                    for call in javascript.call_args_list)
         click = next(listener.handler for listener in first._event_listeners.values()
                      if listener.type == "click")
         click()
         assert prefs["vfx_aurora_arka_plan"] is True and "on" in first._classes
+        timers[0]()  # A delayed first-render callback must not turn it off.
+        assert "no-aurora" in javascript.call_args.args[0]
+        assert "var v=true" in javascript.call_args.args[0]
         click()
         assert prefs["vfx_aurora_arka_plan"] is False and "on" not in first._classes
         assert any("var v=true" in call.args[0] for call in javascript.call_args_list)

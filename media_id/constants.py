@@ -60,14 +60,18 @@ if sys.platform == 'win32':
 # BÖLÜM 1: YAPILANDIRMA
 # ──────────────────────────────────────────────────────────────
 
-if getattr(sys, 'frozen', False):
-    from nexus_paths import user_root
-    _SCRIPT_DIR = str(user_root())
-else:
-    _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+from nexus_paths import user_root
+
+# Source builds keep their existing media cache under media_id/. Both source
+# and frozen builds read configuration from the same writable root as the UI
+# and manual worker. In beta.8 _CONFIG_DIR was only defined in the non-frozen
+# branch, so importing media_id from the Windows EXE raised NameError here.
+_SCRIPT_DIR = (str(user_root()) if getattr(sys, 'frozen', False)
+               else os.path.dirname(os.path.abspath(__file__)))
+_CONFIG_DIR = str(user_root())
 
 CACHE_FILE    = os.path.join(_SCRIPT_DIR, "anime_context_cache.json")
-CONFIG_FILE   = os.path.join(_SCRIPT_DIR, "translator_config.json")
+CONFIG_FILE   = os.path.join(_CONFIG_DIR, "translator_config.json")
 CACHE_TTL_DAYS = 7          # Kaç gün cache geçerli
 REQUEST_TIMEOUT = 10        # API zaman aşımı (saniye)
 REQUEST_DELAY   = 0.4       # API'lar arası bekleme (rate limit koruması, saniye)
@@ -135,7 +139,7 @@ def _save_cache(cache: dict):
     except Exception as e:
         from nexus_diagnostics import record
         record("worker_error", level="WARNING", stage="media_id", exc=e)
-        print(f"{Fore.YELLOW}[MediaID] Cache yazma hatasi: {e}{Style.RESET_ALL}")
+        print(f"{Fore.YELLOW}[MediaID] Cache yazma hatasi; ayrıntılar gizli{Style.RESET_ALL}")
 
 def _cache_get(title: str) -> dict | None:
     """Cache'den metadata al. Süresi dolmuşsa None döner."""

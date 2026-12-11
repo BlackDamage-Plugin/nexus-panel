@@ -102,7 +102,7 @@ body::after {
     background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(255,255,255,0.012) 2px,rgba(255,255,255,0.012) 4px);
 }
 
-/* Theme-page VFX controls */
+/* ── FIX62: VFX toggle destekleri (theme sayfası ✨ GÖRSEL EFEKTLER) ── */
 body.no-aurora::before{display:none!important}
 body.no-scanline::after{display:none!important}
 body.no-glass *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
