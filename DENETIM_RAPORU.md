@@ -142,3 +142,23 @@ ass_file_reader, offline_db_manager).
   NiceGUI sayfaları çalıştırılıp compile+import seviyesinde doğrulandı).
 - Antigravity proxy uçları (`localhost:8045`) bu ortamda yok — bağlantı testi
   "çalışmıyor" gösterir, beklenen.
+
+---
+
+## FIX69–FIX70 + beta.5 Birleştirme (2026-12-11)
+
+| # | İş | Detay |
+|---|---|---|
+| FIX69 | nicegui sürüm hizalama | `requirements_full.txt` `<3.0` istiyor; ortam 4.1.0 ile testler (2.x yazımı) kırılıyordu → 2.24.2'ye çekildi. 201 pytest +70 unittest yeşile döndü. |
+| FIX70 | `ng_app._notify` slot guard | NiceGUI 2.x background task'ta slot'suz `ui.notify` RuntimeError fırlatıyordu → guard ile atlanır, akış bozulmaz. |
+| — | beta.5 tag'i main'e birleştirildi | 15 çakışma dosyası iki taraf korunarak çözüldü: Inno Setup kurulum hattı (`nexus.iss`, `build_installer`, `release_metadata`, `smoke_installer`), provider guard (`require_provider`/`inspect_response`/`ProviderHalt`), privacy katmanı (hesap/günlük gizleme), beta test paketi. |
+| — | Prompt politikası hizası | `NEVER refuse`/refusal-bypass ve subtitle kontrol kodları prompt'lardan çıkarıldı (beta politikası, Google güvencesi); `{1}` parametrize dil + numbered-prefix korundu. |
+| — | CI | `build-windows.yml` source-check `requirements-test.txt` kuruyor; `publish_release` input'u ile etiketli release. |
+| — | Release | **v0.1.0-beta.6** (main `089c93a`) — `NEXUS-Setup-v0.1.0-beta.6.exe` + `.sha256`. |
+
+**Doğrulama (main):** compileall ✓ · pytest **201 passed** (+62 subtest) · unittest **70 OK** ·
+golden **4/4** · render smoke **12/12** · verify-notes ✓ · check_secrets **324 dosya** ✓ ·
+validate_build_inputs ✓ · ng↔manual kritik default **0 fark**.
+
+**Not:** `v0.1.0-beta.7` (02:37) başka bir oturumun logo hotfix'idir; main'e merge edilmemiş
+(`64b0dbb` main'de değil) — beta.6 güncel işi taşır.
