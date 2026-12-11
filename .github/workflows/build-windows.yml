@@ -5,6 +5,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish a new beta GitHub Release after all Windows install checks pass"
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -21,8 +27,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-test.txt
 
-      - name: Install test dependencies
+      - name: Install source-test dependencies
         run: python -m pip install -r requirements-test.txt
 
       - name: Compile Python sources
@@ -31,6 +39,9 @@ jobs:
       - name: Check runtime worker and build contracts
         run: python -m unittest discover -s tests -v
 
+      - name: Check release metadata and bilingual notes
+        run: python packaging/release_metadata.py --verify-notes
+
       - name: Check required application assets
         run: python packaging/validate_build_inputs.py
 
@@ -38,9 +49,12 @@ jobs:
         run: python packaging/check_secrets.py
 
   build-windows:
-    name: Build portable onedir app
+    name: Build and test Windows setup EXE
     needs: source-check
-    runs-on: windows-latest
+    runs-on: windows-2025
+    outputs:
+      tag: ${{ steps.metadata.outputs.tag }}
+      installer: ${{ steps.metadata.outputs.installer }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -52,6 +66,17 @@ jobs:
           cache: pip
           cache-dependency-path: requirements_full.txt
 
+      - name: Read version from the app
+        id: metadata
+        shell: pwsh
+        run: |
+          $tag = python packaging/release_metadata.py --tag
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = python packaging/release_metadata.py --filename
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "installer=$installer" >> $env:GITHUB_OUTPUT
+
       - name: Install application dependencies
         run: |
           python -m pip install --upgrade pip
@@ -61,19 +86,88 @@ jobs:
       - name: Build PyInstaller onedir bundle
         run: python -m PyInstaller --noconfirm --clean packaging/nexus.spec
 
-      - name: Smoke-test the frozen worker dispatcher
+      - name: Smoke-test frozen Unicode logging, glossary, QA and UI imports
         run: python packaging/smoke_frozen.py
 
-      - name: Create portable archive
-        shell: pwsh
-        run: Compress-Archive -Path "dist/NEXUS/*" -DestinationPath "dist/NEXUS-Portable.zip" -Force
+      - name: Compile versioned Inno Setup EXE and checksum
+        run: python packaging/build_installer.py
 
-      - name: Upload build artifact
+      - name: Install, start HTTP UI, check QA/reports, reinstall and uninstall
+        run: python packaging/smoke_installer.py
+
+      - name: Create separate portable archive
+        shell: pwsh
+        run: |
+          # Added only after compiling setup; never ship this marker in the installer.
+          Set-Content -Path "dist/NEXUS/portable.txt" -Value "NEXUS portable mode: user data stays in the userdata folder beside NEXUS.exe." -Encoding ascii
+          Compress-Archive -Path "dist/NEXUS/*" -DestinationPath "dist/NEXUS-Portable-${{ steps.metadata.outputs.tag }}.zip" -Force
+
+      - name: Upload installer artifact (setup EXE, not the portable ZIP)
         uses: actions/upload-artifact@v4
         with:
-          name: NEXUS-Windows-${{ github.run_number }}
+          name: NEXUS-Setup-${{ steps.metadata.outputs.tag }}
           path: |
-            dist/NEXUS/**
-            dist/NEXUS-Portable.zip
+            dist/${{ steps.metadata.outputs.installer }}
+            dist/${{ steps.metadata.outputs.installer }}.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload portable archive separately
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-Portable-${{ steps.metadata.outputs.tag }}
+          path: dist/NEXUS-Portable-${{ steps.metadata.outputs.tag }}.zip
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    name: Publish bilingual beta prerelease (manual only)
+    needs: build-windows
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.repository == 'BlackDamage-Plugin/nexus-panel'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: nexus-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the exact tested commit
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download tested installer only
+        uses: actions/download-artifact@v4
+        with:
+          name: NEXUS-Setup-${{ needs.build-windows.outputs.tag }}
+          path: dist
+
+      - name: Publish once under a new version tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_TYPE" = branch
+          tag="$(python packaging/release_metadata.py --tag)"
+          filename="$(python packaging/release_metadata.py --filename)"
+          test "$tag" = '${{ needs.build-windows.outputs.tag }}'
+          test "$filename" = '${{ needs.build-windows.outputs.installer }}'
+          python packaging/release_metadata.py --verify-notes
+          (cd dist && sha256sum -c "$filename.sha256")
+          if git ls-remote --exit-code --refs origin "refs/tags/$tag" >/dev/null; then
+            echo "Tag $tag already exists: bump nexus_version.py for the next release." >&2
+            exit 1
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              echo "Could not check existing release tags (exit $status)." >&2
+              exit "$status"
+            fi
+          fi
+          gh release create "$tag" "dist/$filename" "dist/$filename.sha256" \
+            --target "$GITHUB_SHA" --title "NEXUS $tag (Beta)" \
+            --notes-file "docs/releases/$tag.md" --prerelease
