@@ -31,18 +31,17 @@
 
 ## 🪟 Windows kurulum / Windows installation
 
-**🇹🇷** Bu dalda NEXUS logosunu EXE/kısayol/native pencere/favicon'a ekleyen
-**beta.7 adayı** vardır, ancak **henüz yayımlanmadı**. Yayımlanmış beta.5 kurulumunda
-logo düzeltmesi bulunmaz. Main dalındaki ayrı beta.6 GUI/dil değişiklikleri bu adayla
-henüz birleştirilmedi; sürümleri ve kodu uzlaştırmadan yeni kurulum yayımlanmayacak.
-**🇬🇧** This branch has an **unpublished beta.7 candidate** with the NEXUS icon for
-EXE/shortcuts/native window/favicon. The published beta.5 installer does **not** include
-that fix. Separate beta.6 GUI/language changes on main have not been merged here;
-reconcile them before publishing a new installer.
+**🇹🇷** **Beta.7**, beta.5 temelli **NEXUS logosu hotfix'idir**: EXE, kurulum,
+masaüstü/Başlat kısayolu, native pencere ve favicon için sağlanan logo paketlenir.
+Beta.5 yayımlaması değişmez. Main dalında ayrı geliştirilen beta.6 GUI/dil değişiklikleri
+**bu pakete birleştirilmedi**; bunlara ihtiyacınız varsa beta.7'yi onların yerini alan
+bir sürüm saymayın.
+**🇬🇧** **Beta.7 is an icon hotfix based on beta.5**, branding the EXE, installer,
+shortcuts, native window and favicon. The beta.5 release is unchanged. Separate beta.6
+GUI/language changes on main have **not** been merged; do not assume this build contains them.
 
 **🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-yayımlanmış `NEXUS-Setup-v0.1.0-beta.5.exe` dosyasını indirin. **Bu eski sürümde logo
-düzeltmesi yoktur.** Setup.exe gerçek kurulumdur;
+`NEXUS-Setup-v0.1.0-beta.7.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
 `NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
 özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
 arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
@@ -51,25 +50,24 @@ Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştır
 sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.5.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.7.exe -Algorithm SHA256
 ```
 
-**🇬🇧** The published `NEXUS-Setup-v0.1.0-beta.5.exe` is available from
-[GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases), but it
-**does not include this icon fix**. This Setup.exe is the installer;
-`NEXUS-Portable-*.zip` is a separate uninstalled archive.
+**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.7.exe` from
+[GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
+This Setup.exe is the installer; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
 Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
 then test the UI, live model list, a subtitle and its report using your own API key or local proxy.
 This unsigned beta may trigger Windows SmartScreen: verify the source and published SHA-256
 checksum before running it.
 
-**🇹🇷 Logolu aday yayımlandıktan sonra:** Masaüstü simgesi isteğe bağlıdır; kurulumda
-**Masaüstü simgesi oluştur** seçeneğini işaretleyin. Eski görev çubuğu sabitlemesinde logo
-önbellekte kalırsa sabitlemeyi kaldırıp yeni NEXUS kısayolunu tekrar sabitleyin.
-**🇬🇧 After the icon-fix candidate is published:** Select the optional **Create desktop
-icon** setup task. If an old pinned taskbar shortcut still shows a cached icon, unpin it
-and pin the new NEXUS shortcut. Candidate Windows CI checks the EXE/shortcut icon resources
-and favicon, but cannot visually verify the native window or taskbar on your desktop.
+**🇹🇷 Logo/kısayol:** Masaüstü simgesi isteğe bağlıdır; kurulumda **Masaüstü simgesi
+oluştur** seçeneğini işaretleyin. Eski görev çubuğu sabitlemesinde logo önbellekte kalırsa
+sabitlemeyi kaldırıp yeni NEXUS kısayolunu tekrar sabitleyin.
+**🇬🇧 Icon/shortcut:** Select the optional **Create desktop icon** setup task. If an old
+pinned taskbar shortcut still shows a cached icon, unpin it and pin the new NEXUS shortcut.
+Windows CI checks EXE/shortcut icon resources and the favicon, but cannot visually verify
+the native window or taskbar on your desktop.
 
 **🇹🇷 Çevrimdışı ilk test:** Raporlar & QA sayfasında var olan küçük bir ASS/SRT/VTT
 altyazıyı seçin, QA Çalıştır'a basın ve Yenile ile raporu açın; bu adım API anahtarı
