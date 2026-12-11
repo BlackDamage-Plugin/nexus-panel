@@ -31,17 +31,19 @@
 
 ## 🪟 Windows kurulum / Windows installation
 
-**🇹🇷** **Beta.7**, beta.5 temelli **NEXUS logosu hotfix'idir**: EXE, kurulum,
-masaüstü/Başlat kısayolu, native pencere ve favicon için sağlanan logo paketlenir.
-Beta.5 yayımlaması değişmez. Main dalında ayrı geliştirilen beta.6 GUI/dil değişiklikleri
-**bu pakete birleştirilmedi**; bunlara ihtiyacınız varsa beta.7'yi onların yerini alan
-bir sürüm saymayın.
-**🇬🇧** **Beta.7 is an icon hotfix based on beta.5**, branding the EXE, installer,
-shortcuts, native window and favicon. The beta.5 release is unchanged. Separate beta.6
-GUI/language changes on main have **not** been merged; do not assume this build contains them.
+**🇹🇷** **Beta.8**, her şeyin birleştiği sürümdür: main'deki GUI/dil senkron
+onarımları (FIX1–70, tema sayfası crash fix'i dahil), beta.5'in sağlayıcı
+durdurma/gizlilik korumaları ve beta.7 **NEXUS logosu hotfix'i** (EXE, kurulum,
+masaüstü/Başlat kısayolu, native pencere ve favicon) tek pakette. Beta.5
+yayımlaması değişmez.
+**🇬🇧** **Beta.8 is the fully merged release**: main's GUI/language sync fixes
+(FIX1–70, including the theme-page crash fix), beta.5's provider-stop and privacy
+protections, and beta.7's **NEXUS icon hotfix** (EXE, installer, Start/desktop
+shortcut, native window and favicon) in one package. The beta.5 release remains
+unchanged.
 
 **🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-`NEXUS-Setup-v0.1.0-beta.7.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
+`NEXUS-Setup-v0.1.0-beta.8.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
 `NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
 özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
 arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
@@ -50,10 +52,10 @@ Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştır
 sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.7.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.8.exe -Algorithm SHA256
 ```
 
-**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.7.exe` from
+**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.8.exe` from
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
 This Setup.exe is the installer; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
 Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
