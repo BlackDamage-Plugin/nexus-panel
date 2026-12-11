@@ -193,11 +193,9 @@ def build_translate():
                     f'<span style="font-size:10px;color:{meta["color"]};font-weight:700">'
                     f'{meta["icon"]} Aktif sağlayıcı: {meta["label"]}</span>'
                 )
-            for pid, panel in _config_panels.items():
-                try:
-                    panel.set_visibility(pid == active)
-                except Exception:
-                    pass
+            # Keep every provider's configuration visible. Selecting a provider
+            # changes the active model route only; it must never hide settings
+            # for the other services.
 
         with ui.element("div").classes("card").style("padding:12px 16px;margin-bottom:2px"):
             ui.html('<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;'
