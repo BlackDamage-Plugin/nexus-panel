@@ -137,7 +137,7 @@ def build_translate():
         _ol_orange  = "#f59e0b"
 
         PROVIDER_UI = [
-            {"id": "openrouter",      "icon": "🌐", "label": "OpenRouter",     "color": _or_blue,   "desc": "Ücretsiz/ücretli modeller"},
+            {"id": "openrouter",      "icon": "🌐", "label": "OpenRouter",     "color": _or_blue,   "desc": "Ücretsiz / ücretli keyler"},
             {"id": "antigravity",     "icon": "⚡", "label": "Antigravity",    "color": _ag_magenta, "desc": "Yerel proxy · canlı katalog"},
             {"id": "google",          "icon": "🔷", "label": "Google Gemini",  "color": _gg_blue,   "desc": "AI Studio (Gemini API)"},
             {"id": "openai_compatible","icon": "🧩", "label": "OpenAI Uyumlu", "color": _oa_green,  "desc": "Özel endpoint / tüm API'ler"},
@@ -336,7 +336,7 @@ def build_translate():
             # wire clicks
             for _meta in PROVIDER_UI:
                 _pid = _meta["id"]
-                async def _mk_click(e, p=_pid):
+                async def _mk_click(e=None, p=_pid):
                     await _switch_provider(p)
                 _prov_cards[_pid].on("click", _mk_click)
 
@@ -711,21 +711,32 @@ def build_translate():
                         provider = _active_prov[0]
                         options = _catalogs.get(provider, ())
                         # with dict options NiceGUI may emit the key as value
-                        if value not in options:
-                            # try to resolve by display name
-                            match = None
-                            for mid in options:
-                                if display_model_name(mid) == label or mid == label:
-                                    match = mid
-                                    break
+                        # A queued event from the previous provider can carry a
+                        # stale display label even when its numeric value happens
+                        # to be valid in the new provider's catalog. Trust the
+                        # label in that case, and restore the provider's saved
+                        # choice when it cannot be resolved.
+                        label_matches_value = (
+                            label is None
+                            or label == value
+                            or (isinstance(options, dict) and options.get(value) == label)
+                        )
+                        if value not in options or not label_matches_value:
+                            match = next((mid for mid in options
+                                          if display_model_name(mid) == label or mid == label), None)
                             if match:
                                 model_sel.set_value(match)
                                 value = match
+                            else:
+                                if value is not None or label is not None:
+                                    model_sel.set_value(preferred_model(
+                                        provider, options, prefs, load_trans_cfg()))
+                                return  # Includes programmatic clears and stale client events.
                         if value not in options:
                             if value is not None:
                                 model_sel.set_value(preferred_model(
                                     provider, options, prefs, load_trans_cfg()))
-                            return  # Includes programmatic clears and stale client events.
+                            return
                         remember_model(prefs, provider, value)
                         if provider == "antigravity":
                             prefs["simple_mode"] = False
