@@ -25,6 +25,14 @@ def build_translate():
     if "log_q" not in state or state["log_q"] is None:
         state["log_q"] = _q_mod.Queue()
 
+    # FIX55: _lq daha önce SADECE do_start içinde tanımlıydı — ama _proc_done_watcher
+    # da (SIRADAKI akışı + [RAPORLAR] kopyalama mesajları) _lq çağırıyordu → NameError:
+    # hem "raporlar kopyalandı" bildirimi kayboluyordu hem timer hata basıyordu.
+    def _lq(msg):
+        _q = state.get("log_q")
+        if _q:
+            _q.put(msg)
+
     # ── Quasar ve özel bileşenler — tema renkleriyle uyumlu CSS ────────────────
     ui.add_head_html("""<style>
     /* ── Dropdown menu ── */
@@ -289,9 +297,22 @@ def build_translate():
                 with ui.element("div"):
                     ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_green};margin-bottom:6px">🌍 DİL SEÇİMİ</div>')
                     with ui.element("div").style("display:grid;grid-template-columns:1fr 20px 1fr;gap:6px;align-items:center"):
-                        src_sel = ui.select(["English","Japanese","Korean","Chinese"], value=prefs.get("source_lang","English"), label="Kaynak").style("width:100%")
+                        # 12 destekli dil — lang_registry'den gelir (sözlükler + dedektör hazır)
+                        try:
+                            from lang_registry import gui_options_en, resolve_code as _rlc
+                            _SRC_LANGS = list(gui_options_en(for_target=False).values())
+                            _TGT_LANGS = list(gui_options_en(for_target=True).values())
+                        except Exception:
+                            _SRC_LANGS = ["English","Japanese","Korean","Chinese","Turkish","German","French","Spanish","Portuguese","Italian","Russian","Arabic"]
+                            _TGT_LANGS = ["Turkish","English","German","French","Spanish","Portuguese","Italian","Russian","Arabic","Japanese","Korean","Chinese"]
+                            def _rlc(v, d="tr"): return d
+                        _src_val = prefs.get("source_lang","English")
+                        _tgt_val = prefs.get("target_lang","Turkish")
+                        if _src_val not in _SRC_LANGS: _src_val = "English"
+                        if _tgt_val not in _TGT_LANGS: _tgt_val = "Turkish"
+                        src_sel = ui.select(_SRC_LANGS, value=_src_val, label="Kaynak").style("width:100%")
                         ui.html('<div style="text-align:center;color:#555;padding-top:14px;font-size:14px">→</div>')
-                        tgt_sel = ui.select(["Turkish","English","German","French","Spanish"], value=prefs.get("target_lang","Turkish"), label="Hedef").style("width:100%")
+                        tgt_sel = ui.select(_TGT_LANGS, value=_tgt_val, label="Hedef").style("width:100%")
                     def on_src_change(e):
                         from ng_config import save_prefs as _sp
                         v = e.args if isinstance(e.args, str) else src_sel.value
@@ -300,11 +321,8 @@ def build_translate():
                         from ng_config import save_prefs as _sp
                         v = e.args if isinstance(e.args, str) else tgt_sel.value
                         if not v: return
-                        _lang_iso = {"Turkish":"tr","English":"en","German":"de",
-                                     "French":"fr","Spanish":"es","Japanese":"ja",
-                                     "Korean":"ko","Chinese":"zh"}
                         prefs["target_lang"] = v
-                        prefs["target_language_code"] = _lang_iso.get(v, "tr")
+                        prefs["target_language_code"] = _rlc(v, "tr")
                         _sp(prefs)
                     src_sel.on("update:model-value", on_src_change)
                     tgt_sel.on("update:model-value", on_tgt_change)
@@ -576,15 +594,20 @@ def build_translate():
                     ("simple_mode",            "⚡ Basit Mod",             True),
                     # ── Yeni eklenenler ──
                     ("rescue_pass",              "🚑 Kurtarma Geçişi",        True),
-                    ("smart_merge",              "🔀 Akıllı Birleştir",        True),
+                    ("smart_merge",              "🔀 Akıllı Birleştir",       True),
                     ("use_song_lyrics_pass",     "🎵 Şarkı Geçişi",            True),
                     ("translate_song_lyrics",    "🎶 Şarkı Çevir",             True),
                     ("use_karaoke_collapse",     "🎤 Karaoke Birleştir",       True),
                     ("use_style_suffix_detection","🏷 Stil Soneki Tespiti",  True),
                     ("translate",                "🔤 Çeviriyi Etkinleştir",     True),
-                    ("hentai_glossary",          "🔞 Yetişkin Sözlük",        False),
+                    ("hentai_glossary",          "🔞 Yetişkin Sözlük",        True),
                     ("force_no_style",           "📹 Sadece İçerik Analizi",    False),
                     ("ignore_song_style_for_romaji", "🎵 Romaji Stil Yoksay", False),
+                    # ── QA / Güvenlik seçenekleri (çeviri sonrası + hata yönetimi) ──
+                    ("qa_rescue_pass",           "🩺 QA Kurtarma Geçişi",     True),
+                    ("qa_rescue_signs",          "✍️ QA İmza Kurtarma",        True),
+                    ("fail_safe_translation",    "🛑 Fail-Safe (Batch Durdur)", False),
+                    ("hstream_mode",             "📥 HStream Hız Modu",       False),
                 ]
                 _act_s = "display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;cursor:pointer;transition:all 0.2s;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--accent1) 20%,transparent);border:1px solid color-mix(in srgb,var(--accent1) 55%,transparent);color:var(--accent1)"
                 _ina_s = f"display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;cursor:pointer;transition:all 0.2s;font-size:12px;font-weight:600;background:{_panel};border:1px solid {_border};color:{_muted}"
@@ -614,9 +637,9 @@ def build_translate():
                 with ui.element("div").style("display:flex;flex-direction:column;gap:4px;min-width:200px"):
                     with ui.element("div").style("display:flex;justify-content:space-between;margin-bottom:2px"):
                         ui.html(f'<span style="font-size:10px;font-weight:700;color:{_purple}">📦 BYTE BATCH</span>')
-                        mbb_lbl = ui.label(str(prefs.get("max_byte_batch", 2000))).style(
+                        mbb_lbl = ui.label(str(prefs.get("max_byte_batch", 1500))).style(
                             f"font-size:12px;font-weight:800;color:{_purple}")
-                    mbb_sl = ui.slider(min=500, max=6000, step=500, value=prefs.get("max_byte_batch", 2000)).style("width:200px")
+                    mbb_sl = ui.slider(min=500, max=6000, step=500, value=prefs.get("max_byte_batch", 1500)).style("width:200px")
                     def on_mbb_change(e):
                         from ng_config import save_prefs as _sp5
                         v = int(e.args); mbb_lbl.set_text(str(v))
@@ -634,6 +657,13 @@ def build_translate():
                         from ng_config import save_prefs as _sp6
                         v = int(e.args); mrt_lbl.set_text(str(v))
                         prefs["max_retries"] = v; _sp6(prefs)
+                        # FIX2: çift-yaz — pipeline/runtime load_config'tan tcfg okur;
+                        # settings alanıyla aynı mağaza (batch_size kalıbı).
+                        try:
+                            from ng_config import load_trans_cfg as _l6, save_trans_cfg as _s6
+                            _tc6 = _l6(); _tc6["max_retries"] = v; _s6(_tc6)
+                        except Exception:
+                            pass
                     mrt_sl.on("update:model-value", on_mrt_change)
 
                 # line_merge_mode dropdown
@@ -650,6 +680,68 @@ def build_translate():
                         v = e.args if isinstance(e.args, str) else lmm_sel.value
                         if v: prefs["line_merge_mode"] = v; _sp7(prefs)
                     lmm_sel.on("update:model-value", on_lmm_change)
+
+        # ── 3b2. MEDYA BAĞLAMI (Manuel) — başlık/sezon/bölüm sabitleme ─────────
+        # Kod tarafında okunan ama GUI'den girilemeyen bağlam anahtarları:
+        # series_title, season, episode (+ season_number/episode_number rapor için).
+        # "Sabitle" derseniz otomatik tespit (TMDB/bağlam) bu alanlara dokunmaz.
+        with ui.element("div").classes("card").style("padding:12px 16px"):
+            ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{C["CYAN"]};margin-bottom:8px">🎬 MEDYA BAĞLAMI (Manuel)</div>')
+            with ui.element("div").style("display:grid;grid-template-columns:1.6fr 0.7fr 0.7fr 1.3fr auto;gap:10px;align-items:end"):
+                def _ctx_field(label, key, placeholder, width="100%"):
+                    with ui.element("div").style("display:flex;flex-direction:column;gap:4px"):
+                        ui.html(f'<span style="font-size:10px;font-weight:700;color:{C["MUTED"]}">{label}</span>')
+                        _cur = prefs.get(key) or ""
+                        inp = ui.input(value=str(_cur) if _cur != "" else "",
+                                       placeholder=placeholder).style(f"width:{width}")
+                    return inp
+                mb_title  = _ctx_field("BAŞLIK (Seri/Anime)", "series_title", "örn. Fullmetal Alchemist")
+                mb_season = _ctx_field("SEZON", "season", "1")
+                mb_ep     = _ctx_field("BÖLÜM", "episode", "5")
+                mb_stl    = _ctx_field("SEZON ADI", "season_title", "örn. Sezon 2 / Final")
+                with ui.element("div").style("display:flex;gap:6px;padding-bottom:2px"):
+                    def _save_ctx():
+                        from ng_config import save_prefs as _spc
+                        _t = (mb_title.value or "").strip()
+                        if _t:
+                            prefs["series_title"] = _t
+                            prefs["media_title"] = _t       # yükleme tarafında media_title önce bakar
+                        else:
+                            prefs.pop("series_title", None)
+                        for _inp, _keys in ((mb_season, ("season", "season_number")),
+                                            (mb_ep, ("episode", "episode_number"))):
+                            _v = (_inp.value or "").strip()
+                            for _k in _keys:
+                                if _v == "":
+                                    prefs.pop(_k, None)
+                                else:
+                                    try:
+                                        prefs[_k] = int(_v)
+                                    except ValueError:
+                                        prefs[_k] = _v
+                        # FIX5: sezon adı (rapor/glossary Katman 0 başlığı)
+                        _stlv = (mb_stl.value or "").strip()
+                        if _stlv:
+                            prefs["season_title"] = _stlv
+                        else:
+                            prefs.pop("season_title", None)
+                        # Otomatik tepsit bu alanlara dokunmasın (elle sabitleme)
+                        if _t or (mb_season.value or "").strip() or (mb_ep.value or "").strip() or _stlv:
+                            prefs["ctx_manual"] = True
+                        _spc(prefs)
+                        ui.notify("Medya bağlamı kaydedildi — otomatik tespit bu alanları ezmez ✅", type="positive")
+                    def _reset_ctx():
+                        from ng_config import save_prefs as _spc
+                        for _k in ("series_title", "season", "episode", "season_title",
+                                   "season_number", "episode_number", "ctx_manual"):
+                            prefs.pop(_k, None)
+                        prefs.pop("media_title", None)  # sonraki dosyada otomatik yeniden bulsun
+                        mb_title.set_value(""); mb_season.set_value(""); mb_ep.set_value(""); mb_stl.set_value("")
+                        _spc(prefs)
+                        ui.notify("Otomatik moda dönüldü — tespit yeniden etkin", type="info")
+                    nbtn("📌 Sabitle", click=_save_ctx, size="sm")
+                    nbtn("🤖 Otomatik", click=_reset_ctx, size="sm", variant="ghost")
+            ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:6px">Otomatik tespit (TMDB/bağlam) başlığı, sezon/bölümü ve sezon adını doldurur; <b>Sabitle</b> derseniz bu değerler korunur — çeviri raporu, glossary ve bölüm bağlamı bu alanları kullanır.</div>')
 
         # ── 3c. ÇIKTI FORMAT + DOSYA ARASI GECİKME ──────────────────────────────
         with ui.element("div").classes("card").style("padding:10px 16px"):
@@ -1379,8 +1471,9 @@ def build_translate():
             _render_ag_logs()
 
         def _trigger_fetch_ag_logs():
-            import asyncio
-            asyncio.create_task(_fetch_ag_logs())
+            # FIX67: UI context'i koru (slot/_acc_select/_render_ag_logs için)
+            from nicegui import background_tasks as _bt
+            _bt.create(_fetch_ag_logs(), name='fetch_ag_logs', context=_acc_select)
 
         def _clear_ag_logs():
             """Antigravity proxy loglarını temizler."""

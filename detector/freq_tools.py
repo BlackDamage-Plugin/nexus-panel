@@ -145,6 +145,19 @@ def _load_ext_databases():
     _MAX_EN_COUNT = max(_ENGLISH_FREQ.values()) if _ENGLISH_FREQ else 1
     _MAX_TR_COUNT = max(_TURKISH_FREQ.values()) if _TURKISH_FREQ else 1
 
+    # FIX21: ASCII katlama aliasları — 'dunya'→'dünya', 'cok'→'çok' gibi.
+    # ASCII yazılmış Türkçe (ozel karakter olmadan) TR frekans DB'de bulunamıyordu
+    # → 'Bu dünyan' İngilizce sayılıp çevriliyordu.
+    if _TURKISH_FREQ:
+        _TR_FOLD = {'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'i̇': 'i'}
+        for _k in list(_TURKISH_FREQ.keys()):
+            _folded = _k
+            for _a, _b in _TR_FOLD.items():
+                _folded = _folded.replace(_a, _b)
+            if _folded != _k and _folded not in _TURKISH_FREQ:
+                _TURKISH_FREQ[_folded] = _TURKISH_FREQ[_k]
+        _MAX_TR_COUNT = max(_TURKISH_FREQ.values()) if _TURKISH_FREQ else 1
+
     # Yeni: Anime isim DB
     _ANIME_NAMES = _load_gz(_DATA_DIR / 'anime_names.txt.gz')
 

@@ -226,15 +226,23 @@ def _load_manami() -> Dict:
 
 
 def _invalidate_cache():
-    global _anidb_cache, _manami_cache, _tmdb_movie_cache, _tmdb_tv_cache
-    global _imdb_basics_cache, _imdb_akas_cache, _wiki_chars_cache
-    _anidb_cache       = None
-    _manami_cache      = None
-    _tmdb_movie_cache  = None
-    _tmdb_tv_cache     = None
-    _imdb_basics_cache = None
-    _imdb_akas_cache   = None
-    _wiki_chars_cache  = None
+    # FIX47: Bu fonksiyon eskiden SADECE anime_db namespace'ini sıfırlıyordu.
+    # Her modül `from offline_db.constants import *` ile cache'leri KENDİ
+    # namespace'ine kopyalar (star-import rebinding'i modülleri ayırır) →
+    # media_db/characters loaderları bayat cache'i okumaya devam ediyordu.
+    # Tüm ilgili namespace'lerde sıfırla.
+    _cache_names = (
+        '_anidb_cache', '_manami_cache', '_tmdb_movie_cache', '_tmdb_tv_cache',
+        '_imdb_basics_cache', '_imdb_akas_cache', '_wiki_chars_cache', '_wiki_entities_cache',
+    )
+    import offline_db.constants as _C
+    import offline_db.anime_db  as _A
+    import offline_db.media_db  as _M
+    import offline_db.characters as _H
+    for _mod in (_C, _A, _M, _H):
+        for _n in _cache_names:
+            if hasattr(_mod, _n):
+                setattr(_mod, _n, None)
 
 
 # ───────────────────────────────────────────────────────────────

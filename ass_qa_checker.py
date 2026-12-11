@@ -60,6 +60,32 @@ except Exception:
     _VER_OK = False
     _verify_tr = None
 
+
+# ── Hedef dil desteği: QA artık seçili hedef dili kontrol eder ─────────────
+# (Eski davranış: sabit Türkçe. Artık prefs.target_language_code ne ise o.)
+_TARGET_LANG = "tr"
+
+
+def _set_target_lang(code) -> None:
+    """QA'nın bakacağı hedef dili ayarla (ISO kod veya ad — ikisi de olur)."""
+    global _TARGET_LANG
+    try:
+        from lang_registry import resolve_code
+        _TARGET_LANG = resolve_code(code, "tr")
+    except Exception:
+        _TARGET_LANG = "tr"
+
+
+def _tgt_score(text: str) -> float:
+    """Metnin hedef dil skoru (0-1). Türkçe için eski kalibre skor korunur."""
+    if _TARGET_LANG == "tr":
+        return _turkish_score(text)
+    try:
+        from lang_detector import language_score
+        return language_score(text, _TARGET_LANG)
+    except Exception:
+        return 0.5
+
 try:
     from subtitle_processor import is_song_style_name as _song_style_fn
     _SONG_OK = True
@@ -361,19 +387,29 @@ def _is_proper_noun_line(raw: str) -> bool:
 
 
 def _is_turkish_ev(text: str, style: str, pn: set, phrases: frozenset = None) -> bool:
+    """
+    Metin HEDEF DİLDE mi (çevrilmiş sayılır)?
+    Hedef Türkçe ise eski Türkçe sinyalleri korunur; başka dil ise
+    lang_detector ile o dil kontrol edilir.
+    """
     raw = _strip(text)
     if not raw: return True
-    if re.search(r'[ğşçöüıİĞŞÇÖÜ]', raw): return True  # Turkce ozel karakter
+    if _TARGET_LANG == "tr" and re.search(r'[ğşçöüıİĞŞÇÖÜ]', raw):
+        return True  # Turkce ozel karakter
     if _is_proper_noun_line(raw): return True
     if _all_pnouns(raw, pn, phrases): return True
     if _rom_style_jp(style): return True
     if _is_romaji_sentence(raw): return True
-    # Ozel karakter icermeyen yaygin Turkce kelimeleri kontrol et
-    words_lc = [w.lower() for w in re.findall(r'[a-zA-Z]+', raw) if len(w) >= 2]
-    if words_lc and all(w in _TR_COMMON_WORDS or w in pn for w in words_lc):
-        return True
-    sc = _turkish_score(raw)
-    th = 0.12 if len(raw.split()) <= 2 else 0.18
+    if _TARGET_LANG == "tr":
+        # Ozel karakter icermeyen yaygin Turkce kelimeleri kontrol et
+        words_lc = [w.lower() for w in re.findall(r'[a-zA-Z]+', raw) if len(w) >= 2]
+        if words_lc and all(w in _TR_COMMON_WORDS or w in pn for w in words_lc):
+            return True
+        sc = _turkish_score(raw)
+        th = 0.12 if len(raw.split()) <= 2 else 0.18
+    else:
+        sc = _tgt_score(raw)
+        th = 0.30 if len(raw.split()) <= 2 else 0.40
     return sc >= th
 
 
@@ -399,6 +435,13 @@ def run_qa_rescue_pass(
     """
     if pysubs2_subs is None:
         return {}
+
+    # Hedef dil: prefs'tan (çok dilli QA desteği)
+    try:
+        _set_target_lang(prefs.get('target_language_code')
+                         or prefs.get('target_lang') or 'tr')
+    except Exception:
+        _set_target_lang('tr')
 
     _title = anime_title or prefs.get('media_title', '') or ''
     pn      = _load_pnouns(_title)
@@ -508,7 +551,7 @@ def run_qa_rescue_pass(
         # ─────────────────────────────────────────────────────────────────────
 
         if not _is_turkish_ev(text, style, pn, phrases):
-            sc = _turkish_score(raw)
+            sc = _tgt_score(raw)
             candidates_untr.append((ev, raw))
             qa_untranslated_report.append({
                 'start': str(ev.start), 'style': style,
@@ -765,7 +808,7 @@ if __name__ == '__main__':
         _raw = _strip(_text)
         if not _raw or _all_pnouns(_raw, _pn, _phrases): continue
         if not _is_turkish_ev(_text, _style, _pn, _phrases):
-            _untr.append({'start':str(_ev.start),'style':_style,'text':_text[:120],'score':round(_turkish_score(_raw),3)})
+            _untr.append({'start':str(_ev.start),'style':_style,'text':_text[:120],'score':round(_tgt_score(_raw),3)})
 
     _report.set_qa_untranslated(_untr)
     _report.set_qa_signs_missed(_signs)

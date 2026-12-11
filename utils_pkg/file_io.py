@@ -4,6 +4,12 @@ utils_pkg/file_io.py
 Dosya ve ffmpeg.
 """
 import os, re, sys, json, subprocess, platform
+# FIX50: time ve log_error hiç import edilmemişti:
+#  - run_ffmpeg_process ilk satırında time.time() → NameError (ffmpeg kurulu sistemlerde)
+#  - save_as_vtt/safe_rename/safe_remove/save_metadata_to_text hata yolları
+#    log_error çağırıyordu → NameError (graceful logging yerine çökme)
+import time
+from utils_pkg.text import log_error  # (text → file_io döngüsü yok)
 
 def save_as_vtt(events, output_path):
     """ASS event listesini WebVTT formatında kaydeder."""

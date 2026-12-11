@@ -405,15 +405,11 @@ def fetch_tmdb_cast(
 
 
 
-def _fetch_potterdb(verbose: bool = True) -> bool:
-    return True
-
-
-def _fetch_swapi(verbose: bool = True) -> bool:
-    return True
-
-def _fetch_lotr(verbose: bool = True) -> bool:
-    return True
-
-def _fetch_marvel(verbose: bool = True) -> bool:
-    return True
+# FIX45: Buradaki 4 STUB ('return True') modülün SONUNDA tanımlandığı için
+# GERÇEK _fetch_lotr/_fetch_marvel implementasyonlarını gölgeliyordu ve
+# _fetch_potterdb/_fetch_swapi'nin gerçek implementasyonu hiç yoktu
+# (onlar tmdb_cast.py'de). fetch_franchise_terms → True dönüyordu;
+# builder.py:333 franchise.get(...) → AttributeError → sessizce atlanıyordu.
+# Harry Potter / Star Wars / LOTR / Marvel franchise verileri HİÇ çalışmıyordu.
+from offline_db.tmdb_cast import _fetch_potterdb, _fetch_swapi  # gerçek implementasyon
+# (LOTR/Marvel gerçek implementasyonları dosyanın ÜSTÜNDE — bu stub'lar silindi)

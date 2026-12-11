@@ -164,9 +164,8 @@ def _fetch_swapi(verbose: bool = False) -> dict:
 
 
 
-def _tmdb_api_key() -> str:
-    return ''
-
-
-def fetch_tmdb_cast(tmdb_id: str, media_type: str = 'movie') -> List[str]:
-    return []
+# FIX46: Buradaki STUB'lar ('return '' / return []') GERÇEK implementasyonları
+# franchise.py'deki (_tmdb_api_key / fetch_tmdb_cast) gölgeliyordu;
+# offline_db/__init__ bu isimleri BURADAN import ettiği için
+# glossary/builder.py:389 TMDB cast zenginleştirme hep [] alıyordu.
+# Gerçek implementasyonlar franchise.py'de — __init__ oradan import ediyor.

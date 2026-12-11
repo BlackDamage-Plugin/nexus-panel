@@ -772,6 +772,9 @@ def build_glossary():
                 import os as _os
                 # series_glossary.json mtime
                 _m1 = _os.path.getmtime(GLOSSARY_FILE) if _os.path.exists(GLOSSARY_FILE) else 0.0
+                # FIX54: _m2 hiç initialize edilmediği için döngüdeki ilk karşılaştırma
+                # NameError fırlatıyordu → except:pass yutuyordu → izleyici tamamenölüydü.
+                _m2 = 0.0
                 # termbase/ klasörü — *_base.json dosyaları
                 _tb_dir = _os.path.join(PARENT_DIR, "termbase")
                 _tb_count = 0

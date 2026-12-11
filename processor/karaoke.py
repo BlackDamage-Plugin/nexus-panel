@@ -19,9 +19,25 @@ except ImportError:
     def _rom_classify_group(syls, style='', merged=''): return ('uncertain', 0.5, 'no_detector')
 
 try:
-    from romaji_filter import is_romaji_sentence_v2 as _is_romaji_sentence_v2
+    # FIX28: 'is_romaji_sentence_v2' diye bir fonksiyon YOK (romaji/filter.py'de
+    # ad 'is_romaji_sentence') — bayat isim ImportError → Katman-2 kanwadict
+    # doğrulaması sessizce devre dışı kalıyordu.
+    from romaji_filter import is_romaji_sentence as _is_romaji_sentence_v2
 except ImportError:
     _is_romaji_sentence_v2 = None
+
+# FIX16: _collapse_and_translate_karaoke bu sabitleri kullanıyordu ama hiç
+# import EDİLMEMİŞTİ → kara-stili satırı olan dosyada AttributeError →
+# tüm dosya işleme çöküyordu. song_detect kaynağından alınıyor.
+try:
+    from processor.song_detect import (
+        _SONG_TAG_RE, _SONG_TR_CHARS, _SONG_PREFIX_RE, _DRAW_CMD_RE,
+    )
+except ImportError:
+    _SONG_TAG_RE   = re.compile(r'\{[^}]*\}')
+    _SONG_TR_CHARS = set('ğşçöüıİĞŞÇÖÜ')
+    _SONG_PREFIX_RE = re.compile(r'(?:^\d+[.)]\s+|\[L\d+\]\s*)', re.MULTILINE)
+    _DRAW_CMD_RE   = re.compile(r'\b(?:m|l|b|s|p|c|n)\s+-?\d+\s+-?\d+', re.IGNORECASE)
 
 try:
     from processor.style_detect import (
@@ -438,7 +454,7 @@ def _collapse_and_translate_karaoke(structured_events, translator,
             # lyrics_system_prompt tüm gruplar cache hit ise None olabilir — fallback oluştur
             _lsp = lyrics_system_prompt or (
                 f"You are an anime song lyric translator. Translate the following song lines "
-                f"to natural, poetic Turkish. Context: {ctx_str}. "
+                f"to natural, poetic {translator.config.get('target_lang', 'Turkish')}. Context: {ctx_str}. "
                 "Return ONLY the translated lines, one per line. Do not add explanations."
             )
             translator.config['system_prompt'] = _lsp

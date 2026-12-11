@@ -249,7 +249,11 @@ def classify_line(
     if _pos_m:
         try:
             _px, _py = float(_pos_m.group(1)), float(_pos_m.group(2))
-            _margin = 50  # 50px tolerans (gercek sign'lar cok nadiren sinira bu kadar yakin olur)
+            # FIX18: 50→250px tolerans — test spec'i (Off-screen sign → translate_sign)
+            # \pos(960,-200) gibi hafif ekrandan taşımları ATLAMALI. Asimetrik risk:
+            # görünür bir sign'ı atlamak (eksik çeviri) > görünmeyeni çevirmek (boş API).
+            # Gerçek çöp koordinatlar (-500 / 9999) hâlâ yakalanır.
+            _margin = 250
             if (_px < -_margin or _py < -_margin
                     or _px > play_res_x + _margin
                     or _py > play_res_y + _margin):

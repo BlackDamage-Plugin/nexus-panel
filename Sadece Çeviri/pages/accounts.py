@@ -101,8 +101,11 @@ def build_accounts():
         _body.refresh()
 
     def _trigger_fetch_accounts():
-        import asyncio
-        asyncio.create_task(_fetch_accounts())
+        # FIX67: NiceGUI background_tasks.create — UI context'i (slot/client)
+        # task boyunca korunur; düz asyncio.create_task slot hatası veriyordu
+        # ("The current slot cannot be determined..." → liste hiç dolmuyordu).
+        from nicegui import background_tasks as _bt
+        _bt.create(_fetch_accounts(), name='fetch_accounts', context=_body)
 
     # Toggle proxy status
     def _toggle_proxy(account_id):
@@ -116,7 +119,7 @@ def build_accounts():
             )
             _ur.urlopen(_req, timeout=3)
             ui.notify("Proxy durumu güncellendi", type="positive")
-            _fetch_accounts()
+            _trigger_fetch_accounts()
         except Exception as _e:
             ui.notify(f"Proxy değiştirilemedi: {_e}", type="negative")
 
@@ -134,7 +137,7 @@ def build_accounts():
             )
             _ur.urlopen(_req, timeout=3)
             ui.notify("Aktif hesap değiştirildi", type="positive")
-            _fetch_accounts()
+            _trigger_fetch_accounts()
         except Exception as _e:
             ui.notify(f"Hesap değiştirilemedi: {_e}", type="negative")
 
@@ -149,7 +152,7 @@ def build_accounts():
             )
             _ur.urlopen(_req, timeout=3)
             ui.notify("Hesap kotası güncellendi", type="positive")
-            _fetch_accounts()
+            _trigger_fetch_accounts()
         except Exception as _e:
             ui.notify(f"Kota güncellenemedi: {_e}", type="negative")
 
@@ -165,7 +168,7 @@ def build_accounts():
             )
             _ur.urlopen(_req, timeout=3)
             ui.notify(f"{email} silindi", type="warning")
-            _fetch_accounts()
+            _trigger_fetch_accounts()
         except Exception as _e:
             ui.notify(f"Silme hatası: {_e}", type="negative")
 
@@ -187,7 +190,7 @@ def build_accounts():
                     )
                     _ur.urlopen(_req, timeout=3)
                     ui.notify("Etiket güncellendi", type="positive")
-                    _fetch_accounts()
+                    await _fetch_accounts()
                 except Exception as _e:
                     ui.notify(f"Etiket güncellenemedi: {_e}", type="negative")
         ui.timer(0.1, _prompt, once=True)

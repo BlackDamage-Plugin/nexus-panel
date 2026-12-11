@@ -27,7 +27,7 @@ def build_settings():
 
             # ── Pipeline & API Ayarları ──
             with ui.element("div").classes("card card-cyan"):
-                from ng_config import load_prefs as _lp2, save_prefs as _sp8
+                from ng_config import save_prefs as _sp8; from pages.helpers import get_prefs as _lp2
                 _adv = _lp2()
                 ui.html(f'<div class="card-title" style="color:{C["CYAN"]}">⚙️ PİPELİNE &amp; API AYARLARI</div>')
 
@@ -45,11 +45,11 @@ def build_settings():
                             ui.html(f'<span style="font-size:10px;color:{_c_muted}">Özel boyut:</span>')
                             cfs_inp = ui.number(value=_adv.get("custom_font_size", 80), min=40, max=200, step=5).style("width:100px")
                             def on_cfs(e, w=cfs_wrap):
-                                from ng_config import save_prefs as _s, load_prefs as _l
+                                from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
                                 p = _l(); p["custom_font_size"] = int(e.args or cfs_inp.value); _s(p)
                             cfs_inp.on("change", on_cfs)
                         def on_fsm(e, cw=cfs_wrap, vis=_cfs_visible):
-                            from ng_config import save_prefs as _s, load_prefs as _l
+                            from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
                             # e.args: str | dict | list — hepsini güvenle işle
                             _raw = e.args
                             if isinstance(_raw, str):
@@ -72,10 +72,10 @@ def build_settings():
                     with ui.element("div").style("display:flex;flex-direction:column;gap:4px;min-width:180px"):
                         with ui.element("div").style("display:flex;justify-content:space-between;margin-bottom:2px"):
                             ui.html(f'<span style="font-size:10px;font-weight:700;color:{C["GREEN"]}">📏 MAX SATIR UZUNLUĞU</span>')
-                            mll_lbl = ui.label(str(_adv.get("max_line_length", 75))).style(f"font-size:12px;font-weight:800;color:{C['GREEN']}")
-                        mll_sl = ui.slider(min=40, max=150, step=5, value=_adv.get("max_line_length", 75)).style("width:180px")
+                            mll_lbl = ui.label(str(_adv.get("max_line_length", 65))).style(f"font-size:12px;font-weight:800;color:{C['GREEN']}")
+                        mll_sl = ui.slider(min=40, max=150, step=5, value=_adv.get("max_line_length", 65)).style("width:180px")
                         def on_mll(e):
-                            from ng_config import save_prefs as _s, load_prefs as _l
+                            from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
                             v = int(e.args); mll_lbl.set_text(str(v))
                             p = _l(); p["max_line_length"] = v; _s(p)
                         mll_sl.on("update:model-value", on_mll)
@@ -84,17 +84,20 @@ def build_settings():
                 with ui.element("div").style("margin-bottom:12px"):
                     ui.html(f'<div style="font-size:10px;font-weight:700;color:{C["PURPLE"]};margin-bottom:6px">🌐 API ENDPOINT</div>')
                     api_inp = ui.input(
-                        placeholder="https://openrouter.ai/api/v1/chat/completions",
-                        value=_adv.get("api_endpoint", "https://openrouter.ai/api/v1/chat/completions")
+                        placeholder="https://openrouter.ai/api/v1  (boş = varsayılan OpenRouter)",
+                        value=tcfg.get("api_url", "")   # FIX1: tek mağaza = translator_config.api_url
                     ).style(
                         f"width:100%;background:{C['PANEL']};border:1px solid {C['BORDER']};"
                         "border-radius:9px;padding:8px 12px;color:#e2e8f0;"
                         "font-family:Consolas,monospace;font-size:11px"
                     )
                     def on_api_endpoint(e):
-                        from ng_config import save_prefs as _s, load_prefs as _l
-                        v = e.value or api_inp.value
-                        if v: p = _l(); p["api_endpoint"] = v; _s(p)
+                        from pages.helpers import get_prefs as _l
+                        v = (e.value or api_inp.value or "").strip()
+                        tcfg["api_url"] = v          # FIX1: load_config bunu apply eder (AG hariç)
+                        save_trans_cfg(tcfg)
+                        p = _l(); p.pop("api_endpoint", None)   # ölü anahtarı temizle
+                        save_prefs(p)
                     api_inp.on("change", on_api_endpoint)
 
                 # Kalite kontrol togglelar
@@ -116,7 +119,7 @@ def build_settings():
                             _di = f'<span style="width:6px;height:6px;border-radius:50%;background:{_c_mu};flex-shrink:0"></span>'
                             _c = ui.html(f'<div style="{a if v[0] else i}">{_da if v[0] else _di}{lbl}</div>')
                             def _tog(c=_c, k=k, v=v, a=a, i=i, da=_da, di=_di, l=lbl):
-                                from ng_config import save_prefs as _s, load_prefs as _l
+                                from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
                                 v[0] = not v[0]; p = _l(); p[k] = v[0]; _s(p)
                                 c.set_content(f'<div style="{a if v[0] else i}">{da if v[0] else di}{l}</div>')
                             _c.on("click", _tog)
@@ -168,7 +171,7 @@ def build_settings():
                             _b = ui.html(f'<span style="{_act_ct if _k == _cur_ct else _ina_ct}">{_lbl}</span>')
                             _ct_btns[_k] = _b
                         def _on_ct(k, btns=_ct_btns, a=_act_ct, i=_ina_ct):
-                            from ng_config import save_prefs as _sp, load_prefs as _lp
+                            from ng_config import save_prefs as _sp; from pages.helpers import get_prefs as _lp
                             p = _lp(); p["content_type"] = k; _sp(p)
                             for _bk, _bv in btns.items():
                                 _bv.set_content(f'<span style="{a if _bk==k else i}">{_ct_opts[_bk]}</span>')
@@ -237,8 +240,9 @@ def build_settings():
             # Sistem prompt
             with ui.element("div").classes("card"):
                 ui.html('<div class="card-title">💬 SİSTEM PROMPT</div>')
+                _tpl_now = _load_prompt_template()
                 prompt_ta = ui.textarea(
-                    value=tcfg.get("system_prompt","")
+                    value=(_tpl_now.get("system_prompt") or "").strip() or tcfg.get("system_prompt","")
                 ).style(
                     f"width:100%;background:{C['PANEL']};color:{C['TEXT']};"
                     f"border:1px solid {C['BORDER']};border-radius:9px;padding:10px 12px;"
@@ -252,11 +256,11 @@ def build_settings():
                     delay_inp  = _num_field("API Gecikmesi (sn)", tcfg.get("delay_between_calls",0))
                     retries_inp= _num_field("Max Tekrar",         tcfg.get("max_retries",6))
                     batch_inp  = _num_field("Batch Boyutu",       tcfg.get("batch_size",10))
-                    linelen_inp= _num_field("Max Satır Uzunluğu", prefs.get("max_line_length",75))
+                    linelen_inp= _num_field("Max Satır Uzunluğu", prefs.get("max_line_length",65))
 
             # Kaydet butonu
             def save_all():
-                from ng_config import load_prefs as _lp_sa, save_prefs as _sp_sa
+                from ng_config import save_prefs as _sp_sa; from pages.helpers import get_prefs as _lp_sa
                 _p = _lp_sa()  # taze oku — diğer widget'ların anlık kayıtlarıyla çakışma olmasın
                 # Pipeline ayarları
                 _fsm = fsm_sel.value
@@ -267,16 +271,32 @@ def build_settings():
                         _p["custom_font_size"] = int(cfs_inp.value)
                     except Exception:
                         pass
-                _p["max_line_length"] = int(linelen_inp.value or 75)
+                _p["max_line_length"] = int(linelen_inp.value or 65)
                 _api_ep = api_inp.value.strip()
-                if _api_ep:
-                    _p["api_endpoint"] = _api_ep
+                tcfg["api_url"] = _api_ep            # FIX1: tek mağaza
+                if "api_endpoint" in _p:
+                    del _p["api_endpoint"]
                 _sp_sa(_p)
                 # Çeviri cfg
                 tcfg["delay_between_calls"] = float(delay_inp.value or 0)
                 tcfg["max_retries"]         = int(retries_inp.value or 6)
                 tcfg["batch_size"]          = int(batch_inp.value or 10)
-                tcfg["system_prompt"]       = prompt_ta.value
+                # FIX3: canlı kaynak prompt_template.json — loader onu tcfg'nin üzerine yazar
+                try:
+                    _tp = _prompt_template_path()
+                    try:
+                        with open(_tp, "r", encoding="utf-8") as f:
+                            _tdata = json.load(f)
+                        if not isinstance(_tdata, dict):
+                            _tdata = {}
+                    except Exception:
+                        _tdata = {"_comment": "Otomatik oluşturuldu (settings.py)"}
+                    _tdata["system_prompt"] = prompt_ta.value
+                    with open(_tp, "w", encoding="utf-8") as f:
+                        json.dump(_tdata, f, ensure_ascii=False, indent=2)
+                except Exception:
+                    pass
+                tcfg["system_prompt"]       = prompt_ta.value   # fallback (template yoksa)
                 save_trans_cfg(tcfg)
                 ui.notify("Ayarlar kaydedildi ✅", type="positive")
                 try:
@@ -285,6 +305,27 @@ def build_settings():
                     pass
 
             nbtn("💾  Tüm Ayarları Kaydet", click=save_all, size="lg", full=True)
+
+
+# ── Prompt template (FIX3: canlı kaynak) ──────────────────────────────────────
+# subtitle_translator.load_config, prompt_template.json system_prompt'u
+# tcfg'nin ÜZERİNE yazar → settings bu dosyayı okumalı/yazmalıdır.
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _prompt_template_path():
+    """subtitle_translator.load_config ile AYNI öncelik sırası."""
+    p1 = os.path.join(_REPO_ROOT, "translator_pkg", "prompt_template.json")
+    return p1 if os.path.exists(p1) else os.path.join(_REPO_ROOT, "prompt_template.json")
+
+
+def _load_prompt_template():
+    try:
+        with open(_prompt_template_path(), "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
 
 
 # ── Yardımcı fonksiyonlar ─────────────────────────────────────────────────────
@@ -300,8 +341,10 @@ def _qa_stat(icon, label, value, color):
 
 
 def _vfx_toggle(label, hint, initial, js_code):
-    """Görsel efekt toggle — yerel state, JS ile CSS değişkeni toggle eder."""
-    is_on = [initial]
+    """Görsel efekt toggle — prefs'e kaydeder, JS ile CSS sınıfını uygular (FIX62)."""
+    import re as _re_vfx
+    _key = "vfx_" + _re_vfx.sub(r'[^a-z0-9]+', '_', label.lower()).strip('_')
+    is_on = [bool(get_prefs().get(_key, initial))]
     with ui.element("div").style(
         f"border-radius:10px;padding:10px 14px;"
         f"background:{C['PANEL']};border:1px solid {C['BORDER']};"
@@ -310,7 +353,30 @@ def _vfx_toggle(label, hint, initial, js_code):
         with ui.element("div").style("flex:1"):
             ui.html(f'<div style="font-size:12px;font-weight:600;color:{C["TEXT"]}">{label}</div>')
             ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:2px">{hint}</div>')
-        btn = ui.element("button").classes(f"toggle-switch {'on' if initial else ''}")
+        btn = ui.element("button").classes(f"toggle-switch {'on' if is_on[0] else ''}")
+
+    def _vfx_apply(on, js=js_code):
+        if js:
+            try:
+                ui.run_javascript(f"var v={'true' if on else 'false'};{js}")
+            except Exception:
+                pass
+
+    def _vfx_click(_c=btn, _v=is_on, _k=_key):
+        _v[0] = not _v[0]
+        _c.classes(f"toggle-switch {'on' if _v[0] else ''}")
+        try:
+            _p = get_prefs(); _p[_k] = _v[0]; save_prefs(_p)
+        except Exception:
+            pass
+        _vfx_apply(_v[0])
+
+    btn.on("click", _vfx_click)
+    # İlk açılışta prefs'teki durumu uygula (kapalıysa body sınıfı ekle)
+    if not is_on[0]:
+        _vfx_apply(False)
+    return is_on
+
 
 def _settings_toggle(key: str, label: str, hint: str, initial: bool, prefs: dict):
     """Settings sayfası toggle satırı — prefs'e anında kaydeder."""
@@ -338,9 +404,13 @@ def _settings_toggle(key: str, label: str, hint: str, initial: bool, prefs: dict
         )
 
         def _toggle(c=chip, k=key, v=is_on, a=_act_s, i=_ina_s, da=_dot_a, di=_dot_i):
-            from ng_config import save_prefs as _s, load_prefs as _l
+            from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
             v[0] = not v[0]
-            p = _l(); p[k] = v[0]; _s(p)
+            p = _l(); p[k] = v[0]
+            # FIX6: pipeline romaji_block AND skip_romaji_mode ister — ikisini birlikte yaz
+            if k == "romaji_block":
+                p["skip_romaji_mode"] = v[0]
+            _s(p)
             c.set_content(
                 f'<div style="{a if v[0] else i}">'
                 f'{da if v[0] else di}'
