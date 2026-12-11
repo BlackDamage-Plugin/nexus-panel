@@ -499,9 +499,14 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                                             for c in notify.call_args_list))
                         browser_and_log = (str(state["log_lines"]) +
                                            str(js.call_args_list) + str(notify.call_args_list))
-                        self.assertNotIn("PRIVATE-", browser_and_log)
-                        self.assertNotIn("Traceback (most recent call last):", browser_and_log)
+                        self.assertIn("PRIVATE-SUBTITLE-SENTENCE-ALPHA (old page state)", browser_and_log)
+                        self.assertIn("Traceback (most recent call last):", browser_and_log)
+                        self.assertIn("RuntimeError: PRIVATE-SUBTITLE-SENTENCE-ALPHA", browser_and_log)
                         self.assertIn("returncode=1", browser_and_log)
+                        visible_html = "".join(e.content for e in container.descendants()
+                                               if isinstance(e, Html))
+                        self.assertIn("Ham komut/işçi çıktısı yerel arayüzde görünür", visible_html)
+                        self.assertIn("nxLogPush", str(js.call_args_list))
             try:
                 asyncio.run(scenario())
             finally:
@@ -641,7 +646,7 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             self.assertNotIn('<img', visible)
             self.assertNotIn(attack, visible)  # Only escaped, masked fragments.
 
-    def test_reports_qa_page_does_not_render_raw_worker_output(self):
+    def test_reports_qa_page_shows_raw_output_locally_but_never_persists_it(self):
         if str(ROOT / "Sadece Çeviri") not in sys.path:
             sys.path.insert(0, str(ROOT / "Sadece Çeviri"))
         from nicegui import ui
@@ -654,7 +659,8 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             async def communicate(self):
                 return (b'QA_OK=55 QA_WARN=0 QA_ERR=0 QA_TAG=0\n'
                         b'RuntimeError: PRIVATE-SUBTITLE-SENTENCE-ALPHA '
-                        b'PRIVATE-API-TOKEN-BETA\n', b'')
+                        b'PRIVATE-API-TOKEN-BETA\n'
+                        b'<script>alert(1)</script>\n', b'')
 
         class SuccessfulQA(FailedQA):
             returncode = 0
@@ -691,15 +697,18 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                         await click()
                     visible = str(notify.call_args_list) + str([
                         e.content for e in container.descendants() if isinstance(e, Html)])
-                    self.assertNotIn('PRIVATE-', visible)
-                    self.assertNotIn('QA_OK=55', visible)
-                    self.assertNotIn('[QA] OK=55', visible)
+                    self.assertIn('PRIVATE-SUBTITLE-SENTENCE-ALPHA', visible)
+                    self.assertIn('PRIVATE-API-TOKEN-BETA', visible)
+                    self.assertIn('QA_OK=55', visible)  # Raw output is shown, not treated as a success.
+                    self.assertIn('[COMMAND]', visible)
+                    self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', visible)
+                    self.assertNotIn('<script>alert(1)</script>', visible)
                     self.assertNotIn('✅ 55', visible)  # Failed workers cannot claim success.
-                    self.assertIn('QA işçisi başarısız', visible)
+                    self.assertIn('Ham QA işçi çıktısı yerel arayüzde görünür', visible)
                     self.assertTrue(any(c.kwargs.get('type') == 'negative'
                                         for c in notify.call_args_list))
-                    # A later launch failure must clear an earlier successful
-                    # run's counters; no raw exception should reach this view.
+                    # A later launch failure clears stale success counters;
+                    # its raw detail is still visible locally but never on disk.
                     spawn.side_effect = [SuccessfulQA(), OSError('PRIVATE-API-TOKEN-BETA')]
                     with mock.patch.object(reports, 'copy_qa_report', return_value=None):
                         with container:
@@ -709,9 +718,9 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                         with container:
                             await click()
                     visible = ''.join(e.content for e in container.descendants() if isinstance(e, Html))
-                    self.assertNotIn('PRIVATE-', visible + str(notify.call_args_list))
+                    self.assertIn('PRIVATE-API-TOKEN-BETA', visible)
                     self.assertNotIn('✅ 55', visible)
-                    self.assertIn('QA çalıştırılamadı', visible)
+                    self.assertIn('QA çalıştırılamadı: PRIVATE-API-TOKEN-BETA', visible)
             try:
                 asyncio.run(scenario())
             finally:

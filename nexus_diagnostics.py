@@ -425,12 +425,12 @@ def qa_counts_line(raw: str) -> tuple[int, int, int, int] | None:
 
 
 def public_worker_status_line(raw: str, worker: str) -> str | None:
-    """Rebuild a few status markers; never pass a raw worker line to a browser.
+    """Rebuild bounded status markers for views that require a safe summary.
 
-    Worker stdout/stderr can include account/session data, prompts, paths and
-    subtitle text, even when an exception or a logger claims it is harmless.
-    All other lines are deliberately dropped. Only numbers from a bounded,
-    anchored QA status can reach the page log (never a matched substring).
+    The local live worker console intentionally displays raw output with an
+    on-screen privacy warning; that path uses textContent/escaped HTML and does
+    not persist the text. This helper remains for callers that need a sanitized
+    status-only view. Diagnostic files always use structured events instead.
     """
     if worker == "qa":
         counts = qa_counts_line(raw)
@@ -510,8 +510,9 @@ def public_page_status_line(raw: str) -> str | None:
 class WorkerStream:
     """Turn potentially sensitive subprocess output into safe diagnostic codes.
 
-    Only `public_worker_status_line` may forward reconstructed status text to
-    the UI. No raw line or exception message is copied to persistent files.
+    Callers may separately display raw output in the explicitly warned local
+    live console. This stream never copies raw lines or exception messages to
+    persistent diagnostic files.
     """
     def __init__(self, worker: str, run_id: str, recorder: DiagnosticRecorder | None = None):
         self.worker = worker if worker in ROLES else "worker"

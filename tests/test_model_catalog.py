@@ -34,19 +34,19 @@ class _Response:
 
 
 class CatalogTests(unittest.TestCase):
-    def test_translate_page_has_no_raw_proxy_log_fetch_or_saved_key_echo(self):
-        # The provider's /api/logs can include account/session identifiers,
-        # prompts and responses even when Authorization itself is masked.
-        # Reintroducing its old browser viewer (including a DELETE control)
-        # would bypass the closed-schema diagnostic journal entirely.
+    def test_translate_page_shows_warned_local_worker_output_without_proxy_log_fetch(self):
+        # Raw subprocess output is shown in the local live pane on request, but
+        # remote proxy logs and saved API keys must never be fetched/rendered.
         source = (UI_DIR / 'pages' / 'translate.py').read_text(encoding='utf-8')
         for forbidden in ('/api/logs', 'ag_detail_trigger', '_ag_logs_state',
                           '_fetch_ag_logs', '_clear_ag_logs', '_show_log_detail',
-                          '/health', 'value=_ag_key', '[CRITICAL ERROR] {_ex}',
-                          '[READER2 ERR] {ex}', 'traceback.format_exc()'):
+                          '/health', 'value=_ag_key', 'traceback.format_exc()'):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, source)
         self.assertIn('Tanılama Günlüğü', source)
+        self.assertIn('Ham komut/işçi çıktısı yerel arayüzde görünür', source)
+        self.assertIn('p.textContent', source)  # raw lines are inserted as text, not HTML
+        self.assertIn('WorkerStream keeps diagnostic files structured and sanitized', source)
 
     def test_openrouter_account_catalog_filters_closed_nonchat_and_duplicates(self):
         payload = {"data": [

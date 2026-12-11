@@ -19,16 +19,16 @@ from model_catalog import (CatalogError, fetch_catalog, provider_for_model,
                            PROVIDER_LABELS, OPENAI_COMPAT_PRESETS,
                            display_model_name, openai_compat_config,
                            google_api_key)
-from nexus_diagnostics import (WorkerStream, new_run_id, record,
-                               public_worker_status_line, public_page_status_line)
+from nexus_diagnostics import WorkerStream, new_run_id, record
 
 def build_translate():
     prefs  = get_prefs()
     log_box = [None]
-    # Navigation can restore old, content-bearing log entries from this UI
-    # process. Keep only known safe status shapes before rendering history.
-    state["log_lines"] = [safe for line in state.get("log_lines", [])[-800:]
-                          if (safe := public_page_status_line(line))]
+    # Live worker output is intentionally visible in this local UI. Keep it
+    # only in this process's in-memory page state; WorkerStream still
+    # writes structured, sanitized events to the diagnostic files.
+    state["log_lines"] = [line for line in state.get("log_lines", [])
+                          if isinstance(line, str)]
 
     # log_q: thread-safe queue, her zaman hazir
     import queue as _q_mod
@@ -1123,9 +1123,16 @@ def build_translate():
         # ── 7. CANLI LOG ──────────────────────────────────────────────────────────
         import html as _html_mod, json as _json_mod
         _existing = state.get("log_lines", [])
-        _init_text = "\n".join(_existing[-500:]) if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]"
+        _init_text = "\n".join(_existing) if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]"
         _init_html = _html_mod.escape(_init_text)
 
+        ui.html(
+            '<div style="color:#f59e0b;font-size:11px;line-height:1.5;margin:4px 0 8px">'
+            '⚠ Ham komut/işçi çıktısı yerel arayüzde görünür; dosya yolları, altyazı metni, '
+            'sağlayıcı yanıtları veya kimlik bilgileri içerebilir. Kopyalayıp paylaşmadan önce inceleyin. '
+            'Ham çıktı Tanılama Günlüğü dosyalarına yazılmaz.'
+            '</div>'
+        )
         ui.html(
             f'<div style="border-radius:12px 12px 0 0;background:rgba(8,9,18,0.95);'
             f'border:1px solid {_border};border-bottom:none;'
@@ -1133,7 +1140,7 @@ def build_translate():
             f'<span style="width:10px;height:10px;border-radius:50%;background:#ef4444;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#10b981;flex-shrink:0"></span>'
-            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 iş durumu — güvenli özet (ham çıktı gizli)</span>'
+            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 yerel komut ve canlı işçi çıktısı</span>'
             f'<span style="font-size:10px;color:#374151;margin-left:auto">(metin seç → CTRL+C)</span>'
             f'<button id="nx-autoscroll-btn" '
             f'title="Otomatik kaydırmayı aç/kapat" '
@@ -1152,12 +1159,12 @@ def build_translate():
 
         class _LogProxy:
             def push(self, msg):
-                _m = public_page_status_line(msg)
-                if _m:
-                    ll = state.setdefault("log_lines", [])
-                    ll.append(_m)
-                    if len(ll) > 800: del ll[:len(ll)-800]
-                    ui.run_javascript(f"if(window.nxLogPush) window.nxLogPush({_json_mod.dumps(_m)})")
+                _m = str(msg)
+                ll = state.setdefault("log_lines", [])
+                ll.append(_m)
+                # nxLogPush uses textContent, and JSON encoding keeps raw worker
+                # output as text rather than executable HTML/JavaScript.
+                ui.run_javascript(f"if(window.nxLogPush) window.nxLogPush({_json_mod.dumps(_m)})")
             def clear(self):
                 state["log_lines"] = []
                 ui.run_javascript("(function(){var p=document.getElementById('nx-log-pre');if(p)p.textContent='';})();")
@@ -1193,8 +1200,6 @@ def build_translate():
                 "var w=document.getElementById('nx-log-wrap');"
                 "if(!p||!w)return;"
                 "p.textContent+=(p.textContent?'\\n':'')+t;"
-                "var l=p.textContent.split('\\n');"
-                "if(l.length>520){p.textContent=l.slice(l.length-500).join('\\n');}"
                 "if(window.nxAutoScroll !== false) w.scrollTop=w.scrollHeight;"
                 "};"
                 "var w=document.getElementById('nx-log-wrap');if(w)w.scrollTop=w.scrollHeight;"
@@ -1209,13 +1214,12 @@ def build_translate():
             try:
                 for _ in range(200):
                     raw = q.get_nowait()
-                    line = public_page_status_line(raw)
-                    if line: batch.append(line)
+                    if raw is not None:
+                        batch.append(str(raw))
             except Exception: pass
             if batch:
                 ll = state.setdefault("log_lines", [])
                 ll.extend(batch)
-                if len(ll) > 800: del ll[:len(ll)-800]
                 ui.run_javascript(f"if(window.nxLogPush) window.nxLogPush({_j.dumps(chr(10).join(batch))})")
 
                 # ── Ses tetikleyici — log pattern → NexusSound ──────────────
@@ -1283,9 +1287,11 @@ def build_translate():
                     env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
                     import subprocess as _sp2, threading as _th2
                     _script2 = SCRIPT_TRANSLATOR
+                    cmd2 = worker_command("manual", [next_path])
+                    _lq(f"[COMMAND] {_sp2.list2cmdline(cmd2)}")
                     try:
                         proc2 = _sp2.Popen(
-                            worker_command("manual", [next_path]),
+                            cmd2,
                             stdout=_sp2.PIPE, stderr=_sp2.STDOUT, stdin=_sp2.DEVNULL,
                             cwd=os.path.dirname(_script2), env=env,
                             text=False, bufsize=0,
@@ -1294,6 +1300,7 @@ def build_translate():
                     except Exception as exc:
                         record("worker_launch_failed", worker="manual", stage="translation",
                                run_id=run_id, exc=exc)
+                        _lq(f"[WORKER LAUNCH ERROR] {exc}")
                         state["_pending_paths"] = []
                         prog_lbl.set_text("Başlatılamadı")
                         start_btn.props(remove="disabled")
@@ -1313,25 +1320,22 @@ def build_translate():
                                 chunk = proc2.stdout.read(256)
                                 if not chunk: break
                                 buf += chunk
+                                buf = buf.replace(b"\r", b"\n")
                                 while b"\n" in buf:
                                     lb, buf = buf.split(b"\n", 1)
-                                    ls = _ansi2.sub(b"", lb).decode("utf-8", errors="replace").strip()
-                                    if ls:
+                                    ls = _ansi2.sub(b"", lb).decode("utf-8", errors="replace")
+                                    if ls.strip():
                                         stream2.feed(ls)
-                                        status = public_worker_status_line(ls, "manual")
-                                        if status:
-                                            state["log_q"].put(status)
+                                        state["log_q"].put(ls)
                             if buf:
-                                ls = _ansi2.sub(b"", buf).decode("utf-8", errors="replace").strip()
-                                if ls:
+                                ls = _ansi2.sub(b"", buf).decode("utf-8", errors="replace")
+                                if ls.strip():
                                     stream2.feed(ls)
-                                    status = public_worker_status_line(ls, "manual")
-                                    if status:
-                                        state["log_q"].put(status)
+                                    state["log_q"].put(ls)
                         except Exception as ex:
                             record("worker_reader_failed", worker="manual", stage="translation",
                                    run_id=run_id, exc=ex)
-                            state["log_q"].put("[READER2 ERR] İşçi günlüğü okunamadı; ayrıntılar Tanılama Günlüğü'nde.")
+                            state["log_q"].put(f"[READER2 ERR] {ex}")
                         finally:
                             stream2.finish()
                             try:
@@ -1501,6 +1505,7 @@ def build_translate():
 
                 # Worker argv can include private input paths; never echo it.
 
+                _lq(f"[COMMAND] {subprocess.list2cmdline(cmd_args)}")
                 proc = subprocess.Popen(
                     cmd_args,
                     stdout=subprocess.PIPE,
@@ -1530,27 +1535,27 @@ def build_translate():
                             if not chunk:
                                 break
                             buf += chunk
+                            # Terminal progress bars often update with carriage returns.
+                            # Turn each update into its own visible line instead of dropping it.
+                            buf = buf.replace(b"\r", b"\n")
                             while b"\n" in buf:
                                 line_b, buf = buf.split(b"\n", 1)
                                 line_b = _ansi.sub(b"", line_b)
-                                line_s = line_b.decode("utf-8", errors="replace").strip()
+                                line_s = line_b.decode("utf-8", errors="replace")
                                 line_s = line_s.replace("\x0c", "").replace("\r", "")
-                                if line_s:
+                                if line_s.strip():
                                     stream.feed(line_s)
-                                    status = public_worker_status_line(line_s, "manual")
-                                    if status:
-                                        state["log_q"].put(status)
+                                    state["log_q"].put(line_s)
                         if buf:
-                            line_s = _ansi.sub(b"", buf).decode("utf-8", errors="replace").strip()
-                            if line_s:
+                            line_s = _ansi.sub(b"", buf).decode("utf-8", errors="replace")
+                            line_s = line_s.replace("\x0c", "").replace("\r", "")
+                            if line_s.strip():
                                 stream.feed(line_s)
-                                status = public_worker_status_line(line_s, "manual")
-                                if status:
-                                    state["log_q"].put(status)
+                                state["log_q"].put(line_s)
                     except Exception as ex:
                         record("worker_reader_failed", worker="manual", stage="translation",
                                run_id=run_id, exc=ex)
-                        state["log_q"].put("[READER ERR] İşçi günlüğü okunamadı; ayrıntılar Tanılama Günlüğü'nde.")
+                        state["log_q"].put(f"[READER ERR] {ex}")
                     finally:
                         stream.finish()
                         try:
@@ -1581,9 +1586,9 @@ def build_translate():
                 if worker_started and state.get("proc") is not None:
                     try: state["proc"].terminate()
                     except Exception: pass
-                # A subprocess launch exception can contain user paths/URLs;
-                # the private journal stores only type and known app frames.
-                _lq("[CRITICAL ERROR] İşçi başlatılamadı veya beklenmedik biçimde kapandı; Tanılama Günlüğü'ne bakın.")
+                # Show the exact launch failure in the local live pane; record()
+                # keeps only its type and safe app frames on disk.
+                _lq(f"[CRITICAL ERROR] {_ex}")
                 state["running"] = False
                 state["proc"]    = None
                 state["_diagnostic_run"] = None
@@ -1652,8 +1657,9 @@ def build_translate():
                 )
             except Exception as exc:
                 record("worker_launch_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
+                log_el.push(f"[QA LAUNCH ERROR] {exc}")
                 state["running"] = False
-                ui.notify("QA başlatılamadı; Tanılama Günlüğü'nü inceleyin.", type="negative")
+                ui.notify("QA başlatılamadı; ayrıntılar canlı işçi çıktısında.", type="negative")
                 return
             state["proc"] = proc
             state["_diagnostic_run"] = run_id; state["_diagnostic_worker"] = "qa"
@@ -1663,11 +1669,10 @@ def build_translate():
                 try:
                     for raw in proc.stdout:
                         stream.feed(raw)
-                        status = public_worker_status_line(raw, "qa")
-                        if status:
-                            _q.put(status)
+                        _q.put(raw.rstrip("\r\n"))
                 except Exception as exc:
                     record("worker_reader_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
+                    _q.put(f"[READER ERR] {exc}")
                 finally:
                     stream.finish()
                     try:
@@ -1757,9 +1762,8 @@ def build_translate():
         reset_btn.on("click", do_reset)
         qa_btn.on("click",    do_qa)
 
-        # Raw proxy logs may include account IDs, prompts and responses. Do not
-        # fetch, render, poll or clear them in the browser. Use the local,
-        # closed-schema Tanılama Günlüğü page for numeric failure codes.
+        # Raw worker output is shown only in the local live pane with a privacy
+        # warning. WorkerStream keeps diagnostic files structured and sanitized.
 
 
 # ── GLOSSARY sayfası ─────────────────────────────────────────────────────────

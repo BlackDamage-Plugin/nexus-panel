@@ -6,8 +6,7 @@ pages/reports.py
 import os, json, sys, html
 from nicegui import ui
 from nexus_reports import copy_qa_report
-from nexus_diagnostics import (WorkerStream, new_run_id, record,
-                               public_worker_status_line, qa_counts_line)
+from nexus_diagnostics import WorkerStream, new_run_id, record, qa_counts_line
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
     api_counts, REPORT_DIR, REPORTS_CENTRAL_DIR, collect_html_reports,
@@ -159,11 +158,18 @@ def build_reports():
                 qa_err_lbl.set_content(f'<span class="chip chip-red">❌ {err}</span>')
                 qa_tag_lbl.set_content(f'<span class="chip" style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.4);color:#a78bfa">🔠 {tag}</span>')
 
-            # Progress log kutusu
+            ui.html(
+                '<div style="color:#f59e0b;font-size:11px;line-height:1.5;margin:4px 0 8px">'
+                '⚠ Ham QA işçi çıktısı yerel arayüzde görünür; dosya yolları, altyazı metni, '
+                'sağlayıcı yanıtları veya kimlik bilgileri içerebilir. Paylaşmadan önce inceleyin. '
+                'Ham çıktı Tanılama Günlüğü dosyalarına yazılmaz.'
+                '</div>'
+            )
+            # Raw QA output is visible locally, but never persisted to diagnostics.
             qa_log = ui.element("div").style(
                 f"background:{C['BG']};border:1px solid {C['BORDER']};border-radius:9px;"
                 f"padding:10px 14px;font-family:Consolas,monospace;font-size:11px;"
-                f"color:{C['SUB']};min-height:48px;max-height:120px;overflow-y:auto;"
+                f"color:{C['SUB']};min-height:48px;max-height:260px;overflow-y:auto;"
                 f"white-space:pre-wrap;margin-bottom:12px"
             )
             with qa_log:
@@ -183,7 +189,7 @@ def build_reports():
                 _set_qa_counts(None)  # Never carry a prior success into a new/failed run.
                 qa_log.clear()
                 with qa_log:
-                    ui.html(f'<span style="color:{C["CYAN"]}">QA başlatılıyor (dosya adı gizli)...</span>')
+                    ui.html(f'<span style="color:{C["CYAN"]}">QA başlatılıyor...</span>')
 
                 run_id = new_run_id()
                 worker_started = False
@@ -191,8 +197,14 @@ def build_reports():
                     _no_win = 0x08000000 if os.name == "nt" else 0
                     env = prepare_worker_env()
                     env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
+                    import subprocess as _subprocess
+                    command = worker_command("qa", [fpath])
+                    command_line = "[COMMAND] " + _subprocess.list2cmdline(command)
+                    qa_log.clear()
+                    with qa_log:
+                        ui.html(f'<pre style="margin:0;white-space:pre-wrap">{html.escape(command_line)}</pre>')
                     proc = await asyncio.create_subprocess_exec(
-                        *worker_command("qa", [fpath]),
+                        *command,
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.STDOUT,
                         creationflags=_no_win,
@@ -204,29 +216,25 @@ def build_reports():
                     stdout, _ = await proc.communicate()
                     output = stdout.decode("utf-8", errors="replace") if stdout else ""
                     stream = WorkerStream("qa", run_id)
-                    safe_lines = []
                     counts = None
                     for line in output.splitlines():
                         stream.feed(line)
-                        safe = public_worker_status_line(line, "qa")
-                        if safe:
-                            safe_lines.append(safe)
-                            counts = qa_counts_line(line)
+                        parsed_counts = qa_counts_line(line)
+                        if parsed_counts is not None:
+                            counts = parsed_counts
                     stream.finish()
                     record("worker_finished" if proc.returncode == 0 else "worker_failed",
                            worker="qa", stage="qa", run_id=run_id, returncode=proc.returncode)
                     if proc.returncode != 0:
-                        counts = None
-                        safe_lines = []  # Never show success counters from a failed worker.
+                        counts = None  # Never show success counters for a failed worker.
 
-                    # The worker's stdout can include subtitle text, paths and
-                    # account metadata. Show only rebuilt counters, not output.
+                    # Show the complete command and worker output locally as escaped
+                    # text. WorkerStream persists only bounded diagnostic metadata.
                     qa_log.clear()
                     with qa_log:
-                        summary = "\n".join(safe_lines[-3:]) if safe_lines else (
-                            "QA işçisi tamamlandı; ham çıktı gizli." if proc.returncode == 0 else
-                            "QA işçisi başarısız; ham çıktı gizli. Tanılama Günlüğü'nü inceleyin.")
-                        ui.html(html.escape(summary).replace("\n", "<br>"))
+                        visible_output = command_line + ("\n" + output.rstrip() if output else "\n[no worker output]")
+                        ui.html('<pre style="margin:0;white-space:pre-wrap">'
+                                + html.escape(visible_output) + '</pre>')
                     _set_qa_counts(counts)
 
                     if proc.returncode == 0:
@@ -246,7 +254,8 @@ def build_reports():
                     _set_qa_counts(None)
                     qa_log.clear()
                     with qa_log:
-                        ui.html(f'<span style="color:{C["RED"]}">QA çalıştırılamadı; ayrıntılar gizli.</span>')
+                        ui.html('<pre style="margin:0;white-space:pre-wrap">'
+                                + html.escape(f"QA çalıştırılamadı: {e}") + '</pre>')
                     ui.notify("QA hatası; Tanılama Günlüğü'nü inceleyin.", type="negative")
                 finally:
                     _qa_state["running"] = False
