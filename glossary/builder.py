@@ -520,19 +520,28 @@ def get_prompt_injection(
         ('items',         'Items/Weapons'),
         ('terminology',   'Special Terms/Story Arcs'),
     ]
-    # NOT: Eski _MAX_INJECT_PER_CAT=35 ve _MAX_GLOSSARY_CHARS=1800 kısıtlamaları
-    # KALDIRILDI — PATF (glossary_prescanner.py) artık tüm boyut kontrolünü yapıyor.
-    # Bu fonksiyon artık sadece fallback / rapor amaçlı çağrılır.
+    # Metadata context is attached to every provider request. Keep it deliberately
+    # small; batch-specific filtering happens in the translator before injection.
+    _MAX_INJECT_PER_CAT = 8
+    _MAX_GLOSSARY_CHARS = 700
 
     for key, label in _CAT_CONFIG:
         lst = filtered.get(key, [])
         if lst:
-            out.append("  " + label + ": " + ", ".join(lst))
+            out.append("  " + label + ": " + ", ".join(lst[:_MAX_INJECT_PER_CAT]))
 
     if len(out) <= 2:
         return ""
 
-    return "\n".join(out)
+    result = "\n".join(out)
+    if len(result) > _MAX_GLOSSARY_CHARS:
+        kept = []
+        for line in out:
+            if sum(len(item) + 1 for item in kept) + len(line) > _MAX_GLOSSARY_CHARS:
+                break
+            kept.append(line)
+        result = "\n".join(kept)
+    return result
 
 
 def get_merged_injection(

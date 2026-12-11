@@ -104,15 +104,18 @@ class ProtectedText:
         return ''.join(result)
 
 
-def protect_inline(source: str, *, dialect: str = 'auto') -> ProtectedText:
+def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText:
     """Partition an ASS/SSA, SRT or WebVTT cue into text and opaque syntax.
 
     `auto` also recognizes existing pipeline markers (which are *not* sent to
     the model). For a malformed delimiter, an inline VTT timestamp, ASS karaoke,
     or an ASS vector drawing, `reason` is set and the entire cue is retained.
     """
-    if dialect not in ('auto', 'ass', 'srt', 'vtt'):
+    if dialect not in ('auto', 'ass', 'ssa', 'srt', 'vtt'):
         raise ValueError('Unsupported subtitle dialect: ' + dialect)
+    from subtitle_syntax_registry import (automatic_marker_at, has_unregistered_marker_candidate,
+                                           registered_markers)
+    custom_markers = registered_markers(dialect)
     if (_FILE_CONTROL.search(source) or
             '-->' in source and _CUE_TIME.search(source)):
         return ProtectedText(source, (), 'file-level metadata, not cue text')
@@ -120,6 +123,8 @@ def protect_inline(source: str, *, dialect: str = 'auto') -> ProtectedText:
         return ProtectedText(source, (), 'physical newline in cue text')
     if _VECTOR.match(source):
         return ProtectedText(source, (), 'drawing without a valid text span')
+    if has_unregistered_marker_candidate(source, custom_markers):
+        return ProtectedText(source, (), 'unknown code-shaped marker')
 
     parts: list[tuple[str, str]] = []
     visible: list[str] = []
@@ -139,6 +144,19 @@ def protect_inline(source: str, *, dialect: str = 'auto') -> ProtectedText:
     index = 0
     while index < len(source):
         char = source[index]
+        custom_marker = (next((marker for marker in custom_markers
+                               if source.startswith(marker, index)), None)
+                        if char in "[%⟦_{<$@" else None)
+        if custom_marker:
+            opaque(custom_marker)
+            index += len(custom_marker)
+            continue
+        automatic_marker = (automatic_marker_at(source, index)
+                            if char in "[%⟦_{<$@" else None)
+        if automatic_marker:
+            opaque(automatic_marker)
+            index += len(automatic_marker)
+            continue
         match = _PLACEHOLDER.match(source, index)
         if match:
             opaque(match.group())
@@ -161,7 +179,7 @@ def protect_inline(source: str, *, dialect: str = 'auto') -> ProtectedText:
             opaque(block)  # includes unknown extensions and translator comments
             index = close + 1
             continue
-        if char == '}' and dialect in ('auto', 'ass'):
+        if char == '}' and dialect in ('auto', 'ass', 'ssa'):
             return ProtectedText(source, (), 'unbalanced ASS override block')
         if char == '<' and _looks_like_tag(source, index):
             if source.startswith('<!--', index):
@@ -233,6 +251,24 @@ def protect_inline(source: str, *, dialect: str = 'auto') -> ProtectedText:
     if len(words) >= 4 and all(len(value) <= 2 for value in words):
         return ProtectedText(source, (), 'per-character typesetting')
     return ProtectedText(source, tuple(parts))
+
+
+def protect_inline(source: str, *, dialect: str = 'auto') -> ProtectedText:
+    """Apply format-aware protection and collect only token-shaped local candidates."""
+    try:
+        from subtitle_syntax_registry import record_candidate_markers
+        record_candidate_markers(dialect, source)
+    except Exception:
+        pass  # Local learning must never block safe translation.
+    result = _protect_inline_impl(source, dialect=dialect)
+    if result.reason:
+        try:
+            from subtitle_syntax_registry import record_observation
+            record_observation(dialect, result.reason)
+        except Exception:
+            # Learning/telemetry is optional; protection must remain fail-safe.
+            pass
+    return result
 
 
 def translate_cues(translate_batch, sources: Sequence[str], *, dialect: str = 'ass',

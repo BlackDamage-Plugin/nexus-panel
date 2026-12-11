@@ -51,6 +51,105 @@ else:
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _media_context_for_batch(context: str, lines_batch: list[str], max_chars: int = 1000) -> str:
+    """Keep only compact metadata and glossary terms evidenced in this batch."""
+    if not context:
+        return ""
+    source = "\n".join(str(line) for line in lines_batch)
+    def present(term: str) -> bool:
+        term = term.strip()
+        return bool(term and re.search(
+            r"(?<!\w)" + re.escape(term) + r"(?!\w)", source, re.I
+        ))
+
+    output, glossary_active = [], False
+    glossary_header = "SERIES REFERENCE"
+    glossary_body = []
+    skipping_notes = False
+    for raw in context.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("SYNOPSIS:") or line == "TRANSLATION NOTES:":
+            skipping_notes = line == "TRANSLATION NOTES:"
+            continue
+        if line.startswith(glossary_header):
+            skipping_notes = False
+            glossary_active = True
+            glossary_body = [line]
+            continue
+        if skipping_notes:
+            continue
+        if glossary_active:
+            if ":" not in line:
+                # Reference instruction line, only keep if any term survives.
+                glossary_body.append(line)
+                continue
+            label, values = line.split(":", 1)
+            terms = [term.strip() for term in values.split(",") if present(term)]
+            if terms:
+                glossary_body.append(f"{label}: {', '.join(terms[:12])}")
+            continue
+        if line.startswith("CHARACTERS:"):
+            label, values = line.split(":", 1)
+            terms = [term.strip() for term in values.split(",") if present(term)]
+            if terms:
+                output.append(f"{label}: {', '.join(terms[:8])}")
+            continue
+        if line.startswith("- Known characters:"):
+            # This duplicates CHARACTERS and is omitted to avoid prompt bloat.
+            continue
+        output.append(line)
+
+    if glossary_active and len(glossary_body) > 1:
+        terms_only = [line for line in glossary_body[1:] if ":" in line]
+        if terms_only:
+            output.extend([glossary_body[0], "Translate only listed terms that appear in the current batch.", *terms_only])
+    compact = "\n".join(output)
+    if len(compact) > max_chars:
+        compact = compact[:max_chars].rsplit("\n", 1)[0]
+    return compact
+
+
+def _additional_context_for_batch(context: str, lines_batch: list[str], max_chars: int = 1000) -> str:
+    """Prune idiom and legacy termbase prose to evidence in the current batch."""
+    if not context:
+        return ""
+    source = "\n".join(str(line) for line in lines_batch)
+    output, idiom_lines = [], []
+    in_idiom = False
+    skip_legacy_terms = False
+    for raw in context.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if "ONAYLANMIŞ TERİMLER" in line:
+            skip_legacy_terms = True
+            continue
+        if skip_legacy_terms:
+            if line and set(line) <= {"─", "-", "_"}:
+                skip_legacy_terms = False
+            continue
+        if line.startswith("IDIOM CONTEXT"):
+            in_idiom = True
+            idiom_lines = [line]
+            continue
+        if in_idiom:
+            match = re.match(r'-\s*["\'](.+?)["\']\s+means:', line, re.I)
+            if match and re.search(r"(?<!\w)" + re.escape(match.group(1)) + r"(?!\w)", source, re.I):
+                idiom_lines.append(line)
+            elif line.startswith("Translate these idioms") and len(idiom_lines) > 1:
+                idiom_lines.append(line)
+            continue
+        output.append(line)
+    if idiom_lines and len(idiom_lines) > 1:
+        output.extend(idiom_lines)
+    compact = "\n".join(output)
+    if len(compact) > max_chars:
+        compact = compact[:max_chars].rsplit("\n", 1)[0]
+    return compact
+
+
 def _translation_content(payload, *, google=False, ollama=False):
     """Return only visible text in the endpoint's documented response shape.
 
@@ -777,13 +876,8 @@ class SubtitleTranslator:
                                .replace('{0}', self.config['source_lang'])
                                .replace('{1}', self.config['target_lang']))
 
-                # Medya baglamı enjeksiyonu (anime/dizi metadata)
-                if self._media_context:
-                    base_prompt += f"\n\n{self._media_context}"
-                # Dosyaya özel ek bağlam enjeksiyonu (deyimler vb.)
-                # HStream modunda deyim/idiom bağlamı gönderilmez (prompt şişmesi önleme)
-                if self._additional_context and not self._hstream_mode:
-                    base_prompt += f"\n\n{self._additional_context}"
+                # Shortening is a content-only task; series metadata, glossary
+                # and idiom notes add cost and can bias the shortened wording.
                 
                 # Dynamic rules
                 strict_rules = ""
@@ -1162,11 +1256,17 @@ class SubtitleTranslator:
                 # HStream modunda _media_context yine gönderilir (bölüm bilgisi önemli)
                 # Ancak _additional_context (deyim taraması) gönderilmez
                 if self._media_context:
-                    base_instruction += f"\n\n{self._media_context}"
+                    _batch_media_context = _media_context_for_batch(self._media_context, lines_batch)
+                    if _batch_media_context:
+                        base_instruction += f"\n\n{_batch_media_context}"
                 
                 # Dosyaya özel ek bağlam enjeksiyonu (deyimler, onaylanmış terimler vb.)
                 if self._additional_context and not self._hstream_mode:
-                    base_instruction += f"\n\n{self._additional_context}"
+                    _batch_additional_context = _additional_context_for_batch(
+                        self._additional_context, lines_batch
+                    )
+                    if _batch_additional_context:
+                        base_instruction += f"\n\n{_batch_additional_context}"
                 
                 # [GLOSSARY INJECTION]
                 # Kullanıcının özel hentai terimlerini AI'ya öğretiyoruz.

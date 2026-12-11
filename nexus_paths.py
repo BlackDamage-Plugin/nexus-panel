@@ -48,6 +48,7 @@ _SEED_FILES = (
     "offline_wikidata_chars.json",
     "offline_wikidata_entities.json",
     "data/english_freq.bin",
+    "data/subtitle_syntax_registry.json",
     "data/turkish_freq.bin",
     "data/anime_names.txt.gz",
     "glossary/series_glossary.json",

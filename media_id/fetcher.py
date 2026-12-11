@@ -10,6 +10,7 @@ from media_id.constants import *
 from media_id.episode import parse_episode_info, detect_media_type, _clean_title
 from media_id.apis import _query_jikan, _query_anilist, _query_anilist_season, _query_kitsu, _query_tvmaze, _query_tmdb, _extract_year_from_filename
 from media_id.ai_tools import _ai_classify_media, _ai_identify_title, _ai_fill_gaps, _try_source
+from media_id.matching import metadata_matches_request
 
 def fetch_media_metadata(title: str, translator=None, media_type: str = 'unknown',
                          year_hint: int = None, season: int = None) -> dict | None:
@@ -32,6 +33,13 @@ def fetch_media_metadata(title: str, translator=None, media_type: str = 'unknown
     source_used = None
     _offline_pre = None   # Offline'dan gelen on-bilgi (API bulamazsa kullanilir)
 
+    def _validated_source(name, fn, *args):
+        candidate, found_at = _try_source(name, fn, *args)
+        if candidate and not metadata_matches_request(candidate, title, media_type, year_hint):
+            print(f"{Fore.YELLOW}   [MediaID] {name} sonucu başlık/tür/yıl doğrulamasından geçmedi; reddedildi.{Style.RESET_ALL}")
+            return None, None
+        return candidate, found_at
+
     # ── 0. Offline DB (anime: AniDB+manami | film/dizi: TMDB export) ──────────
     # Online API'lardan ONCE calisir. Bulunursa API ile zenginlestirilir,
     # hic API bulamazsa direkt bu kullanilir.
@@ -39,10 +47,14 @@ def fetch_media_metadata(title: str, translator=None, media_type: str = 'unknown
         try:
             if media_type in ('anime', 'unknown'):
                 _offline_pre = _offdb.lookup_anime(title)
+                if _offline_pre and not metadata_matches_request(_offline_pre, title, media_type, year_hint):
+                    _offline_pre = None
                 if _offline_pre:
                     print(f"{Fore.GREEN}   [MediaID] OfflineDB (anime): '{_offline_pre.get('title')}' bulundu{Style.RESET_ALL}")
             if _offline_pre is None and media_type in ('movie', 'series', 'unknown'):
                 _offline_pre = _offdb.lookup_media(title, media_type)
+                if _offline_pre and not metadata_matches_request(_offline_pre, title, media_type, year_hint):
+                    _offline_pre = None
                 if _offline_pre:
                     print(f"{Fore.GREEN}   [MediaID] OfflineDB (film/dizi): '{_offline_pre.get('title')}' bulundu{Style.RESET_ALL}")
         except Exception:
@@ -50,30 +62,30 @@ def fetch_media_metadata(title: str, translator=None, media_type: str = 'unknown
 
     if media_type in ('anime', 'unknown'):
         if sources.get("jikan") and metadata is None:
-            metadata, source_used = _try_source("Jikan/MAL", _query_jikan, title)
+            metadata, source_used = _validated_source("Jikan/MAL", _query_jikan, title)
         # AniList: season>=2 ise Relations zinciri ile dogru sezonu bul (S1->S2->S3)
         if sources.get("anilist") and metadata is None:
             if season and season >= 2:
                 print(f"{Fore.CYAN}   [MediaID] AniList sezon zinciri: S{season} takip ediliyor...{Style.RESET_ALL}")
-                metadata, source_used = _try_source(
+                metadata, source_used = _validated_source(
                     f"AniList/S{season}", _query_anilist_season, title, season
                 )
             else:
-                metadata, source_used = _try_source("AniList", _query_anilist, title, None)
+                metadata, source_used = _validated_source("AniList", _query_anilist, title, None)
         if sources.get("kitsu") and metadata is None:
-            metadata, source_used = _try_source("Kitsu", _query_kitsu, title)
+            metadata, source_used = _validated_source("Kitsu", _query_kitsu, title)
 
     if media_type in ('series', 'unknown'):
         if sources.get("tvmaze") and metadata is None:
-            metadata, source_used = _try_source("TVMaze", _query_tvmaze, title)
+            metadata, source_used = _validated_source("TVMaze", _query_tvmaze, title)
         if sources.get("tmdb") and tmdb_key and metadata is None:
             # Dizi icin TV once ara (movie-first davranisi yanlis sonuc veriyor)
             _tmdb_mtype = 'tv' if media_type == 'series' else 'auto'
-            metadata, source_used = _try_source("TMDB", _query_tmdb, title, tmdb_key, year_hint, _tmdb_mtype)
+            metadata, source_used = _validated_source("TMDB", _query_tmdb, title, tmdb_key, year_hint, _tmdb_mtype)
 
     if media_type == 'movie':
         if sources.get("tmdb") and tmdb_key and metadata is None:
-            metadata, source_used = _try_source("TMDB", _query_tmdb, title, tmdb_key, year_hint, 'movie')
+            metadata, source_used = _validated_source("TMDB", _query_tmdb, title, tmdb_key, year_hint, 'movie')
         if metadata is None and not tmdb_key:
             print(f"{Fore.YELLOW}   [MediaID] Film icin TMDB API anahtari gerekli"
                   f" -> Gelismis Ayarlar -> AI&API'dan ekleyin.{Style.RESET_ALL}")
@@ -98,7 +110,14 @@ def fetch_media_metadata(title: str, translator=None, media_type: str = 'unknown
                     or not metadata.get("synopsis"))
         if has_gaps:
             print(f"{Fore.YELLOW}   [MediaID] Eksik alanlar AI ile tamamlaniyor...{Style.RESET_ALL}")
+            _before = {field for field in ("genres", "characters", "synopsis") if metadata.get(field)}
             metadata = _ai_fill_gaps(metadata, translator)
+            _generated = {field for field in ("genres", "characters", "synopsis")
+                          if field not in _before and metadata.get(field)}
+            if _generated:
+                metadata["_ai_filled_fields"] = sorted(
+                    set(metadata.get("_ai_filled_fields") or []) | _generated
+                )
 
     if metadata:
         print(f"{Fore.GREEN}   [MediaID] Kaynak: {source_used} [OK]{Style.RESET_ALL}")
@@ -106,6 +125,58 @@ def fetch_media_metadata(title: str, translator=None, media_type: str = 'unknown
         return metadata
 
     return None
+
+
+def identify_from_manual(title: str, media_type: str = "unknown", season=None,
+                         episode=None, season_title: str = None) -> dict | None:
+    """Resolve metadata from an explicitly user-confirmed series title.
+
+    The title is authoritative input, but fetched details still pass the same
+    source/title/type gates as automatic lookups. If catalogs cannot confirm it,
+    return title-only context and never invent cast/genres from AI.
+    """
+    clean_title = " ".join(str(title or "").split())[:200]
+    media_type = str(media_type or "unknown").strip().lower()
+    if not clean_title or media_type not in {"anime", "series", "movie", "unknown"}:
+        return None
+
+    def _number(value, maximum):
+        try:
+            number = int(value)
+            return number if 1 <= number <= maximum else None
+        except (TypeError, ValueError):
+            return None
+
+    season_num = _number(season, 99)
+    episode_num = _number(episode, 9999)
+    clean_season_title = " ".join(str(season_title or "").split())[:120]
+    # A season/arc subtitle is not proof of the parent series (many unrelated
+    # works share arc names). Search by the user-confirmed series title; retain
+    # the season title only as a hint, never as a replacement identity anchor.
+    query_title = clean_title
+    metadata = fetch_media_metadata(query_title, translator=None, media_type=media_type,
+                                    season=season_num)
+    if not metadata or not metadata_matches_request(metadata, query_title, media_type):
+        metadata = {
+            "title": clean_title,
+            "type": {"anime": "ANIME", "series": "TVSERIES", "movie": "MOVIE"}.get(media_type, ""),
+            "resolved_media_type": media_type,
+            "genres": [], "characters": [], "synopsis": "", "source": "Manual",
+            "_skip_unverified_enrichment": True,
+        }
+    else:
+        metadata = dict(metadata)
+        metadata["_skip_unverified_enrichment"] = False
+
+    metadata["manual_identity"] = True
+    metadata["manual_title"] = clean_title
+    if season_num is not None:
+        metadata["season"] = season_num
+    if episode_num is not None:
+        metadata["episode"] = episode_num
+    if clean_season_title:
+        metadata["season_title"] = clean_season_title
+    return metadata
 
 
 def _inject_episode_info(metadata: dict, ep_info: dict) -> dict:
@@ -260,6 +331,7 @@ def identify_from_file(filepath: str, translator=None) -> dict | None:
 
     # -- ADIM 0: AI-once siniflandirma + regex fallback --
     raw_fn      = os.path.basename(filepath)
+    _filename_title_anchor = _clean_title(os.path.splitext(raw_fn)[0])
     ai_classify = None
     sources     = _load_source_config()
 
@@ -320,28 +392,41 @@ def identify_from_file(filepath: str, translator=None) -> dict | None:
         print(f"{Fore.CYAN}   [MediaID] Baslik parse: '{parsed_title}'{Style.RESET_ALL}")
 
 
+    # Anchor final acceptance to the original filename/folder, not solely to an
+    # AI-generated search rewrite. Search aliases only help when catalogs list them.
+    _identity_anchor = _filename_title_anchor
+    if (not _identity_anchor or re.fullmatch(r"\d{1,3}(?:v\d)?", _identity_anchor, re.I)) and os.path.dirname(filepath):
+        _identity_anchor = _clean_title(os.path.basename(os.path.dirname(filepath)))
+    _identity_anchor = _identity_anchor or parsed_title
+
+    # Cache entries are untrusted too (many were written before strict matching).
+    _year_hint = _extract_year_from_filename(filepath)
+
     # ── ADIM 1: Cache kontrolü (sezon-özel → genel) ─────────────────────
     if season and season >= 2:
         season_cache_key = f"{parsed_title} Season {season}"
         cached = _cache_get(season_cache_key)
-        if cached:
+        if cached and metadata_matches_request(cached, _identity_anchor, media_type, _year_hint):
             print(f"{Fore.GREEN}   [MediaID] CACHE HIT (S{season:02d}): '{cached.get('title')}' "
                   f"({cached.get('source', 'Cache')}){Style.RESET_ALL}")
             _log_metadata_summary(cached, season, episode)
             return _inject_episode_info(cached, ep_info)
+        elif cached:
+            print(f"{Fore.YELLOW}   [MediaID] Sezon cache başlık/tür/yıl kontrolünden geçmedi; yok sayıldı.{Style.RESET_ALL}")
 
     # Genel cache: SADECE sezon<=1 icin kullan
     # season>=2 ise genel key eski S1 datasini dondurur, atla
     if not (season and season >= 2):
         cached = _cache_get(parsed_title)
-        if cached:
+        if cached and metadata_matches_request(cached, _identity_anchor, media_type, _year_hint):
             print(f"{Fore.GREEN}   [MediaID] CACHE HIT: '{cached.get('title')}' "
                   f"({cached.get('source', 'Cache')}){Style.RESET_ALL}")
             _log_metadata_summary(cached, season, episode)
             return _inject_episode_info(cached, ep_info)
+        elif cached:
+            print(f"{Fore.YELLOW}   [MediaID] Cache başlık/tür/yıl kontrolünden geçmedi; yok sayıldı.{Style.RESET_ALL}")
 
     # ── ADIM 2: Sezon-bilinçli API waterfall ───────────────────────────
-    _year_hint    = _extract_year_from_filename(filepath)
     # AI season_title varsa arama listesine en oce ekle (Jikan/MAL icin kritik)
     _ai_season_title = ai_classify.get('season_title') if ai_classify else None
     if _ai_season_title:
@@ -361,9 +446,12 @@ def identify_from_file(filepath: str, translator=None) -> dict | None:
             search_title, translator, media_type, _year_hint,
             season=season   # AniList sezon zinciri icin
         )
-        if metadata:
+        if metadata and metadata_matches_request(metadata, _identity_anchor, media_type, _year_hint):
             matched_title = search_title
             break
+        if metadata:
+            print(f"{Fore.YELLOW}   [MediaID] Arama sonucu özgün dosya adıyla eşleşmedi; bağlam için reddedildi.{Style.RESET_ALL}")
+            metadata = None
 
     if metadata:
         # Sezon-özel arama başarılıysa o key'e de cache'le
@@ -387,7 +475,7 @@ def identify_from_file(filepath: str, translator=None) -> dict | None:
             print(f"{Fore.CYAN}   [MediaID] AI tespit: '{ai_title}' → API tekrar...{Style.RESET_ALL}")
 
             cached = _cache_get(ai_title)
-            if cached:
+            if cached and metadata_matches_request(cached, _identity_anchor, media_type, _year_hint):
                 print(f"{Fore.GREEN}   [MediaID] CACHE HIT (AI isim): '{cached.get('title')}'{Style.RESET_ALL}")
                 if ai_classify:
                     cached.setdefault('ai_media_type', ai_classify.get('media_type'))
@@ -405,32 +493,20 @@ def identify_from_file(filepath: str, translator=None) -> dict | None:
                     search_title, translator, media_type, _year_hint,
                     season=season   # AniList season chain icin
                 )
-                if metadata:
+                if metadata and metadata_matches_request(metadata, _identity_anchor, media_type, _year_hint):
                     if ai_classify:
                         metadata.setdefault('ai_media_type', ai_classify.get('media_type'))
                         metadata.setdefault('ai_title',      ai_classify.get('title') or ai_title)
                     _cache_set(parsed_title, metadata)
                     return _inject_episode_info(metadata, ep_info)
+                if metadata:
+                    print(f"{Fore.YELLOW}   [MediaID] AI arama sonucu özgün dosya başlığıyla doğrulanmadı; reddedildi.{Style.RESET_ALL}")
+                    metadata = None
 
-    # ── ADIM 4: AI doğrudan metadata üret ──────────────────────────────
+    # Do not manufacture series metadata from AI when every catalog failed.
+    # A fabricated title/character list can silently contaminate every batch.
     if sources.get("ai_fill_gaps"):
-        print(f"{Fore.YELLOW}   [MediaID] Tum kaynaklar basarisiz → AI metadata uretiyor...{Style.RESET_ALL}")
-        season_note = f" (Season {season})" if season and season >= 2 else ""
-        empty_meta = {
-            "title": parsed_title + season_note, "title_jp": "", "type": "",
-            "episodes": "?", "status": "", "genres": [],
-            "characters": [], "synopsis": "", "score": None,
-            "year": None, "source": "AI",
-        }
-        filled = _ai_fill_gaps(empty_meta, translator)
-        if filled.get("genres") or filled.get("characters") or filled.get("synopsis"):
-            if ai_classify:
-                filled.setdefault('ai_media_type', ai_classify.get('media_type'))
-                filled.setdefault('ai_title',      ai_classify.get('title') or parsed_title)
-                filled.setdefault('ai_season_title', ai_classify.get('season_title'))
-            _cache_set(parsed_title, filled)
-            print(f"{Fore.GREEN}   [MediaID] AI metadata tamamlandi.{Style.RESET_ALL}")
-            return _inject_episode_info(filled, ep_info)
+        print(f"{Fore.YELLOW}   [MediaID] Güvenilir katalog eşleşmesi yok; AI ile üretilmiş metadata kullanılmayacak.{Style.RESET_ALL}")
 
     print(f"{Fore.YELLOW}   [MediaID] Belirlenemedi → ceviriye baglamlı bilgi verilmeyecek.{Style.RESET_ALL}")
     return None

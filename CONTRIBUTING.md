@@ -56,6 +56,20 @@ Attach a small subtitle snippet if possible (scrub personal data).
 4. PR şablonunu doldurun; golden test çıktısını ekleyin.
 5. İnceleme (review) 48 saat içinde yanıtlanır.
 
+## 🇹🇷 Altyazı Kod Kayıt Sistemi / 🇬🇧 Subtitle Syntax Registry
+
+- Ortak, çalıştırılabilir olmayan kayıt `data/subtitle_syntax_registry.json` içindedir. Yeni kayıt yalnızca desteklenen formatı, dar kapsamlı bir belirteci ve regresyon testini içerir; uzaktan Python/regex çalıştırılmaz.
+- Uygulamadaki **Altyazı Kodları** sayfasından kullanıcılar yalnızca bu bilgisayarda geçerli özel belirteç ekleyebilir ve altyazı satırı içermeyen bir öneri JSON'u dışa aktarabilir. Dışa aktarılan belirteç adları özel bilgi içerebilir; paylaşmadan önce inceleyin.
+- Katkı için Subtitle Syntax Registry issue şablonunu kullanın. Tam cue, altyazı metni, dosya yolu, seri adı, hesap bilgisi veya API anahtarı göndermeyin. Öneriler test edilip incelenmeden ortak manifestoya alınmaz.
+- Bakımcı, kabul edilen her değişiklikte `registry_version` değerini artırmalı ve koruma/round-trip testlerini çalıştırmalıdır. Uygulama ortak kaydı yalnızca kullanıcı arayüzünden isteğe bağlı olarak denetler; gözlemleri veya yerel altyazı verisini GitHub'a otomatik yüklemez.
+
+## 🇬🇧 Subtitle Syntax Registry
+
+- The shared, non-executable manifest lives in `data/subtitle_syntax_registry.json`. Entries are limited to supported dialects and bounded markers; remote Python/regex rules are never executed.
+- The **Subtitle Syntax** page lets users add a marker on this machine and export a proposal JSON without subtitle lines. Marker names may still be proprietary; review the export before sharing.
+- Use the Subtitle Syntax Registry issue template. Do not submit full cues, subtitle dialogue, file paths, series titles, account data, or API keys. Proposals are tested and reviewed before entering the shared manifest.
+- Maintainers must increment `registry_version` for accepted changes and run protection/round-trip tests. The application checks GitHub only when a user requests it; it never automatically uploads observations or local subtitle data.
+
 ## 🇹🇷 Çeviri Katkısı / 🇬🇧 Translation Contributions
 
 - Prompt/çeviri kalitesi için `prompt_template.json` içindeki few-shot örneklerini geliştirebilirsiniz.

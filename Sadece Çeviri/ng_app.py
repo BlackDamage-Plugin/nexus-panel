@@ -220,7 +220,7 @@ from ng_styles  import CSS
 from ng_pages_a import build_dashboard, build_translate, build_glossary, state, refresh_status
 from ng_pages_b import (build_settings, build_theme_page, build_about, build_reports,
                         build_datasources, build_notifications, build_diagnostics,
-                        build_api_keys, build_accounts)
+                        build_api_keys, build_accounts, build_subtitle_syntax)
 
 # ── ui.notify → her zaman top-left ────────────────────────────────────────────
 _orig_notify = ui.notify
@@ -269,6 +269,7 @@ NAV = [
     ("settings",      "⚙️", "Settings"),
     ("notifications", "🔔", "Bildirimler"),
     ("diagnostics",   "🩺", "Tanılama Günlüğü"),
+    ("subtitle_syntax", "🛡️", "Altyazı Kodları"),
     ("about",         "ℹ️", "Uygulama Hakkında"),
 ]
 
@@ -284,6 +285,7 @@ PAGE_BUILDERS = {
     "settings":      build_settings,
     "notifications": build_notifications,
     "diagnostics":   build_diagnostics,
+    "subtitle_syntax": build_subtitle_syntax,
     "about":         build_about,
 }
 

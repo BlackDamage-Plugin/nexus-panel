@@ -507,6 +507,46 @@ def pre_translate_terms(
     return result
 
 
+def build_termbase_batch_injection(terms_by_category: dict, batch_lines: List[str],
+                                     max_chars: int = 900) -> str:
+    """Create a compact EN→TR term block containing only terms in this batch."""
+    if not isinstance(terms_by_category, dict) or not batch_lines:
+        return ""
+    source = "\n".join(str(line) for line in batch_lines)
+    labels = {
+        'skills': 'Yetenekler', 'locations': 'Lokasyonlar',
+        'organizations': 'Organizasyonlar', 'items': 'Eşyalar',
+        'terminology': 'Özel terimler',
+    }
+    selected = []
+    for category, label in labels.items():
+        entries = terms_by_category.get(category, {})
+        if not isinstance(entries, dict):
+            continue
+        matched = []
+        for original, translated in entries.items():
+            original = str(original or '').strip()
+            translated = str(translated or '').strip()
+            if not original or not translated or original.casefold() == translated.casefold():
+                continue
+            if re.search(r"(?<!\w)" + re.escape(original) + r"(?!\w)", source, re.I):
+                matched.append(f"{original} → {translated}")
+                if len(matched) >= 10:
+                    break
+        if matched:
+            selected.append(f"{label}: " + "; ".join(matched))
+    if not selected:
+        return ""
+    lines = ["BATCH TERMBANK — yalnızca mevcut satırlardaki eşleşmeleri uygula:", *selected]
+    output = []
+    for line in lines:
+        candidate = "\n".join(output + [line])
+        if len(candidate) > max_chars:
+            break
+        output.append(line)
+    return "\n".join(output) if len(output) > 1 else ""
+
+
 def get_termbase_tr_list(
     anime_title: str,
     season_num: int = None,
