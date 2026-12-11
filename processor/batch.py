@@ -73,14 +73,22 @@ def collapse_animation_frames(events):
     while i < len(events):
         ev = events[i]
 
-        # Sadece Signs efentleri collapse edilir
-        if not ev.get('is_sign'):
+        # Signs veya animasyon/konumlandırma tag'li satırlar collapse edilir.
+        # OP/ED gibi stil adları is_sign=False olabilir ama pos/move/fad/t/clip ile
+        # kare-kare animasyon içerir; aynı metin+küçük zaman aralığı yeterli sinyal.
+        _ev_text = ev.get('text', '')
+        _is_collapse_candidate = (
+            ev.get('is_sign')
+            or bool(re.search(r'\\(?:pos|move|fad|fade|t|iclip|clip)\s*\(', _ev_text))
+            or bool(re.search(r'\\(?:blur|be|bord|x?shad|yshad)\s*[\d.]', _ev_text))
+        )
+        if not _is_collapse_candidate:
             result.append(ev)
             i += 1
             continue
 
         # Bu karenin temiz metni
-        base_clean = _clean(ev.get('text', ''))
+        base_clean = _clean(_ev_text)
         if not base_clean:
             result.append(ev)
             i += 1
@@ -91,9 +99,15 @@ def collapse_animation_frames(events):
         j = i + 1
         while j < len(events):
             nev = events[j]
-            if not nev.get('is_sign'):
+            _nev_text = nev.get('text', '')
+            _nev_candidate = (
+                nev.get('is_sign')
+                or bool(re.search(r'\\(?:pos|move|fad|fade|t|iclip|clip)\s*\(', _nev_text))
+                or bool(re.search(r'\\(?:blur|be|bord|x?shad|yshad)\s*[\d.]', _nev_text))
+            )
+            if not _nev_candidate:
                 break
-            n_clean = _clean(nev.get('text', ''))
+            n_clean = _clean(_nev_text)
             if n_clean != base_clean:
                 break
             # Zaman boslugu kontrolu
@@ -120,10 +134,19 @@ def collapse_animation_frames(events):
         # deepcopy ile merged yeni bir obje olur → structured_events'teki first (İngilizce)
         # güncellenmez → rescue İngilizce görür ve yeniden çevirir (2500+ false rescue).
         # Orijinal objeyi güncelleyince batch yazımı doğrudan structured_events'e yansır.
+        # Ama ilk karenin kendi start/end'i broadcast'ta korunmalı (animasyon karesi).
+        _orig_first_start = first.get('start', first_start)
+        _orig_first_end = first.get('end', _orig_first_start)
+        _orig_first_parts = list(first['parts']) if first.get('parts') else None
+
         first['start']  = first_start
         first['end']    = last_end
         first['collapsed_count'] = len(group)
         first['_collapsed_group'] = group  # broadcast için sakla
+        first['_orig_first_start'] = _orig_first_start
+        first['_orig_first_end'] = _orig_first_end
+        if _orig_first_parts is not None:
+            first['_orig_first_parts'] = _orig_first_parts
 
         # parts listesindeki start/end de güncelle
         if first.get('parts') and len(first['parts']) >= 3:
@@ -198,6 +221,14 @@ def broadcast_collapsed_frames(events):
         group = ev.get('_collapsed_group', [ev])
         for frame in group:
             frame_copy = dict(frame)
+            # İlk kare collapse için birleştirilmiş zaman aralığına mutasyona uğradı;
+            # broadcast'ta kendi orijinal karesinin zamanını geri yükle.
+            if frame is ev and '_orig_first_end' in frame:
+                frame_copy['start'] = frame.get('_orig_first_start', frame_copy.get('start', ''))
+                frame_copy['end'] = frame['_orig_first_end']
+                if frame.get('_orig_first_parts') is not None:
+                    frame_copy['parts'] = list(frame['_orig_first_parts'])
+
             # Kareye ozgu ASS tag'lerini al
             frame_tags = frame.get('tags', [])
             frame_tag_map = frame.get('tag_map', {})
@@ -212,6 +243,9 @@ def broadcast_collapsed_frames(events):
             frame_copy['text'] = final_text
             if frame_copy.get('parts') and len(frame_copy['parts']) >= 10:
                 frame_copy['parts'][9] = final_text
+            frame_copy.pop('_orig_first_start', None)
+            frame_copy.pop('_orig_first_end', None)
+            frame_copy.pop('_orig_first_parts', None)
             # [FIX1] _pysubs2_ev dogrudan guncelle (tag blogu koru)
             _bc_ev_ref = frame.get('_pysubs2_ev')
             if _bc_ev_ref is not None:

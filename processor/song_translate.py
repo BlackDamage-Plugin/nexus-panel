@@ -54,8 +54,12 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
 
     if _use_style_suffix:
         _suffix_events = [
-            ev for ev in structured_events 
-            if _is_english_song_event(ev) and not (ev.get('skip_translation') and ev.get('type') != 'song_reserved')
+            ev for ev in structured_events
+            if _is_english_song_event(ev) and not (
+                ev.get('skip_translation')
+                and ev.get('type') != 'song_reserved'
+                and ev.get('reason') != 'song_en_phase2'
+            )
         ]
         _added_suffix = 0
         for ev in _suffix_events:
