@@ -3,7 +3,7 @@ pages/theme.py
 ==============
 Tema ve arkaplan ayarları.
 """
-import os, json
+import os, json, html
 from nicegui import ui
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
@@ -11,6 +11,7 @@ from ng_config import (
     API_FILE, EX_FILE, PREFS_FILE, TRANS_CFG, PARENT_DIR, BASE_DIR
 )
 from pages.helpers import get_prefs, nbtn
+from pages.settings import _vfx_toggle
 from nexus_diagnostics import record
 
 
@@ -124,12 +125,12 @@ def build_theme_page():
         with ui.element("div").classes("card"):
             ui.html(f'<div class="card-title">✨ GÖRSEL EFEKTLER</div>')
             with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:12px"):
-                _vfx_toggle("Aurora Arka Plan",      "Animasyonlu neon arka plan efekti", True, "document.body.style.setProperty('--aurora-opacity', v ? '1' : '0')")
+                _vfx_toggle("Aurora Arka Plan",      "Animasyonlu neon arka plan efekti", True, "document.body.classList.toggle('no-aurora', !v)")
                 _vfx_toggle("Scan-line Overlay",     "İnce CRT tarama çizgileri",         True, "document.body.classList.toggle('no-scanline', !v)")
-                _vfx_toggle("Glassmorphism",         "Kartlarda cam efekti + blur",        True, "")
-                _vfx_toggle("3D Kart Hover",         "Hover'da yukarı kalkma animasyonu", True, "")
-                _vfx_toggle("Sayfa Geçiş Animasyonu","Fade + scale geçiş efekti",         True, "")
-                _vfx_toggle("Neon Glow",             "Aktif elemanlarda parlama efekti",  True, "")
+                _vfx_toggle("Glassmorphism",         "Kartlarda cam efekti + blur",        True, "document.body.classList.toggle('no-glass', !v)")
+                _vfx_toggle("3D Kart Hover",         "Hover'da yukarı kalkma animasyonu", True, "document.body.classList.toggle('no-card3d', !v)")
+                _vfx_toggle("Sayfa Geçiş Animasyonu","Fade + scale geçiş efekti",         True, "document.body.classList.toggle('no-pageanim', !v)")
+                _vfx_toggle("Neon Glow",             "Aktif elemanlarda parlama efekti",  True, "document.body.classList.toggle('no-neon', !v)")
 
         # ── Ses Sistemi ──
         with ui.element("div").classes("card card-cyan"):
@@ -217,11 +218,19 @@ def _build_bg_section():
     from ng_config import load_prefs, save_prefs
 
     prefs = load_prefs()
-    bg_path    = prefs.get("bg_image_path", "")
-    bg_enabled = prefs.get("bg_enabled",    False)
-    bg_blur    = prefs.get("bg_blur",       0)
-    bg_dark    = prefs.get("bg_dark",       0.55)
+    bg_path = prefs.get("bg_image_path")
+    bg_path = bg_path if isinstance(bg_path, str) else ""
+    bg_enabled = prefs.get("bg_enabled") is True
+    try:
+        bg_blur = max(0, min(int(prefs.get("bg_blur", 0)), 30))
+    except (TypeError, ValueError):
+        bg_blur = 0
+    try:
+        bg_dark = max(0.0, min(float(prefs.get("bg_dark", 0.55)), 0.9))
+    except (TypeError, ValueError):
+        bg_dark = 0.55
 
+    bg_name = html.escape(bg_path.replace("\\", "/").rsplit("/", 1)[-1])
     with ui.element("div").classes("card card-purple"):
         ui.html(f'<div class="card-title">🖼️ ÖZEL ARKA PLAN RESMİ</div>')
 
@@ -238,7 +247,7 @@ def _build_bg_section():
                 f'background:{"center/cover no-repeat" if not bg_path else "transparent"};'
                 f'display:flex;align-items:center;justify-content:center">'
                 f'<span style="font-size:12px;color:{C["MUTED"]};z-index:1">'
-                f'{"📷 " + bg_path.split(chr(92))[-1] if bg_path else "Henüz resim seçilmedi"}'
+                f'{"📷 " + bg_name if bg_path else "Henüz resim seçilmedi"}'
                 f'</span></div>'
             )
 

@@ -48,7 +48,7 @@ def probe_ag_catalog_once(base_url, key=""):
 if _APP_ROOT not in sys.path:
     sys.path.insert(0, _APP_ROOT)
 
-from nexus_diagnostics import configure_diagnostics, record
+from nexus_diagnostics import FAILURE_REASONS, configure_diagnostics, record
 from provider_guard import ProviderHalt, provider_halted
 if __name__ == "__main__":
     configure_diagnostics("manual")
@@ -246,6 +246,14 @@ def save_prefs(prefs):
         print(f"{Fore.RED}Ayarlar kaydedilemedi ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
 # ----------------- KLASÖR TARAMA -----------------
+
+def _record_pipeline_failure(result) -> str:
+    """Never forward a pipeline error string (which could contain user data)."""
+    reason = result.get("reason") if isinstance(result, dict) else None
+    reason = reason if isinstance(reason, str) and reason in FAILURE_REASONS else "pipeline_failed"
+    record("worker_error", worker="manual", stage="translation", reason=reason)
+    return reason
+
 
 def _count_dialogue_lines(filepath):
     """
@@ -929,7 +937,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             if is_video:
                 try:
                     from subtitle_tracks import (
-                        extract_all_tracks, select_best_english,
+                        TrackSourceError, extract_all_tracks, select_best_english,
                         select_reference, read_dialogue_lines,
                         select_signs_track, merge_ass_with_signs
                     )
@@ -949,7 +957,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                                   f"Track#{jp_only.index}{Style.RESET_ALL}")
                         else:
                             print(f"{Fore.YELLOW}   [ATLANDI] Kullanılabilir İngilizce veya Japonca track bulunamadı.{Style.RESET_ALL}")
-                            record("translation_source_unavailable", worker="manual", stage="translation")
+                            record("translation_source_unavailable", worker="manual",
+                                   stage="translation", reason="no_english_source")
                             fail_count += 1
                             continue
                     else:
@@ -999,6 +1008,13 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                         continue
                     filepath = extracted_sub
                     filename = os.path.basename(filepath)
+                except TrackSourceError as _te:
+                    record("translation_source_unavailable", worker="manual",
+                           stage="translation", reason=_te.reason)
+                    print(f"{Fore.YELLOW}   [ATLANDI] Video altyazısı kullanılamadı; "
+                          f"Tanılama Günlüğü'nde reason={_te.reason}.{Style.RESET_ALL}")
+                    fail_count += 1
+                    continue
                 except Exception as _te:
                     record("worker_error", worker="manual", stage="translation", exc=_te)
                     print(f"{Fore.RED}   [!] Track analiz hatası ({type(_te).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
@@ -1198,14 +1214,10 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                             print(f"{Fore.YELLOW}   [Sidecar] Kopyalama hatası ({type(_se).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
                     # ────────────────────────────────────────────────────────────────
 
-                elif result.get("error"):
-                    record("worker_error", worker="manual", stage="translation")
-                    print(f"{Fore.RED}   [!] Hata: {result.get('error')}{Style.RESET_ALL}")
-                    fail_count += 1
-                    print("[SOUND:error]")     # GUI bu satırı okuyunca sesi çalar
-                    _play_tone('error')         # Subprocess’tan da çal (yedek)
                 else:
-                    record("worker_error", worker="manual", stage="translation")
+                    _reason = _record_pipeline_failure(result)
+                    print(f"{Fore.RED}   [!] Çeviri başarısız (reason={_reason}); "
+                          f"Tanılama Günlüğü'ne bakın.{Style.RESET_ALL}")
                     fail_count += 1
                     print("[SOUND:error]")     # GUI bu satırı okuyunca sesi çalar
                     _play_tone('error')         # Subprocess’tan da çal (yedek)
@@ -1228,7 +1240,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                 # ────────────────────────────────────────────────────────────────
 
             else:
-                record("worker_error", worker="manual", stage="translation")
+                _record_pipeline_failure(result)
                 fail_count += 1
             
             # No new file, preparation call, or artificial delay after a

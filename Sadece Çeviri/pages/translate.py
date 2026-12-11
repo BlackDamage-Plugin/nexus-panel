@@ -17,7 +17,8 @@ from pages.helpers import get_prefs, get_glossary, state, nbtn
 from model_catalog import (CatalogError, fetch_catalog, provider_for_model,
                            preferred_model, remember_model)
 from nexus_diagnostics import (WorkerStream, new_run_id, record,
-                               public_worker_status_line, public_page_status_line)
+                               public_failure_hint, public_worker_status_line,
+                               public_page_status_line)
 
 def build_translate():
     prefs  = get_prefs()
@@ -930,23 +931,28 @@ def build_translate():
             if state.get("_proc_done"):
                 state["_proc_done"] = False
                 rc = state.pop("_worker_exit_code", None)
+                safe_rc = rc if isinstance(rc, int) and not isinstance(rc, bool) and -999 <= rc <= 999 else "?"
+                # The hint comes only from the same run's closed-schema events.
+                # Filter again even if a stale UI state was modified elsewhere.
+                hint = public_page_status_line(state.pop("_worker_failure_hint", None))
+                hint = hint if hint and hint.startswith("[NEDEN] ") else None
                 if rc != 0:
                     # A failed worker is not a successful translation or a user stop.
-                    # Check its numeric status and private journal; avoid asking
-                    # users to expose a traceback or provider/account data.
+                    # A MediaID warning alone is never shown as the cause.
                     state["_pending_paths"] = []
-                    prog_lbl.set_text(f"Başarısız — kod {rc if rc is not None else '?'}")
+                    prog_lbl.set_text(f"Başarısız — kod {safe_rc}")
                     start_btn.props(remove="disabled")
                     start_btn.style("opacity:1;cursor:pointer")
-                    ui.notify(f"İşlem başarısız (kod {rc if rc is not None else '?'}). "
-                              "Aynı koşunun Tanılama Günlüğü olaylarını ve güvenli durum satırlarını inceleyin.",
-                              type="negative", timeout=7000)
+                    ui.notify(f"İşlem başarısız (kod {safe_rc}). "
+                              + (hint or "Aynı koşunun Tanılama Günlüğü olaylarını inceleyin."),
+                              type="negative", timeout=9000)
                     return
                 pending = state.get("_pending_paths", [])
                 if pending:
                     # Sonraki dosyayı otomatik başlat
                     next_path = pending.pop(0)
                     state["_pending_paths"] = pending
+                    state["_worker_failure_hint"] = None
                     _lq("=" * 56)
                     _lq("[SIRADAKI] Sonraki dosya başlatılıyor (ad gizli)...")
                     _lq("=" * 56)
@@ -1016,7 +1022,11 @@ def build_translate():
                                 record("worker_finished" if rc == 0 else "worker_failed",
                                        worker="manual", stage="translation", run_id=run_id,
                                        returncode=rc)
+                                hint = public_failure_hint(run_id) if rc != 0 else None
+                                state["_worker_failure_hint"] = hint
                                 state["log_q"].put(f"[BITTI] returncode={rc}")
+                                if hint:
+                                    state["log_q"].put(hint)
                                 state["_worker_exit_code"] = rc
                                 state["running"] = False; state["proc"] = None; state["_proc_done"] = True
                                 state["_diagnostic_run"] = None
@@ -1121,6 +1131,7 @@ def build_translate():
                 state["running"] = True
                 state["_proc_done"] = False
                 state["_worker_exit_code"] = None
+                state["_worker_failure_hint"] = None
                 _lq("=" * 56)
                 if len(paths) > 1:
                     _lq(f"[BASLATILIYOR] {len(paths)} dosya işlenecek (adlar gizli)")
@@ -1220,8 +1231,12 @@ def build_translate():
                             record("worker_finished" if rc == 0 else "worker_failed",
                                    worker="manual", stage="translation", run_id=run_id,
                                    returncode=rc)
+                            hint = public_failure_hint(run_id) if rc != 0 else None
+                            state["_worker_failure_hint"] = hint
                             state["log_q"].put("=" * 56)
                             state["log_q"].put(f"[BITTI] returncode={rc}")
+                            if hint:
+                                state["log_q"].put(hint)
                             # UI updates via flag — NOT direct call from thread
                             state["_worker_exit_code"] = rc
                             state["running"] = False
@@ -1256,6 +1271,7 @@ def build_translate():
             state["_pending_paths"] = []    # Bekleyen dosyaları iptal et
             state["_proc_done"]     = False
             state["_worker_exit_code"] = None
+            state["_worker_failure_hint"] = None
             if proc:
                 record("worker_stopped", worker=state.get("_diagnostic_worker"),
                        run_id=state.get("_diagnostic_run"),

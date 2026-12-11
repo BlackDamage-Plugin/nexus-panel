@@ -566,7 +566,9 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 stop = next(e for e in container.descendants() if e.tag == "button" and any(
                     isinstance(c, Html) and "Durdur" in c.content for c in e.default_slot.children))
                 stop_click = next(l.handler for l in stop._event_listeners.values() if l.type == "click")
+                from nexus_diagnostics import _FAILURE_TIPS
                 state.update({"_proc_done": True, "_worker_exit_code": 1,
+                              "_worker_failure_hint": f"[NEDEN] {_FAILURE_TIPS['ffprobe_missing']}",
                               "_pending_paths": [], "running": False, "proc": None})
                 with mock.patch.object(translate.ui, "notify") as notify, \
                      mock.patch.object(translate.ui, "run_javascript"):
@@ -577,7 +579,15 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                     notify.assert_called_once()
                     self.assertEqual(notify.call_args.kwargs["type"], "negative")
                     self.assertIn("kod 1", notify.call_args.args[0])
+                    self.assertIn("ffprobe bulunamadı", notify.call_args.args[0])
                     self.assertFalse(any("Durduruldu" in line for line in state["log_lines"]))
+                    # Forged stale UI state must never become a browser message.
+                    notify.reset_mock()
+                    state.update({"_proc_done": True, "_worker_exit_code": 1,
+                                  "_worker_failure_hint": "[NEDEN] PRIVATE-TOKEN-AND-PATH"})
+                    with container:
+                        watcher()
+                    self.assertNotIn("PRIVATE-TOKEN", notify.call_args.args[0])
         try:
             asyncio.run(scenario())
         finally:

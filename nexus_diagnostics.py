@@ -80,6 +80,43 @@ _WARNING_EVENTS = {"provider_timeout", "provider_error", "provider_http_error",
                    "provider_no_content", "provider_unavailable", "qa_issues", "qa_report_missing",
                    "glossary_unavailable", "logging_warning", "translation_partial_failure",
                    "translation_no_input", "qa_input_invalid", "translation_source_unavailable"}
+# File/worker failures have app-owned, non-content codes. In particular,
+# `returncode=1` does not mean a MediaID warning caused the translation failure.
+# These are the only reasons allowed into the journal or browser.
+_FAILURE_TIPS = {
+    "ffprobe_missing": "ffprobe bulunamadı; FFmpeg ve ffprobe'ı PATH'e veya NEXUS araçlar klasörüne kurun.",
+    "ffprobe_failed": "Gömülü altyazılar ffprobe ile okunamadı; video dosyasını yerel olarak kontrol edin.",
+    "ffprobe_timeout": "ffprobe zaman aşımına uğradı; videoyu ve diski yerel olarak kontrol edin.",
+    "ffprobe_invalid": "ffprobe geçerli bir altyazı listesi döndürmedi; kurulumunu kontrol edin.",
+    "ffmpeg_missing": "ffmpeg bulunamadı; FFmpeg ve ffprobe'ı PATH'e veya NEXUS araçlar klasörüne kurun.",
+    "ffmpeg_failed": "Gömülü metin altyazısı çıkarılamadı; video veya altyazı biçimini kontrol edin.",
+    "ffmpeg_timeout": "Altyazı çıkarma zaman aşımına uğradı; videoyu ve diski kontrol edin.",
+    "ffmpeg_empty": "Altyazı çıkarma boş dosya üretti; video/altyazı akışını kontrol edin.",
+    "output_unwritable": "Çıktı klasörü oluşturulamadı; klasör yazma iznini kontrol edin.",
+    "no_subtitle_streams": "Videoda gömülü altyazı akışı bulunamadı; harici metin altyazısı seçin.",
+    "bitmap_only": "Yalnızca görüntü tabanlı altyazı var; metin altyazısı gereklidir (OCR yapılmaz).",
+    "no_supported_text": "İngilizce/Japonca metin altyazısı bulunamadı; dil etiketini kontrol edin.",
+    "untagged_source": "Altyazı dili etiketlenmemiş; doğrulanmış İngilizce metin altyazısı seçin.",
+    "no_english_source": "Kullanılabilir İngilizce veya Japonca metin altyazısı bulunamadı.",
+    "no_dialogue": "Çıkarılan altyazıda çevrilebilir diyalog bulunamadı.",
+    "unsupported_format": "Altyazı biçimi desteklenmiyor; ASS, SSA, SRT veya VTT seçin.",
+    "format_mismatch": "Kayıpsız çıktı için girdi ve çıktı altyazı biçimi aynı olmalı.",
+    "font_mode": "Kayıpsız ASS çevirisi için font_size_mode=preserve seçin.",
+    "invalid_ass": "ASS/SSA olayları çözümlenemedi; metin sağlayıcıya gönderilmedi.",
+    "subtitle_preflight": "Altyazı yapısı güvenlik ön kontrolünü geçemedi; çıktı korunuyor.",
+    "document_preflight": "SRT/VTT güvenlik ön kontrolü başarısız; çıktı korunuyor.",
+    "mislabeled_format": "Altyazı uzantısı içeriğin biçimiyle eşleşmiyor; düzeltip yeniden deneyin.",
+    "no_safe_translation": "Güvenli çeviri doğrulanamadı; eski çıktı korundu.",
+    "provider_http": "Sağlayıcı isteği reddetti; aynı run için Tanılama'daki HTTP koduna bakın.",
+    "provider_no_content": "Sağlayıcı HTTP 200 döndürdü fakat kullanılabilir çeviri metni yoktu.",
+    "provider_halt": "Sağlayıcı isteği durdu; aynı run için Tanılama'daki duruma bakın.",
+    "catalog_unavailable": "Model kataloğu veya proxy bağlantısı doğrulanamadı; bağlantıyı kontrol edin.",
+    "pipeline_exception": "Çeviri hattında beklenmedik hata; aynı run için Tanılama'daki tipe bakın.",
+    "pipeline_failed": "Çeviri başarısız; bu kayıt kesin nedeni ayıramıyor.",
+    "no_input": "Seçilen dosya bulunamadı veya desteklenen altyazı içermiyor.",
+}
+FAILURE_REASONS = frozenset(_FAILURE_TIPS)
+
 ERROR_TYPES = {
     "Exception", "RuntimeError", "ValueError", "TypeError", "KeyError", "IndexError",
     "AttributeError", "AssertionError", "OSError", "PermissionError", "FileNotFoundError",
@@ -240,7 +277,7 @@ class DiagnosticRecorder:
                qa_warnings: int | None = None, failed_files: int | None = None,
                exc: BaseException | None = None,
                error_type: str | None = None, frames: Iterable[dict] | None = None,
-               logger_name: str | None = None) -> None:
+               logger_name: str | None = None, reason: str | None = None) -> None:
         """A closed schema: arbitrary messages, paths or keyword fields cannot be stored."""
         if level is None:
             level = ("ERROR" if event in _ERROR_EVENTS else
@@ -272,6 +309,8 @@ class DiagnosticRecorder:
         if logger_name is not None:
             root = logger_name.split(".", 1)[0] if isinstance(logger_name, str) else "other"
             entry["logger"] = root if root in _LOGGER_ROOTS else "other"
+        if isinstance(reason, str) and reason in FAILURE_REASONS:
+            entry["reason"] = reason
         if exc is not None:
             entry["frames"] = _frames_from_exception(exc)
         elif frames:
@@ -470,7 +509,7 @@ _PAGE_STATUSES = frozenset({
     "[ Sifirlandi -- yeni ceviriye hazir ]",
     "[Sözlük] İşçi tamamlandı (ham çıktı ve adlar gizli)",
     "[Sözlük] İşçi başarısız (ham çıktı gizli)",
-})
+} | {f"[NEDEN] {tip}" for tip in _FAILURE_TIPS.values()})
 _PAGE_COUNTERS = (
     (re.compile(r"\[DOSYA\] (\d{1,6}) dosya seçildi \(adlar gizli\)"),
      "[DOSYA] {} dosya seçildi (adlar gizli)"),
@@ -600,6 +639,65 @@ def recent_events(*, limit: int = 60, root: Path | None = None,
     return sorted(events, key=lambda item: item["at"])[-max(1, min(limit, 200)):]
 
 
+def public_failure_hint(run_id: str | None, *, root: Path | None = None) -> str | None:
+    """Fixed, private-journal-derived hint for one failed worker run.
+
+    A MediaID warning alone never explains a worker failure. No exception
+    message, path, subtitle text, model ID or worker stdout is rendered here.
+    An older worker that did not record a reason may yield no hint at all.
+    """
+    run_id = _safe_run_id(run_id)
+    if run_id == "unknown":
+        return None
+    items = [item for item in recent_events(root=root, min_level="WARNING", limit=200)
+             if item.get("run") == run_id and item.get("role") in ("manual", "ui")]
+    last_reason = None
+    last_provider = None
+    for index, item in enumerate(items):
+        if (item.get("stage") == "translation" and
+                item.get("event") in ("worker_error", "translation_source_unavailable") and
+                isinstance(item.get("reason"), str) and
+                item["reason"] in FAILURE_REASONS):
+            last_reason = (index, item["reason"])
+        # Only terminal provider events can stop this worker. An ordinary
+        # MediaID timeout/warning is never evidence of a translation failure.
+        if (item.get("stage") in ("translation", "other") and
+                isinstance(item.get("provider"), str) and
+                item["provider"] in PROVIDERS - {"none"}):
+            if (item.get("event") == "provider_http_error" and
+                    isinstance(item.get("status"), int) and
+                    not isinstance(item["status"], bool) and 400 <= item["status"] < 500):
+                last_provider = (index, "provider_http")
+            elif item.get("event") == "provider_no_content":
+                last_provider = (index, "provider_no_content")
+    # In a batch, the last cause wins. A fixed generic provider-halt marker
+    # immediately after a real HTTP/no-content event does not hide that event.
+    if last_reason and (not last_provider or last_reason[0] > last_provider[0]):
+        if last_reason[1] not in ("pipeline_failed", "provider_halt") or not last_provider:
+            return f"[NEDEN] {_FAILURE_TIPS[last_reason[1]]}"
+    if last_provider:
+        return f"[NEDEN] {_FAILURE_TIPS[last_provider[1]]}"
+    if last_reason:
+        return f"[NEDEN] {_FAILURE_TIPS[last_reason[1]]}"
+    if any(item.get("event") == "worker_error" and
+           item.get("stage") == "startup" and
+           item.get("error_type") == "CatalogError" for item in items):
+        return f"[NEDEN] {_FAILURE_TIPS['catalog_unavailable']}"
+    if any(item.get("event") == "worker_error" and
+           item.get("stage") == "translation" and
+           item.get("error_type") == "SubtitleTranslationError" for item in items):
+        return f"[NEDEN] {_FAILURE_TIPS['no_safe_translation']}"
+    if any(item.get("event") == "worker_error" and
+           item.get("stage") == "translation" and
+           isinstance(item.get("error_type"), str) and
+           item["error_type"] in ERROR_TYPES for item in items):
+        return f"[NEDEN] {_FAILURE_TIPS['pipeline_exception']}"
+    if any(item.get("event") == "translation_no_input" and
+           item.get("stage") == "translation" for item in items):
+        return f"[NEDEN] {_FAILURE_TIPS['no_input']}"
+    return None
+
+
 def display_event(item: dict) -> str:
     """Show only known fields even if a local JSONL file has been edited."""
     try:
@@ -621,6 +719,9 @@ def display_event(item: dict) -> str:
     error_type = allowed("error_type", ERROR_TYPES)
     if error_type:
         parts.append(f"type={error_type}")
+    reason = allowed("reason", FAILURE_REASONS)
+    if reason:
+        parts.append(f"reason={reason}")
     run_id = _safe_run_id(item.get("run"))
     if run_id != "unknown":
         parts.append(f"run={run_id}")

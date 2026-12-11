@@ -369,17 +369,19 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             prefs = {"translate": False, "clean_sub": True, "simple_mode": True,
                      "sub_format": "SRT", "per_file_delay": 0, "ai_model": ""}
             recorder = journal.DiagnosticRecorder("manual", root=root / "data")
+            worker_output = io.StringIO()
             try:
                 with mock.patch.object(journal, "_active", recorder), \
                      mock.patch.object(manual, "process_and_replace_subtitle",
-                                       return_value={"error": "PRIVATE-API-TOKEN-BETA"}), \
+                                       return_value={"error": "PRIVATE-API-TOKEN-BETA", "reason": "PRIVATE-API-TOKEN-BETA"}), \
                      mock.patch.object(manual, "_play_tone"), \
                      mock.patch.object(manual.time, "sleep"), \
                      mock.patch.object(media_identifier, "identify_from_file", return_value=None), \
                      mock.patch("builtins.input", side_effect=EOFError), \
-                     redirect_stdout(io.StringIO()):
+                     redirect_stdout(worker_output):
                     code = manual.scan_and_process_directory(str(subtitle), prefs, auto_scan_mode=True)
                 self.assertEqual(code, 1)
+                self.assertNotIn("PRIVATE-API-TOKEN-BETA", worker_output.getvalue())
                 with mock.patch.object(manual, "scan_and_process_directory", return_value=code), \
                      mock.patch.object(manual, "load_prefs", return_value=prefs), \
                      mock.patch.object(manual, "_play_tone"), \
@@ -394,6 +396,7 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             events = all_events(root / "data")
             self.assertIn("translation_partial_failure", [e["event"] for e in events])
             self.assertIn("worker_error", [e["event"] for e in events])
+            self.assertIn("pipeline_failed", [e.get("reason") for e in events])
             self.assertEqual(next(e["failed_files"] for e in events
                                   if e["event"] == "translation_partial_failure"), 1)
             disk = recorder.path.read_text(encoding="utf-8")

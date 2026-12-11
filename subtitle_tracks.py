@@ -30,6 +30,25 @@ CJK_TITLE_KW    = ["japanese", "japonca", "chinese", "çince", "korean",
 IMAGE_CODECS    = {"hdmv_pgs_subtitle", "pgs", "dvd_subtitle", "dvdsub",
                    "dvb_subtitle", "xsub", "pgssub", "sup"}
 
+# Never include ffmpeg stderr (which can contain private video paths) in a
+# worker diagnostic. These fixed reasons explain which MKV stage actually failed.
+TRACK_SOURCE_REASONS = frozenset({
+    "ffprobe_missing", "ffprobe_failed", "ffprobe_timeout", "ffprobe_invalid",
+    "ffmpeg_missing", "ffmpeg_failed", "ffmpeg_timeout", "ffmpeg_empty",
+    "output_unwritable",
+    "no_subtitle_streams", "bitmap_only", "no_supported_text",
+    "untagged_source", "no_dialogue",
+})
+
+
+class TrackSourceError(RuntimeError):
+    def __init__(self, reason: str):
+        if reason not in TRACK_SOURCE_REASONS:
+            raise ValueError("Unknown subtitle-source failure")
+        self.reason = reason
+        super().__init__(reason)  # App-owned code only; no paths or stderr.
+
+
 KNOWN_FANSUB_GROUPS = [
     "horriblesubs", "kayoanime", "subsplease", "erai-raws", "judas",
     "commie", "hiryuu", "doremi", "eclipse", "chihiro", "underwater",
@@ -195,12 +214,9 @@ def _run(cmd: list, timeout: int = 60, **kwargs) -> subprocess.CompletedProcess:
     flags = {}
     if os.name == "nt":
         flags["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
-    try:
-        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout, **flags, **kwargs)
-    except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(cmd, returncode=1, stdout='', stderr=f'TIMEOUT after {timeout}s')
+    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, encoding="utf-8", errors="replace",
+                          timeout=timeout, **flags, **kwargs)
 
 
 # ── Ana fonksiyonlar ─────────────────────────────────────────────────────────
@@ -209,7 +225,8 @@ def probe_tracks(video_path: str,
                  ffprobe: Optional[str] = None) -> List[SubtitleTrack]:
     """
     ffprobe ile video dosyasındaki TÜM altyazı stream'lerini listeler.
-    Çıkarma yapmaz, sadece metadata döner.
+    Çıkarma yapmaz, sadece metadata döner. Araç/yanıt hatasında
+    TrackSourceError (sabit kod); altyazı yoksa boş liste döner.
     """
     ffprobe = ffprobe or _find_ff_tool("ffprobe")
     cmd = [
@@ -217,24 +234,37 @@ def probe_tracks(video_path: str,
         "-show_entries", "stream=index,codec_name:stream_tags=title,language",
         "-of", "json", video_path
     ]
-    result = _run(cmd, timeout=30)  # ffprobe 30sn timeout
+    try:
+        result = _run(cmd, timeout=30)  # ffprobe 30sn timeout
+    except FileNotFoundError:
+        raise TrackSourceError("ffprobe_missing") from None
+    except subprocess.TimeoutExpired:
+        raise TrackSourceError("ffprobe_timeout") from None
+    except OSError:
+        raise TrackSourceError("ffprobe_failed") from None
     if result.returncode != 0:
-        return []
+        raise TrackSourceError("ffprobe_failed")
 
     try:
         data = json.loads(result.stdout)
-    except json.JSONDecodeError:
-        return []
+    except (TypeError, ValueError):
+        raise TrackSourceError("ffprobe_invalid") from None
+    if not isinstance(data, dict) or not isinstance(data.get("streams"), list):
+        raise TrackSourceError("ffprobe_invalid")
 
     tracks = []
-    for s in data.get("streams", []):
-        idx   = s.get("index")
-        if idx is None:
+    for s in data["streams"]:
+        if not isinstance(s, dict):
+            raise TrackSourceError("ffprobe_invalid")
+        idx = s.get("index")
+        if not isinstance(idx, int) or isinstance(idx, bool) or idx < 0:
             continue
-        tags  = s.get("tags", {})
-        title = tags.get("title", "").strip()
-        lang  = tags.get("language", "").lower().strip()
-        codec = s.get("codec_name", "").lower()
+        tags = s.get("tags")
+        tags = tags if isinstance(tags, dict) else {}
+        title = tags.get("title") if isinstance(tags.get("title"), str) else ""
+        lang = tags.get("language") if isinstance(tags.get("language"), str) else ""
+        codec = s.get("codec_name") if isinstance(s.get("codec_name"), str) else ""
+        title, lang, codec = title.strip(), lang.lower().strip(), codec.lower()
 
         t = SubtitleTrack(
             index=idx,
@@ -249,6 +279,12 @@ def probe_tracks(video_path: str,
     return tracks
 
 
+def _safe_language_filename(language: str) -> str:
+    """MKV metadata is untrusted: no path separators or control characters."""
+    code = language.lower().strip() if isinstance(language, str) else ""
+    return code if re.fullmatch(r"[a-z]{2,3}", code) else "und"
+
+
 def extract_track(video_path: str,
                   track: SubtitleTrack,
                   output_dir: str,
@@ -260,7 +296,7 @@ def extract_track(video_path: str,
     """
     ffmpeg = ffmpeg or _find_ff_tool("ffmpeg")
     base   = os.path.splitext(os.path.basename(video_path))[0]
-    lang   = track.language or "und"
+    lang   = _safe_language_filename(track.language)
     fname  = f"{base}_track{track.index}_{lang}{suffix}.ass"
     out    = os.path.join(output_dir, fname)
 
@@ -270,10 +306,13 @@ def extract_track(video_path: str,
 
     cmd = [ffmpeg, "-y", "-v", "error", "-i", video_path,
            "-map", f"0:{track.index}", out]
-    result = _run(cmd, timeout=180)  # Büyük Blu-ray dosyaları için 3dk timeout
-    if result.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0:
-        track.extracted_path = out
-        return True
+    try:
+        result = _run(cmd, timeout=180)  # Büyük Blu-ray dosyaları için 3dk timeout
+        if result.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0:
+            track.extracted_path = out
+            return True
+    except (OSError, subprocess.TimeoutExpired):
+        pass  # An optional single-track extraction must not keep partial output.
     # Çıkarma başarısızsa dosyayı sil
     try:
         os.remove(out)
@@ -351,15 +390,17 @@ def extract_all_tracks(video_path: str,
     - Signs & Songs track'leri işaretlenir ama çıkarılmaz.
     - İngilizce track'ler kalite skoru alır.
 
-    Döner: SubtitleTrack listesi (is_image=False, is_signs=False olanlar çıkarılmış)
+    Döner: Kullanılabilir SubtitleTrack listesi. Kaynak/araç yoksa veya
+    çıkarma başarısızsa TrackSourceError yükseltir; ham ffmpeg stderr'i yoktur.
     """
-    os.makedirs(output_dir, exist_ok=True)
+    try:
+        os.makedirs(output_dir, exist_ok=True)
+    except OSError:
+        raise TrackSourceError("output_unwritable") from None
     tracks = probe_tracks(video_path, ffprobe)
 
     if not tracks:
-        if verbose:
-            print(f"  [Tracks] Hiç altyazı track'i bulunamadı: {os.path.basename(video_path)}")
-        return []
+        raise TrackSourceError("no_subtitle_streams")
 
     if verbose:
         print(f"  [Tracks] {len(tracks)} altyazı track'i tespit edildi.")
@@ -392,7 +433,9 @@ def extract_all_tracks(video_path: str,
     all_text_tracks = text_tracks + signs_tracks
 
     if not all_text_tracks:
-        return []
+        if all(t.is_image for t in tracks):
+            raise TrackSourceError("bitmap_only")
+        raise TrackSourceError("no_supported_text")
 
     # ── METADATA BAZLI AKILLI ADAY SEÇİMİ ───────────────────────────────────
     # Disk okuma darboğazını önlemek için sadece en yüksek öncelikli diyalog, 
@@ -436,7 +479,9 @@ def extract_all_tracks(video_path: str,
     all_text_tracks = selected_tracks
 
     if not all_text_tracks:
-        return []
+        if any(t.language in ("", "und") and not t.is_signs for t in text_tracks):
+            raise TrackSourceError("untagged_source")
+        raise TrackSourceError("no_supported_text")
 
     # ── TEK FFMPEG KOMUTU ile tüm text track'leri çıkar ─────────────────────
     # Her track için ayrı ffmpeg açmak yerine hepsini aynı anda çıkarıyoruz.
@@ -448,7 +493,7 @@ def extract_all_tracks(video_path: str,
     # Çıkarılmamış track'leri bul (zaten çıkarılmış olanlar geç)
     to_extract = []
     for t in all_text_tracks:
-        lang      = t.language or "und"
+        lang      = _safe_language_filename(t.language)
         signs_sfx = "_signs" if t.is_signs else ""
         fname     = f"{base}_track{t.index}_{lang}{signs_sfx}.ass"
         out       = os.path.join(output_dir, fname)
@@ -477,24 +522,43 @@ def extract_all_tracks(video_path: str,
             cmd += [out]
         if verbose:
             print(f"  [Tracks] {len(to_extract)} track çıkarılıyor (tek komut)...")
-        result = _run(cmd, timeout=1200)  # 20dk: çok track'li büyük veya yavaş sürücüdeki dosyalar için
-        if verbose:
-            print(f"  [DEBUG] ffmpeg returncode={result.returncode}, stderr={result.stderr[:200]!r}")
-        if result.returncode != 0 and "TIMEOUT" in result.stderr:
-            print(f"  [!] Track çıkarma zaman aşımı (20dk) — atlanıyor")
-            return []
+        try:
+            result = _run(cmd, timeout=1200)  # 20dk: büyük/yavaş diskler
+        except FileNotFoundError:
+            failure = "ffmpeg_missing"
+        except subprocess.TimeoutExpired:
+            failure = "ffmpeg_timeout"
+        except OSError:
+            failure = "ffmpeg_failed"
+        else:
+            failure = "ffmpeg_failed" if result.returncode != 0 else None
+        if failure:
+            # ffmpeg can leave nonempty *partial* outputs on failure. Never
+            # translate or cache them; cached files from before this call stay.
+            for _, out in to_extract:
+                try:
+                    os.remove(out)
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    pass
+            raise TrackSourceError(failure)
 
         for t, out in to_extract:
             if os.path.exists(out) and os.path.getsize(out) > 0:
                 t.extracted_path = out
-            else:
-                if verbose:
-                    print(f"  [HATA] Track#{t.index} çıkarılamadı.")
+            elif verbose:
+                print(f"  [HATA] Track#{t.index} çıkarılamadı.")
 
     # ── Kalite skoru ve özet ────────────────────────────────────────────────
     usable = []
+    empty_dialogue_found = False
     for t in all_text_tracks:
         if not t.extracted_path:
+            continue
+        if _count_dialogues(t.extracted_path) == 0:
+            empty_dialogue_found = True
+            t.extracted_path = None  # A valid-but-empty ASS file is not a source.
             continue
         if t.is_english and not t.is_signs:
             q = score_subtitle_file(t.extracted_path)
@@ -510,6 +574,8 @@ def extract_all_tracks(video_path: str,
             parts = filter(None, [lang_str, title_str, q_str])
             print(f"  [Track#{t.index}] {' | '.join(parts)}")
 
+    if not usable:
+        raise TrackSourceError("no_dialogue" if empty_dialogue_found else "ffmpeg_empty")
     return usable
 
 
@@ -780,7 +846,11 @@ if __name__ == "__main__":
     path = sys.argv[1]
     if path.lower().endswith(('.mkv', '.mp4', '.avi', '.webm')):
         out_dir = os.path.join(os.path.dirname(path), "_tracks_test")
-        all_tracks = extract_all_tracks(path, out_dir, verbose=True)
+        try:
+            all_tracks = extract_all_tracks(path, out_dir, verbose=True)
+        except TrackSourceError as exc:
+            print(f"Altyazı kaynağı kullanılamadı (reason={exc.reason}).")
+            sys.exit(1)
         best_en  = select_best_english(all_tracks)
         ref      = select_reference(all_tracks, best_en)
         print(f"\nEn iyi İngilizce : {best_en}")

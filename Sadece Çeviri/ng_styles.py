@@ -102,6 +102,15 @@ body::after {
     background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(255,255,255,0.012) 2px,rgba(255,255,255,0.012) 4px);
 }
 
+/* Theme-page VFX controls */
+body.no-aurora::before{display:none!important}
+body.no-scanline::after{display:none!important}
+body.no-glass *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.no-card3d .stat-card:hover{transform:none!important;box-shadow:none!important}
+body.no-pageanim .page-container > *{animation:none!important}
+body.no-neon .btn-primary,body.no-neon .btn-success,body.no-neon .btn-cyan,
+body.no-neon .nav-btn:hover,body.no-neon .stat-card:hover{box-shadow:none!important}
+
 /* ── Z-index katmanı ── */
 /* bg-image-layer:1, bg-dark-overlay:2, aurora/scan:3-4, content:10 */
 .sidebar,.main-content,.status-bar,.page-topbar{position:relative;z-index:10}

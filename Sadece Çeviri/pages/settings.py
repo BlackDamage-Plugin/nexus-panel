@@ -304,8 +304,11 @@ def _qa_stat(icon, label, value, color):
 
 
 def _vfx_toggle(label, hint, initial, js_code):
-    """Görsel efekt toggle — yerel state, JS ile CSS değişkeni toggle eder."""
-    is_on = [initial]
+    """Persist the theme's VFX toggles; only app-authored JS is passed in."""
+    import re
+
+    key = "vfx_" + re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
+    is_on = [bool(load_prefs().get(key, initial))]
     with ui.element("div").style(
         f"border-radius:10px;padding:10px 14px;"
         f"background:{C['PANEL']};border:1px solid {C['BORDER']};"
@@ -314,7 +317,33 @@ def _vfx_toggle(label, hint, initial, js_code):
         with ui.element("div").style("flex:1"):
             ui.html(f'<div style="font-size:12px;font-weight:600;color:{C["TEXT"]}">{label}</div>')
             ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:2px">{hint}</div>')
-        btn = ui.element("button").classes(f"toggle-switch {'on' if initial else ''}")
+        btn = ui.element("button").classes("toggle-switch")
+        if is_on[0]:
+            btn.classes(add="on")
+
+    def apply(on):
+        if js_code:
+            ui.run_javascript(f"var v={'true' if on else 'false'};{js_code}")
+
+    def toggle():
+        is_on[0] = not is_on[0]
+        btn.classes(add="on" if is_on[0] else None,
+                    remove="on" if not is_on[0] else None)
+        prefs = load_prefs()
+        prefs[key] = is_on[0]
+        save_prefs(prefs)
+        apply(is_on[0])
+
+    btn.on("click", toggle)
+    # A newly opened page must also reflect the persisted off state.
+    if not is_on[0]:
+        try:
+            apply(False)
+        except RuntimeError:
+            # Initial rendering can precede a browser connection; do not
+            # break the page. A later click applies and persists the effect.
+            pass
+    return is_on
 
 def _settings_toggle(key: str, label: str, hint: str, initial: bool, prefs: dict):
     """Settings sayfası toggle satırı — prefs'e anında kaydeder."""

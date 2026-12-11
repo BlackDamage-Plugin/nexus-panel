@@ -122,19 +122,23 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             require_translator(translator)
         _input_ext = os.path.splitext(filepath)[1].lower()
         if _input_ext not in ('.ass', '.ssa', '.srt', '.vtt'):
-            return {'success': False, 'error':
+            return {'success': False, 'reason': 'unsupported_format', 'error':
                     f'Unsupported subtitle format {_input_ext or "(no extension)"}; '
                     'input was not sent to the translation API'}
         # Preserve SRT/VTT at the document boundary. The legacy ASS conversion
         # dropped WebVTT cue settings, NOTE/STYLE/REGION and inline styling.
         # Cross-format output needs an explicit lossy conversion workflow;
         # silently writing ASS into a .srt/.vtt file is not acceptable.
-        if os.path.splitext(filepath)[1].lower() in ('.srt', '.vtt'):
+        if _input_ext in ('.srt', '.vtt'):
+            if os.path.splitext(output_path)[1].lower() != _input_ext:
+                return {'success': False, 'reason': 'format_mismatch',
+                        'error': 'Lossless translation requires the same subtitle output format'}
             if time_offset:
-                return {'success': False, 'error':
+                return {'success': False, 'reason': 'document_preflight', 'error':
                         'SRT/WebVTT safety adapter does not shift timecodes; input untouched'}
             if not prefs.get('translate', True):
-                return {'success': False, 'error': 'Document adapter requires translation mode'}
+                return {'success': False, 'reason': 'document_preflight',
+                        'error': 'Document adapter requires translation mode'}
             if translator is None:
                 translator = SubtitleTranslator(
                     model_name=prefs.get('ai_model', ''),
@@ -150,9 +154,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
         if (os.path.splitext(filepath)[1].lower() in ('.ass', '.ssa') and
                 os.path.splitext(output_path)[1].lower() != os.path.splitext(filepath)[1].lower()):
-            return {'success': False, 'error': 'Lossless translation requires the same ASS/SSA output format'}
+            return {'success': False, 'reason': 'format_mismatch',
+                    'error': 'Lossless translation requires the same ASS/SSA output format'}
         if prefs.get('font_size_mode', 'preserve') != 'preserve':
-            return {'success': False, 'error':
+            return {'success': False, 'reason': 'font_mode', 'error':
                     'Lossless subtitle translation requires font_size_mode=preserve; '
                     'changing all style definitions needs an explicit lossy export'}
 
@@ -178,7 +183,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
         lines = content.splitlines()
         if not any(line.strip().lower() == '[events]' for line in lines):
-            return {'success': False, 'error': 'No ASS/SSA [Events] section; input untouched'}
+            return {'success': False, 'reason': 'invalid_ass',
+                    'error': 'No ASS/SSA [Events] section; input untouched'}
 
         # SRT/VTT Format Kontrolü ve ASS'e Dönüştürme
         is_srt_format = False
@@ -194,7 +200,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         if is_srt_format or is_vtt_format:
             # Never silently strip inline styling/NOTE/REGION by converting a
             # mislabelled SRT/VTT to ASS. Rename to its actual extension first.
-            return {'success': False, 'error':
+            return {'success': False, 'reason': 'mislabeled_format', 'error':
                     'Input contains SRT/WebVTT but has a different extension; correct it first'}
 
         # ============================================
@@ -251,7 +257,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             # Comma splitting cannot prove field/style/timing preservation.
             # Fail closed without copying input-derived details into stdout.
             record("worker_error", stage="translation", exc=_pe)
-            return {'success': False, 'error': 'ASS/SSA parse failed; input untouched'}
+            return {'success': False, 'reason': 'invalid_ass',
+                    'error': 'ASS/SSA parse failed; input untouched'}
 
         # Check the parser against ALL source rows, their order and fixed-format
         # fields before creating a provider or sending any subtitle text. The
@@ -272,7 +279,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             _source_signatures = _preflight['source_signatures']
         except Exception as _preflight_error:
             record("worker_error", stage="translation", exc=_preflight_error)
-            return {'success': False,
+            return {'success': False, 'reason': 'subtitle_preflight',
                     'error': 'ASS/SSA structure preflight failed; no subtitle text sent'}
 
         # A lossy split-on-comma fallback is deliberately not used.
@@ -3279,11 +3286,14 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                       if str(exc) == "No safe cue translation; fail-safe left the output untouched"
                       else "Subtitle preflight failed; previous output untouched.")
         print(f"{Fore.RED}   [!] {safe_error}{Style.RESET_ALL}")
-        return {"success": False, "error": safe_error}
+        return {"success": False,
+                "reason": ("no_safe_translation" if str(exc) ==
+                           "No safe cue translation; fail-safe left the output untouched"
+                           else "document_preflight"), "error": safe_error}
     except ProviderHalt as exc:
         # Numeric status and fixed guidance only: no account/body/prompt/URL.
         print(f"{Fore.RED}   [!] {exc}{Style.RESET_ALL}")
-        return {"success": False, "error": str(exc)}
+        return {"success": False, "reason": "provider_halt", "error": str(exc)}
     except Exception as e:
         # HTTP exceptions can include ?key=... URLs, provider bodies or local
         # paths. The private journal retains only a closed-schema event/type and
@@ -3291,7 +3301,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         record("worker_error", stage="translation", exc=e)
         safe_error = "İşlem hatası; ayrıntılar Tanılama Günlüğü'nde (özel içerik gösterilmez)."
         print(f"{Fore.RED}   [!] {safe_error}{Style.RESET_ALL}")
-        return {"success": False, "error": safe_error}
+        return {"success": False, "reason": "pipeline_exception", "error": safe_error}
 
 # -------------------------------------------------------------------------
 # SOCIAL MEDIA HELPER FUNCTIONS (Subtitle Slicing & Censorship)
