@@ -20,6 +20,12 @@ if errorlevel 1 exit /b 1
 python packaging\smoke_frozen.py
 if errorlevel 1 exit /b 1
 
+python packaging\build_installer.py
+if errorlevel 1 exit /b 1
+
+python packaging\smoke_installer.py
+if errorlevel 1 exit /b 1
+
 echo.
-echo Build complete: dist\NEXUS\NEXUS.exe
+echo Versioned NEXUS installer and checksum are ready under dist\.
 endlocal
