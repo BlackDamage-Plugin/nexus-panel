@@ -31,13 +31,15 @@
 
 ## 🪟 Windows kurulum / Windows installation
 
-**🇹🇷** Yayımlanmış kurulum **beta.5**'tir. Beta.4 kurulumunda E21/HAR incelemesinden
-çıkan durdurma ve görüntüleme korumaları bulunmaz.
-**🇬🇧** The published installer is **beta.5**. The beta.4 installer does not include
-the provider-stop and display protections from the E21/HAR review.
+**🇹🇷** Kurulumun yeni sürümü **beta.6**'dır: masaüstü/Başlat kısayolu,
+EXE, native pencere ve favicon için sağlanan NEXUS logosunu paketler. Beta.5'teki
+E21/HAR sağlayıcı durdurma ve mahremiyet korumalarını korur; beta.5 yayımlaması değişmez.
+**🇬🇧** The **beta.6** installer bundles the supplied NEXUS icon for shortcuts,
+the EXE, native window and favicon. It retains beta.5's E21/HAR provider-stop and
+privacy protections; the published beta.5 release remains unchanged.
 
 **🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-`NEXUS-Setup-v0.1.0-beta.5.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
+`NEXUS-Setup-v0.1.0-beta.6.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
 `NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
 özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
 arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
@@ -46,16 +48,24 @@ Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştır
 sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.5.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.6.exe -Algorithm SHA256
 ```
 
-**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.5.exe` from
+**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.6.exe` from
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
 This **Setup.exe is the installer**; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
 Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
 then test the UI, live model list, a subtitle and its report using your own API key or local proxy.
 This unsigned beta may trigger Windows SmartScreen: verify the source and published SHA-256
 checksum before running it.
+
+**🇹🇷 Logo/kısayol:** Masaüstü simgesi isteğe bağlıdır; kurulumda **Masaüstü simgesi
+oluştur** seçeneğini işaretleyin. Eski sürümden kalmış görev çubuğu sabitlemesinde logo
+hâlâ yanlış görünüyorsa eski sabitlemeyi kaldırıp yeni NEXUS kısayolunu tekrar sabitleyin.
+**🇬🇧 Icon/shortcut:** Select the optional **Create desktop icon** setup task. If an old
+pinned taskbar shortcut still shows a cached icon, unpin it and pin the new NEXUS shortcut.
+Windows CI checks EXE/shortcut icon resources and the favicon, but cannot visually verify
+the native window or taskbar on your desktop.
 
 **🇹🇷 Çevrimdışı ilk test:** Raporlar & QA sayfasında var olan küçük bir ASS/SRT/VTT
 altyazıyı seçin, QA Çalıştır'a basın ve Yenile ile raporu açın; bu adım API anahtarı

@@ -23,6 +23,7 @@ import nexus_paths  # noqa: E402
 from nexus_notifications import export_history  # noqa: E402
 from nexus_reports import copy_qa_report, is_report_path_allowed, report_html_path  # noqa: E402
 from build_config import REQUIRED_RUNTIME_FILES, missing_runtime_files  # noqa: E402
+from verify_windows_icons import verify_source_icons  # noqa: E402
 from release_metadata import (  # noqa: E402
     VERSION, file_version, installer_filename, release_tag, validate_version,
     verify_installer, verify_notes, write_checksum,
@@ -160,6 +161,25 @@ class WorkerCommandTests(unittest.TestCase):
 
 
 class BuildInputTests(unittest.TestCase):
+    def test_supplied_brand_icons_are_complete_and_bundled(self):
+        verify_source_icons()
+        self.assertIn("assets/nexus_icon.ico", REQUIRED_RUNTIME_FILES)
+        self.assertIn("assets/nexus_icon.png", REQUIRED_RUNTIME_FILES)
+        spec = (ROOT / "packaging" / "nexus.spec").read_text(encoding="utf-8")
+        self.assertIn('icon=str(ROOT / "assets" / "nexus_icon.ico")', spec)
+        self.assertIn('"assets/**/*"', spec)
+
+    def test_native_window_browser_and_shortcuts_use_brand_icon(self):
+        ui_source = (UI_DIR / "ng_app.py").read_text(encoding="utf-8")
+        self.assertIn('app.native.start_args["icon"] = str(_BRAND_ICON_ICO)', ui_source)
+        self.assertIn('favicon     = _BRAND_ICON_PNG', ui_source)
+        self.assertIn('bundled_root() / "assets" / "nexus_icon.ico"', ui_source)
+        installer = (ROOT / "packaging" / "nexus.iss").read_text(encoding="utf-8")
+        self.assertIn("SetupIconFile=..\\assets\\nexus_icon.ico", installer)
+        self.assertEqual(installer.count('IconFilename: "{app}\\assets\\nexus_icon.ico"'), 2)
+        requirements = (ROOT / "requirements_full.txt").read_text(encoding="utf-8")
+        self.assertIn("pywebview>=6.2.1,<7.0", requirements)
+
     def test_detector_reads_data_from_the_repository_data_folder(self):
         from detector.freq_tools import _DATA_DIR
 
