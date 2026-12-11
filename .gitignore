@@ -16,6 +16,11 @@ keys_status.json
 # User data and regenerable caches
 user_preferences.json
 episode_context.json
+subtitle_syntax_observations.json*
+subtitle_syntax_candidates.json*
+subtitle_syntax_local_markers.json*
+subtitle_syntax_registry.remote.json*
+subtitle_syntax_registry.etag
 anime_context_cache.json
 anime_translations_cache.json
 prescanner_cache.json

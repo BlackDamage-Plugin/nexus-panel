@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "registry_version": 1,
+  "updated_utc": "2026-12-11T00:00:00+00:00",
+  "rules": [
+    {
+      "id": "ass.override_block",
+      "dialects": ["ass", "ssa"],
+      "description": "{...} içinde bulunan ASS/SSA biçim ve konum komutları; bilinmeyen komutlar da blok olarak korunur.",
+      "action": "opaque"
+    },
+    {
+      "id": "ass.drawing_or_karaoke",
+      "dialects": ["ass", "ssa"],
+      "description": "Vektör çizim ve zamanlı karaoke satırları belirsiz olduğunda cue bütünü korunur.",
+      "action": "skip_cue"
+    },
+    {
+      "id": "ass.escape",
+      "dialects": ["ass", "ssa"],
+      "description": "ASS satır ve boşluk kaçışları özgün konumunda korunur.",
+      "action": "opaque"
+    },
+    {
+      "id": "srt.cue_timing",
+      "dialects": ["srt"],
+      "description": "SRT sıra numarası, zaman aralığı ve cue sınırları çeviri dışıdır.",
+      "action": "preserve_block"
+    },
+    {
+      "id": "vtt.cue_and_metadata",
+      "dialects": ["vtt"],
+      "description": "WebVTT başlığı, cue zamanlaması/ayarları ve NOTE/STYLE/REGION blokları aynen korunur.",
+      "action": "preserve_block"
+    },
+    {
+      "id": "inline.markup",
+      "dialects": ["ass", "ssa", "srt", "vtt"],
+      "description": "HTML/WebVTT biçim etiketleri, yorumlar ve altyazı içi zaman işaretleri güvenli ayrıştırmayla korunur.",
+      "action": "opaque"
+    },
+    {
+      "id": "inline.internal_markers",
+      "dialects": ["ass", "ssa", "srt", "vtt"],
+      "description": "NEXUS placeholder ve satır ayırıcıları modelden gizlenir ve yerel olarak geri konur.",
+      "action": "opaque"
+    },
+    {
+      "id": "inline.discovered_code_markers",
+      "dialects": ["ass", "ssa", "srt", "vtt"],
+      "description": "Güçlü ayraçlı token biçimleri otomatik korunur; onaylı, format-özel tam belirteçler ortak manifestten yüklenebilir.",
+      "action": "opaque"
+    },
+    {
+      "id": "inline.ambiguous_or_malformed",
+      "dialects": ["ass", "ssa", "srt", "vtt"],
+      "description": "Dengesiz, bilinmeyen veya güvenli biçimde ayrıştırılamayan kontrol yapıları çevrilmeden bırakılır.",
+      "action": "skip_cue"
+    }
+  ],
+  "markers": []
+}

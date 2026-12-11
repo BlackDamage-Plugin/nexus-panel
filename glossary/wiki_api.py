@@ -316,9 +316,13 @@ def find_wiki_slug(title: str, media_type: str = 'auto', use_ai_fallback: bool =
             print(f"[Glossary] Yapay Zeka ile Fandom wiki tespiti yapılıyor: '{title}'...")
             ai_slug = _ai_find_wiki_slug(title, verbose=True)
             if ai_slug:
-                _WIKI_API_ENDPOINTS[ai_slug.lower()] = f"https://{ai_slug}.fandom.com/api.php"
-                print(f"[Glossary] AI Fandom wiki onayladı: '{ai_slug}'")
-                return ai_slug
+                # Existence is not relevance: AI may return a real but unrelated wiki.
+                from glossary.slug import _verify_wiki_relevance
+                if _verify_wiki_relevance(ai_slug, title, verbose=True):
+                    _WIKI_API_ENDPOINTS[ai_slug.lower()] = f"https://{ai_slug}.fandom.com/api.php"
+                    print(f"[Glossary] AI önerisi bağımsız başlık kontrolünden geçti: '{ai_slug}'")
+                    return ai_slug
+                print("[Glossary] AI wiki önerisi başlıkla doğrulanmadı; fallback aramasına geçiliyor.")
         except Exception as e:
             record("worker_error", level="WARNING", stage="glossary", exc=e)
             print(f"[Glossary] AI slug tespiti hatası ({type(e).__name__}); ayrıntılar gizli")

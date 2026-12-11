@@ -912,9 +912,24 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             _pending_ctx  = None
             _pending_meta = None
             try:
-                from media_identifier import identify_from_file, build_translation_context
+                from media_identifier import identify_from_file, identify_from_manual, build_translation_context
                 from subtitle_tracks import score_subtitle_file
-                _media_meta = identify_from_file(filepath, None)
+                if prefs.get('ctx_manual'):
+                    _manual_title = (prefs.get('series_title') or prefs.get('media_title') or '').strip()
+                    if _manual_title:
+                        _media_meta = identify_from_manual(
+                            _manual_title,
+                            media_type=prefs.get('manual_media_type', 'unknown'),
+                            season=prefs.get('season'),
+                            episode=prefs.get('episode'),
+                            season_title=prefs.get('season_title'),
+                        )
+                        print(f"{Fore.CYAN}   [Bağlam] Kullanıcının sabitlediği başlık kullanılacak; dosya adı otomatik eşleştirmesi kapalı.{Style.RESET_ALL}")
+                    else:
+                        _media_meta = None
+                        print(f"{Fore.YELLOW}   [Bağlam] Manuel bağlam sabit, fakat başlık boş; otomatik eşleştirme güvenlik için atlandı.{Style.RESET_ALL}")
+                else:
+                    _media_meta = identify_from_file(filepath, None)
                 if _media_meta:
                     # Video dosyasıysa kalite skoru atlansın (MKV/MP4 binary dosyasını text okuma!)
                     _is_video_src = filepath.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
@@ -924,7 +939,12 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                               f" | {', '.join(_qscore['reasons']) or 'temiz'}{Style.RESET_ALL}")
                     # build_translation_context: video path'i geçirme (kalite analizi skip olsun)
                     _ctx_filepath = None if _is_video_src else filepath
-                    _pending_ctx  = build_translation_context(_media_meta, source_filepath=_ctx_filepath)
+                    _context_type = (_media_meta.get('resolved_media_type') or
+                                     _media_meta.get('ai_media_type') or
+                                     (prefs.get('manual_media_type') if prefs.get('ctx_manual') else None))
+                    _pending_ctx  = build_translation_context(
+                        _media_meta, source_filepath=_ctx_filepath, media_type=_context_type
+                    )
                     _pending_meta = _media_meta
                 else:
                     print(f"{Fore.YELLOW}   [Bağlam] Medya tespit edilemedi → bağlamlı çeviri yok.{Style.RESET_ALL}")
@@ -984,7 +1004,12 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                               f" | {', '.join(_qscore['reasons']) or 'temiz'}{Style.RESET_ALL}")
                         # Context'i gerçek subtitle kalitesiyle yenile (video path'i değil)
                         if _pending_meta:
-                            _pending_ctx = build_translation_context(_pending_meta, source_filepath=filepath)
+                            _context_type = (_pending_meta.get('resolved_media_type') or
+                                             _pending_meta.get('ai_media_type') or
+                                             (prefs.get('manual_media_type') if prefs.get('ctx_manual') else None))
+                            _pending_ctx = build_translation_context(
+                                _pending_meta, source_filepath=filepath, media_type=_context_type
+                            )
 
                         # Kalite düşükse Japonca referans çek
                         ref_track = select_reference(all_tracks, best_en, quality_threshold=65)
@@ -1127,6 +1152,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             # [MANUEL BAĞLAM] ctx_manual=True ise kullanıcı alanları sabitlemiştir —
             # otomatik tespit bu bloğa girmez (elle girilen başlık/sezon/bölüm korunur).
             if _pending_meta and _pending_meta.get('title') and not prefs.get('ctx_manual'):
+                prefs.pop('_skip_unverified_media_enrichment', None)
                 prefs['media_title'] = _pending_meta['title']
                 # Romaji/JP başlık varsa alternatif olarak sakla — glossary AniList sorgusu için
                 _title_jp = _pending_meta.get('title_jp') or ''
@@ -1136,18 +1162,34 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                     del prefs['media_title_alt']
                 # ── media_type / known_type → Jikan skip için KRİTİK ──────────────
                 # 'series' (Batı dizisi) → fandom_glossary + termbase_manager Jikan'ı ATLAR
-                _mtype = (_pending_meta.get('media_type') or
-                          _pending_meta.get('resolved_media_type') or
+                _mtype = (_pending_meta.get('resolved_media_type') or
+                          _pending_meta.get('media_type') or
                           _pending_meta.get('ai_media_type') or '')
-                _ktype = _pending_meta.get('known_type') or _mtype
-                if _mtype:
-                    prefs['media_type']  = _mtype
-                    prefs['known_type']  = _ktype
-                elif 'media_type' in prefs:
-                    del prefs['media_type']
+                _raw_type = str(_pending_meta.get('type') or '').casefold()
+                _source_name = str(_pending_meta.get('source') or '').casefold()
+                if not _mtype:
+                    if any(_src in _source_name for _src in ('jikan', 'mal', 'anilist', 'kitsu', 'anidb')):
+                        _mtype = 'anime'
+                    elif 'tvmaze' in _source_name or 'tvseries' in _raw_type or _raw_type in ('tv', 'series'):
+                        _mtype = 'series'
+                    elif 'movie' in _raw_type or 'film' in _raw_type:
+                        _mtype = 'movie'
+                    elif 'tmdb' in _source_name and _raw_type == 'tv':
+                        _mtype = 'series'
+                _mtype = _mtype if _mtype in ('anime', 'series', 'movie', 'unknown') else 'unknown'
+                _ktype = _pending_meta.get('known_type') or (_mtype.upper() if _mtype != 'unknown' else '')
+                prefs['media_type'] = _mtype
+                prefs['known_type'] = _ktype
+                if _pending_meta.get('year') is not None:
+                    prefs['media_year'] = str(_pending_meta.get('year'))[:4]
+                else:
+                    prefs.pop('media_year', None)
+                prefs['media_source'] = str(_pending_meta.get('source') or '')[:80]
                 # ─────────────────────────────────────────────────────────────────
                 # Karakterleri de enjekte et (TVMaze/TMDB'den gelen — Glossary fallback için)
-                _meta_chars = _pending_meta.get('characters') or []
+                _ai_filled_fields = set(_pending_meta.get('_ai_filled_fields') or [])
+                _meta_chars = ([] if 'characters' in _ai_filled_fields
+                               else (_pending_meta.get('characters') or []))
                 if _meta_chars:
                     prefs['media_characters'] = _meta_chars
                 elif 'media_characters' in prefs:
@@ -1170,10 +1212,67 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                     prefs['season_title'] = _st_val
                 elif 'season_title' in prefs:
                     del prefs['season_title']
-            elif not prefs.get('ctx_manual'):
+            elif prefs.get('ctx_manual'):
+                # Manual identity/type must reach glossary, QA and episode-context
+                # code too. Clear automatic leftovers so a prior show's cast or
+                # media kind can never leak into this explicitly pinned title.
+                _manual_title = (prefs.get('series_title') or prefs.get('media_title') or '').strip()
+                if _manual_title:
+                    prefs['media_title'] = _manual_title
+                else:
+                    prefs.pop('media_title', None)
+                _manual_meta = _pending_meta or {}
+                prefs['_skip_unverified_media_enrichment'] = bool(
+                    _manual_meta.get('_skip_unverified_enrichment')
+                )
+                _manual_type = (_manual_meta.get('resolved_media_type') or
+                                prefs.get('manual_media_type') or 'unknown')
+                if _manual_type == 'unknown':
+                    _manual_source = str(_manual_meta.get('source') or '').casefold()
+                    _manual_raw_type = str(_manual_meta.get('type') or '').casefold()
+                    if any(_src in _manual_source for _src in ('jikan', 'mal', 'anilist', 'kitsu', 'anidb')):
+                        _manual_type = 'anime'
+                    elif 'tvmaze' in _manual_source:
+                        _manual_type = 'series'
+                    elif 'tmdb' in _manual_source:
+                        if 'movie' in _manual_raw_type or 'film' in _manual_raw_type:
+                            _manual_type = 'movie'
+                        elif _manual_raw_type in ('tv', 'series', 'tv series', 'tvseries'):
+                            _manual_type = 'series'
+                if _manual_type not in ('anime', 'series', 'movie', 'unknown'):
+                    _manual_type = 'unknown'
+                prefs['media_type'] = _manual_type
+                prefs['known_type'] = _manual_type.upper() if _manual_type != 'unknown' else ''
+                if _manual_meta.get('year') is not None:
+                    prefs['media_year'] = str(_manual_meta.get('year'))[:4]
+                else:
+                    prefs.pop('media_year', None)
+                prefs['media_source'] = str(_manual_meta.get('source') or '')[:80]
+                _manual_ai_fields = set(_manual_meta.get('_ai_filled_fields') or [])
+                if (_manual_meta.get('_skip_unverified_enrichment') or
+                        'characters' in _manual_ai_fields):
+                    prefs.pop('media_characters', None)
+                else:
+                    _manual_chars = _manual_meta.get('characters') or []
+                    if _manual_chars:
+                        prefs['media_characters'] = _manual_chars
+                    else:
+                        prefs.pop('media_characters', None)
+                if not _manual_meta.get('title_jp'):
+                    prefs.pop('media_title_alt', None)
+                for _stale_key in ('_fandom_terms_set', '_termbase_ctx_cached',
+                                    '_filtered_terms_cached', '_active_terms',
+                                    '_tb_data', '_tb_lookup_flat',
+                                    '_glossary_context_key', '_glossary_initialized'):
+                    prefs.pop(_stale_key, None)
+            else:
+                prefs.pop('_skip_unverified_media_enrichment', None)
                 # Önceki dosyadan kalmasın (manuel sabitleme yoksa)
                 for _k in ('media_title', 'episode', 'season', 'season_title',
-                           '_fandom_terms_set', 'media_characters', 'media_type', 'known_type'):
+                           '_fandom_terms_set', 'media_characters', 'media_type', 'known_type',
+                           '_filtered_terms_cached', '_active_terms', '_termbase_ctx_cached',
+                           '_tb_data', '_tb_lookup_flat', '_glossary_context_key',
+                           '_glossary_initialized', 'media_year', 'media_source'):
                     prefs.pop(_k, None)
 
 
@@ -1203,7 +1302,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                                 output_file=out_path,
                                 duration_sec=_time.time() - _t_file_start if '_t_file_start' in dir() else 0,
                                 mode=('JP' if _jp_primary_active else 'JP-EN' if _ref_lines else 'EN'),
-                                series_title=(_pending_meta.get('title') if _pending_meta else ''),
+                                series_title=((_pending_meta.get('manual_title') or _pending_meta.get('title'))
+                                              if _pending_meta else (prefs.get('series_title') or '')),
                             )
                             _rpt_path = _rpt.save()
                             if _rpt_path:

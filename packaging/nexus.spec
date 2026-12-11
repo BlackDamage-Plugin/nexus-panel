@@ -102,6 +102,7 @@ for pattern in (
 hiddenimports = [
     # Worker entry points are reached through runpy/importlib, not static imports.
     "manual_translator",
+    "subtitle_syntax_registry",
     "ass_qa_checker",
     "glossary.builder",
     # UI page modules are assembled by compatibility shims.
@@ -117,6 +118,7 @@ hiddenimports = [
     "pages.notifications",
     "pages.reports",
     "pages.settings",
+    "pages.subtitle_syntax",
     "pages.theme",
     "pages.translate",
     # Packages loaded lazily or through the embedded-vendor path.

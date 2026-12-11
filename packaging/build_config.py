@@ -6,6 +6,7 @@ from pathlib import Path
 # the Drive connector because several are large data assets.
 REQUIRED_RUNTIME_FILES = (
     "Sadece Çeviri/ng_app.py",
+    "data/subtitle_syntax_registry.json",
     "assets/nexus_icon.ico",
     "assets/nexus_icon.png",
     "phrases.json",

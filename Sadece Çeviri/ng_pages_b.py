@@ -10,5 +10,5 @@ from pages import *  # noqa
 from pages import (
     build_theme_page, build_settings, build_about,
     build_reports, build_datasources, build_notifications, build_diagnostics,
-    build_api_keys, build_accounts,
+    build_api_keys, build_accounts, build_subtitle_syntax,
 )

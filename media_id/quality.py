@@ -96,6 +96,10 @@ def build_translation_context(metadata: dict, source_filepath: str = None,
     """
     if not metadata:
         return ""
+    # AI-only metadata is an unverified guess, not evidence. Keep translation
+    # independent rather than letting a hallucinated match contaminate every batch.
+    if str(metadata.get("source", "")).strip().casefold() == "ai":
+        return ""
 
     # FIX57: Yanlış bağlam koruması — altyazı başka esere aitse context düşer.
     # Sadece METIN altyazi dosyalarinda uygulanir (video binary'sinden yanlis
@@ -172,7 +176,8 @@ def build_translation_context(metadata: dict, source_filepath: str = None,
         lines.append("  |  ".join(type_parts))
 
     # Türler
-    genres = metadata.get("genres") or []
+    _ai_filled_fields = set(metadata.get("_ai_filled_fields") or [])
+    genres = [] if "genres" in _ai_filled_fields else (metadata.get("genres") or [])
     if genres:
         lines.append(f"GENRES: {', '.join(genres[:8])}")
 
@@ -198,8 +203,8 @@ def build_translation_context(metadata: dict, source_filepath: str = None,
     # SONRA tanımlanıyordu; NameError try/except ile yutuluyor ve offline karakter
     # zenginleştirme (get_characters_for_title) HİÇ çalışmıyordu.
     # Karakterler — API'den gelen + AniDB lazy-load + Wikidata doğrulama
-    chars = list(metadata.get("characters") or [])
-    if _OFFLINE_DB_AVAILABLE:
+    chars = [] if "characters" in _ai_filled_fields else list(metadata.get("characters") or [])
+    if _OFFLINE_DB_AVAILABLE and not metadata.get("_skip_unverified_enrichment"):
         try:
             _raw_title_chars = metadata.get("title", "")
             _offdb_chars = _offdb.get_characters_for_title(_raw_title_chars,
@@ -286,7 +291,7 @@ def build_translation_context(metadata: dict, source_filepath: str = None,
     _cln = _re2.sub(r'[._]+', ' ', _cln).strip()
     _series_title = _cln or _raw_title
 
-    if _series_title:
+    if _series_title and not metadata.get("_skip_unverified_enrichment"):
         try:
             from fandom_glossary import get_merged_injection as _fandom_inject
 
@@ -295,7 +300,7 @@ def build_translation_context(metadata: dict, source_filepath: str = None,
             # 2. resolved_media_type (IMDB/TMDB normalize)
             # 3. metadata.type (ham alan)
             _ai_mtype  = metadata.get('ai_media_type', '')        # 'anime','series','movie'
-            _ai_title  = metadata.get('ai_title', '')             # AI'nın temiz başlık tespiti
+            _ai_title  = (metadata.get('manual_title') or metadata.get('ai_title', ''))  # sabitlenmiş kullanıcı başlığı önce gelir
             _norm_type = metadata.get('resolved_media_type', '')  # 'series','movie','anime'
             _raw_type  = metadata.get('type', '')                 # 'TVSERIES','MOVIE','ANIME'
 
@@ -311,7 +316,7 @@ def build_translation_context(metadata: dict, source_filepath: str = None,
             # (dosya adından parse edilmiş kirli başlık yerine)
             _lookup_title = _ai_title if _ai_title else _series_title
 
-            _ai_season_title = metadata.get("ai_season_title")  # sezona ozel resmi ad
+            _ai_season_title = metadata.get("season_title") or metadata.get("ai_season_title")  # kullanıcı sezon adı önce gelir
             # Oncelik: season_title > ai_title > series_title
             _gloss_lookup = _ai_season_title or _lookup_title
             _season_num  = metadata.get("season")  # int veya None

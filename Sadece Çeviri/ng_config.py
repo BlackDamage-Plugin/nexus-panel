@@ -202,6 +202,7 @@ def load_prefs() -> dict:
         "delay_sn":               0,
         # ── Otomatik tespit edilen meta (translator doldurur, UI default None) ─
         "media_title":            None,
+        "manual_media_type":       "unknown",
         "episode":                None,
         "season":                 None,
     }

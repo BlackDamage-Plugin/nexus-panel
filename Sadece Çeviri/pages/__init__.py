@@ -15,6 +15,7 @@ from pages.reports import build_reports
 from pages.datasources import build_datasources
 from pages.notifications import build_notifications
 from pages.diagnostics import build_diagnostics
+from pages.subtitle_syntax import build_subtitle_syntax
 from pages.api_keys import build_api_keys
 from pages.accounts import build_accounts
 
@@ -23,5 +24,5 @@ __all__ = [
     "build_dashboard", "build_translate", "build_glossary",
     "build_theme_page", "build_settings", "build_about",
     "build_reports", "build_datasources", "build_notifications", "build_diagnostics",
-    "build_api_keys", "build_accounts",
+    "build_api_keys", "build_accounts", "build_subtitle_syntax",
 ]

@@ -51,9 +51,15 @@ def _make_key(series_title: str, season: Optional[int] = None) -> str:
     "Sword Art Online" + season=1  →  "Sword Art Online|S01"
     "Sword Art Online" + season=None  →  "Sword Art Online"
     """
-    key = series_title.strip()
-    if season:
-        key += f"|S{season:02d}"
+    key = " ".join(str(series_title or "").split())
+    if season not in (None, ""):
+        try:
+            season_num = int(season)
+        except (TypeError, ValueError):
+            return ""
+        if not 1 <= season_num <= 99:
+            return ""
+        key += f"|S{season_num:02d}"
     return key
 
 
@@ -71,8 +77,24 @@ def save_episode_context(
     """
     if not series_title or not pairs:
         return
+    clean_pairs = [
+        (pair[0], pair[1]) for pair in pairs
+        if isinstance(pair, (list, tuple)) and len(pair) == 2
+        and isinstance(pair[0], str) and isinstance(pair[1], str)
+        and pair[0].strip() and pair[1].strip()
+    ]
+    if not clean_pairs:
+        return
+    try:
+        episode_num = int(episode)
+    except (TypeError, ValueError):
+        return
+    if not 1 <= episode_num <= 9999:
+        return
 
-    key   = _make_key(series_title, season)
+    key = _make_key(series_title, season)
+    if not key:
+        return
     store = _load()
 
     # Eğer aynı bölüm yeniden işleniyorsa (diff==0) mevcut kaydi KORUMA, üstune yazma
@@ -90,12 +112,12 @@ def save_episode_context(
     # Son KEEP_PAIRS çifti sakla; çok uzun metinleri kırp
     trimmed = [
         (src[:MAX_PAIR_CHARS], tr[:MAX_PAIR_CHARS])
-        for src, tr in pairs[-KEEP_PAIRS:]
+        for src, tr in clean_pairs[-KEEP_PAIRS:]
     ]
 
     store[key] = {
         "pairs":      trimmed,
-        "episode":    episode,
+        "episode":    episode_num,
         "saved_at":   datetime.now(timezone.utc).isoformat(),
     }
     _save(store)
@@ -113,40 +135,55 @@ def load_episode_context(
     Önceki bölümün son çiftlerini döndürür.
     Kayıt yoksa boş liste döner.
 
-    current_episode verilirse sıra kontrolü yapılır:
-    Kaydedilen bölüm current_episode - 1 değilse → yükleme atlanır.
-    Bu, sırasız çeviride yanlış bağlam karışmasını önler.
+    Bölüm numarası zorunludur. Yalnızca aynı bölümün tekrarı veya hemen
+    sonraki bölüm için bağlam yüklenir; boş, geriye dönük ya da arada bölüm
+    atlanan durumlarda eski bağlam atlanır.
     """
     if not series_title:
         return []
+    try:
+        current_num = int(current_episode)
+    except (TypeError, ValueError):
+        # Without an episode number, continuity cannot be ordered safely.
+        return []
+    if not 1 <= current_num <= 9999:
+        return []
 
-    key   = _make_key(series_title, season)
+    key = _make_key(series_title, season)
+    if not key:
+        return []
     store = _load()
     entry = store.get(key)
     if not entry:
         return []
 
     # ── Sıra güvenlik kontrolü ───────────────────────────────────────────────
-    saved_ep = entry.get("episode")
-    if current_episode and saved_ep:
-        try:
-            diff = int(current_episode) - int(saved_ep)
-            # diff == 0 → aynı bolum yeniden isleniyor (gecerli, yukle)
-            # diff == 1 → bir sonraki bolum (ideal, yukle)
-            if diff < 0:
-                print(f"[EpisodeCtx] Geriye gidis: kayit E{saved_ep}, "
-                      f"simdi E{current_episode} → bagiam atlanıyor.")
-                return []
-            elif diff > 1:
-                print(f"[EpisodeCtx] Uyari: {diff-1} bolum atlanmis "
-                      f"(E{saved_ep} → E{current_episode}) → bagiam yine de yuklendi.")
-            # diff == 0: ayni bolum tekrar → sessizce yukle
-            # diff == 1: ideal siradaki bolum → yukle
-        except (ValueError, TypeError):
-            pass  # Sayisal degilse kontrolu atla
+    try:
+        saved_num = int(entry.get("episode"))
+    except (TypeError, ValueError):
+        return []
+    if not 1 <= saved_num <= 9999:
+        return []
+    diff = current_num - saved_num
+    if diff < 0:
+        print(f"[EpisodeCtx] Geriye gidis: kayit E{saved_num}, "
+              f"simdi E{current_num} → baglam atlanıyor.")
+        return []
+    if diff > 1:
+        print(f"[EpisodeCtx] Arada bolum var (E{saved_num} → E{current_num}); "
+              f"eski baglam güvenlik için atlandı.")
+        return []
+    # diff == 0: same episode reprocessing; diff == 1: immediate next episode.
     # ────────────────────────────────────────────────────────────────────────
 
-    pairs = [(src, tr) for src, tr in entry.get("pairs", [])]
+    raw_pairs = entry.get("pairs", [])
+    if not isinstance(raw_pairs, list):
+        return []
+    pairs = [
+        (pair[0], pair[1]) for pair in raw_pairs
+        if isinstance(pair, (list, tuple)) and len(pair) == 2
+        and isinstance(pair[0], str) and isinstance(pair[1], str)
+    ]
     if pairs:
         ep = entry.get("episode", "?")
         print(f"[EpisodeCtx] '{key}' — bölüm {ep}'den {len(pairs)} bağlam çifti yüklendi")

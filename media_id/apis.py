@@ -203,6 +203,11 @@ def _query_jikan(title: str) -> dict | None:
                 "year":        year,
                 "source":      "Jikan/MAL",
                 "mal_id":      mal_id,
+                "aliases": [
+                    (item.get("title") or "")
+                    for item in (a.get("titles") or [])
+                    if isinstance(item, dict) and item.get("title")
+                ],
             }
         time.sleep(REQUEST_DELAY)
     return None
@@ -220,6 +225,7 @@ query ($search: String, $idMal: Int, $id: Int) {
   Media(search: $search, idMal: $idMal, id: $id, type: ANIME) {
     id
     title { romaji english native }
+    synonyms
     format
     episodes
     status
@@ -305,6 +311,7 @@ def _query_anilist(title: str, mal_id: int | None = None, anilist_id: int | None
         "score":      media.get("averageScore"),
         "year":       (media.get("startDate") or {}).get("year"),
         "source":     "AniList",
+        "aliases":    [v for v in (titles.get("romaji"), titles.get("english"), titles.get("native")) if v] + (media.get("synonyms") or []),
         "_anilist_id": media.get("id"),
         "_sequel_id":  next((
             e["node"]["id"] for e in
@@ -413,6 +420,7 @@ def _query_kitsu(title: str) -> dict | None:
         "score":        a.get("averageRating"),
         "year":         int(year) if year and year.isdigit() else None,
         "source":       "Kitsu",
+        "aliases":      [v for v in titles.values() if isinstance(v, str) and v] + (a.get("abbreviatedTitles") or []),
         "_kitsu_slug":  kitsu_slug,
         "_kitsu_cover": kitsu_cover,
         "kitsu_url":    f"https://kitsu.io/anime/{kitsu_slug}" if kitsu_slug else "",

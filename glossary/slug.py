@@ -353,7 +353,7 @@ def _verify_wiki_relevance(slug: str, anime_title: str, verbose: bool = True) ->
         clean_slug = re.sub(r'[^a-z0-9]', '', slug.lower())
         for t in all_titles:
             clean_t = re.sub(r'[^a-z0-9]', '', t.lower())
-            if clean_slug and clean_t and (clean_slug == clean_t or clean_t.startswith(clean_slug) or clean_slug.startswith(clean_t)):
+            if clean_slug and clean_t and clean_slug == clean_t:
                 if verbose:
                     print(f"[Glossary] Relevance match found via exact/sub slug match: '{slug}' <-> '{t}'")
                 return True
@@ -362,48 +362,41 @@ def _verify_wiki_relevance(slug: str, anime_title: str, verbose: bool = True) ->
         for t in all_titles:
             clean_phrase = re.sub(r'[^a-z0-9 ]', ' ', t.lower()).strip()
             clean_phrase = ' '.join(clean_phrase.split())
-            if clean_phrase and clean_phrase in wiki_text:
+            if len(clean_phrase.split()) >= 2 and clean_phrase in wiki_text:
                 if verbose:
                     print(f"[Glossary] Relevance match found via exact phrase: '{t}'")
                 return True
 
         # B. Check keyword overlap
-        matching_keywords = {w for w in keywords if w in wiki_text}
-        distinctive_matches = {w for w in matching_keywords if w not in slug}
+        matching_keywords = {w for w in keywords if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", wiki_text)}
 
-        if len(matching_keywords) >= 2:
+        # A single shared word (e.g. "Blue", "Magic") is not enough to attach
+        # a wiki. Exact title/slug checks above are acceptable; fuzzy evidence
+        # must contain at least two independent title terms and most of them.
+        if len(matching_keywords) >= 2 and len(matching_keywords) / max(1, len(keywords)) >= 0.60:
             if verbose:
-                print(f"[Glossary] Relevance match found via multiple keywords: {matching_keywords}")
-            return True
-        if len(keywords) == 1 and list(keywords)[0] in matching_keywords:
-            if verbose:
-                print(f"[Glossary] Relevance match found via single title keyword: {matching_keywords}")
-            return True
-        if distinctive_matches:
-            if verbose:
-                print(f"[Glossary] Relevance match found via distinctive keywords: {distinctive_matches}")
+                print("[Glossary] Wiki relevance confirmed by multiple distinctive title terms.")
             return True
 
-        # C. Search Fallback: Check if the title actually exists inside the wiki articles
+        # Search results are evidence only if a returned article title itself
+        # strongly matches; a non-zero/large totalhits count is not proof.
         try:
             r_search = requests.get(
                 url,
-                params={
-                    "action": "query",
-                    "list": "search",
-                    "srsearch": anime_title,
-                    "format": "json"
-                },
+                params={"action": "query", "list": "search", "srsearch": anime_title,
+                        "srlimit": 10, "format": "json"},
                 headers=HEADERS,
                 timeout=8
             )
             if r_search.status_code == 200:
-                search_data = r_search.json()
-                totalhits = search_data.get("query", {}).get("searchinfo", {}).get("totalhits", 0)
-                if totalhits >= 2:
-                    if verbose:
-                        print(f"[Glossary] Relevance match found via search totalhits={totalhits} for '{anime_title}'")
-                    return True
+                results = r_search.json().get("query", {}).get("search", [])
+                for result in results:
+                    result_words = set(re.sub(r"[^a-z0-9 ]", " ", result.get("title", "").lower()).split()) - stopwords
+                    for title in all_titles:
+                        title_words = set(re.sub(r"[^a-z0-9 ]", " ", title.lower()).split()) - stopwords
+                        overlap = len(result_words & title_words)
+                        if len(title_words) >= 2 and overlap >= 2 and overlap / len(title_words) >= 0.60:
+                            return True
         except Exception:
             pass
 

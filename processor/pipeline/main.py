@@ -1138,7 +1138,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             # Hazırlık AI istekleri seçili sağlayıcıya gider. AG -> OpenRouter
             # yedeği yalnızca kullanıcının açık izniyle; altyazı çevirisi seçili
             # modelde kalır (MediaID/Termbase/Glossary için preparation_routes).
-            if prefs.get('use_fandom_glossary', True):
+            if (prefs.get('use_fandom_glossary', True)
+                    and not prefs.get('_skip_unverified_media_enrichment')):
                 try:
                     _gloss_title  = prefs.get('media_title', '') or prefs.get('series_title', '')
                     _season_num   = prefs.get('season')
@@ -1147,19 +1148,29 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     _known_type   = prefs.get('known_type', '')
 
                     if _gloss_title:
+                        # Cache glossary/termbase/PATF per confirmed media identity,
+                        # not per worker run: one batch can contain several shows.
+                        _glossary_context_key = tuple(str(value if value is not None else '').casefold() for value in (
+                            _gloss_title, _media_type, _season_num, _season_title,
+                            prefs.get('manual_title'), prefs.get('media_year'),
+                            prefs.get('media_source'),
+                            bool(prefs.get('_skip_unverified_media_enrichment')),
+                        ))
+                        _glossary_changed = prefs.get('_glossary_context_key') != _glossary_context_key
+                        if _glossary_changed:
+                            for _stale_key in ('_filtered_terms_cached', '_active_terms',
+                                               '_fandom_terms_set', '_termbase_ctx_cached',
+                                               '_tb_data', '_tb_lookup_flat'):
+                                prefs.pop(_stale_key, None)
 
                         # ─────────────────────────────────────────────────────────
-                        # TEK SEFERLIK GUARD: glossary/termbase/PATF sadece
-                        # BIRINCI dosyada çalışır. Sonraki dosyalarda prefs'ten
-                        # alınan sonuç kullanılır — tekrar fetch/parse yapılmaz.
+                        # Initialize once for each actual media identity. Reuse
+                        # validated cached data only while that identity is unchanged.
                         # ─────────────────────────────────────────────────────────
-                        if not prefs.get('_glossary_initialized'):
+                        if _glossary_changed or not prefs.get('_glossary_initialized'):
 
                             # ── ADIM 1: Termbase yükle / oluştur ──────────────────
-                            from termbase_manager import (
-                                pre_translate_terms as _pre_tr,
-                                get_termbase_tr_list as _tr_list,
-                            )
+                            from termbase_manager import pre_translate_terms as _pre_tr
                             _tb_terms = _pre_tr(
                                 _gloss_title,
                                 media_type=_media_type or _known_type or 'anime',
@@ -1214,29 +1225,12 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 # prefs'e sakla — sonraki dosyalar için
                                 prefs['_filtered_terms_cached'] = _filtered_terms
 
-                            # ── ADIM 3: Altyazı çevirisi için Türkçe prompt bloğu ─
-                            # NOT: set_additional_context sadece BURADA bir kez çağrılır.
-                            # Dosya döngüsünde tekrar çağrılmaz → birikim olmaz.
-                            _chars_fallback = _filtered_terms.get('characters', []) if _filtered_terms else []
-                            _termbase_block = _tr_list(
-                                _gloss_title,
-                                season_num=_season_num,
-                                include_characters=_chars_fallback[:30],
-                            )
-                            if _termbase_block:
-                                # Mevcut context'e ekle (append değil, SET)
-                                _cur_add = translator._additional_context or ''
-                                _sep = '\n\n' if _cur_add else ''
-                                _full_ctx = _cur_add + _sep + _termbase_block
-                                translator.set_additional_context(_full_ctx)
-                                # !! KRITIK: prefs'e sakla — simple mode'da her dosyada
-                                # yeni translator oluşturulur, context sıfırlanır!
-                                # Sonraki dosyalar bu cache'den context'i geri yükler.
-                                prefs['_termbase_ctx_cached'] = _termbase_block
-                                _tb_term_count = sum(len(v) for v in _tb_terms.values()) if _tb_terms else 0
-                                print(f"{Fore.CYAN}   [Termbase] '{_gloss_title}' → "
-                                      f"{_tb_term_count} Türkçe terim + {len(_chars_fallback)} "
-                                      f"karakter (fallback) Gemini'ye hazırlandı.{Style.RESET_ALL}")
+                            # Full-series term lists are never attached to every
+                            # batch. The verified EN→TR map is filtered against
+                            # each actual batch immediately before the provider call.
+                            prefs['_termbase_ctx_cached'] = ''
+                            _tb_term_count = sum(len(v) for v in _tb_terms.values()) if _tb_terms else 0
+                            print(f"{Fore.CYAN}   [Termbase] {_tb_term_count} doğrulanmış eşleme hazır; batch başına ilgili olanlar eklenecek.{Style.RESET_ALL}")
 
                             # ── [YENİ] Termbase compliance için _tb_data kaydet ───
                             # _check_termbase_compliance ve _build_tb_lookup_from_prefs
@@ -1289,7 +1283,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
                             # Guard'ı kapat → sonraki dosyalarda bu blok çalışmaz
                             prefs['_glossary_initialized'] = True
-                            print(f"{Fore.GREEN}   [Glossary] Başlatma tamamlandı — "
+                            prefs['_glossary_context_key'] = _glossary_context_key
+                            print(f"{Fore.GREEN}   [Glossary] Bu medya kimliği için başlatma tamamlandı — "
                                   f"sonraki dosyalarda tekrar çalışmaz.{Style.RESET_ALL}")
 
                         else:
@@ -1350,22 +1345,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     _ep_season  = prefs.get("season")
                     _ep_current = prefs.get("episode")
 
-                    # [FIX #3] Filename fallback: series/season/episode None ise filename'den parse et
-                    if not _ep_series and filepath:
-                        import re as _re_ep
-                        _fname = os.path.basename(filepath)
-                        # "Sword Art Online - S01E05 - ..." veya "SAO S2E03" gibi formatlar
-                        _sm = _re_ep.search(r'(.+?)\s*[-_]?\s*[Ss](\d{1,2})[Ee](\d{1,3})', _fname)
-                        if _sm:
-                            _ep_series  = _sm.group(1).strip().strip('-').strip()
-                            _ep_season  = int(_sm.group(2))
-                            _ep_current = int(_sm.group(3))
-                            print(f"{Fore.CYAN}   [EpCtx] Filename'den parse: '{_ep_series}' S{_ep_season}E{_ep_current}{Style.RESET_ALL}")
-                        elif not _ep_series:
-                            # En azından dosya adını seri adı olarak kullan
-                            _ep_series = _re_ep.sub(r'[._-]', ' ', os.path.splitext(_fname)[0]).strip()
-
-                    if _ep_series:
+                    # Only an explicit or catalog-validated series identity plus
+                    # an explicit/parsed episode number may address episode memory.
+                    # Filename-derived titles can be release-group noise or another
+                    # show's episode title, so they are never used as memory keys.
+                    if _ep_series and _ep_current:
                         _ep_pairs = load_episode_context(_ep_series, season=_ep_season, current_episode=_ep_current)
                         if _ep_pairs:
                             translator.seed_context_window(_ep_pairs)
@@ -1703,48 +1687,82 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         _report.add_batch()
                         _report.add_translated(len(texts_to_translate))
 
-                        # ── PATF Batch-Seviyesi Filtre ─────────────────────────
-                        # Active terimler bu batch'in satırlarına göre ikinci kez
-                        # filtrelenir → sadece bu batch'te geçen terimler gider.
-                        _patf_orig_ctx = None
-                        _active_terms  = prefs.get('_active_terms')
-                        if _active_terms:
-                            try:
-                                from glossary_prescanner import build_active_injection as _patf_inject
-                                _batch_block = _patf_inject(
-                                    active_terms=_active_terms,
-                                    batch_lines=[_visible_text(t) for t in texts_to_translate],
-                                    title=prefs.get('media_title', ''),
+                        # ── Batch-specific terminology only ───────────────────
+                        _patf_orig_ctx = translator._additional_context
+                        _batch_context_applied = False
+                        _base_ctx = _patf_orig_ctx or ''
+                        _base_lines, _skip_old_terms = [], False
+                        for _ctx_line in _base_ctx.splitlines():
+                            if 'ONAYLANMIŞ TERİMLER' in _ctx_line:
+                                _skip_old_terms = True
+                                continue
+                            if _skip_old_terms:
+                                if _ctx_line.strip() and set(_ctx_line.strip()) <= {'─', '-', '_'}:
+                                    _skip_old_terms = False
+                                continue
+                            _base_lines.append(_ctx_line)
+                        _base_ctx = '\n'.join(_base_lines)
+                        # Remove stale Fandom block before adding this batch's subset.
+                        _base_ctx = re.sub(
+                            r'SERIES REFERENCE[^\n]*\n(?:  [^\n]*\n)*', '', _base_ctx
+                        ).strip()
+                        _batch_contexts = [_base_ctx] if _base_ctx else []
+                        try:
+                            _current_glossary_key = tuple(str(value if value is not None else '').casefold() for value in (
+                                prefs.get('media_title', '') or prefs.get('series_title', ''),
+                                prefs.get('media_type', 'anime'), prefs.get('season'),
+                                prefs.get('season_title'), prefs.get('manual_title'),
+                                prefs.get('media_year'), prefs.get('media_source'),
+                                bool(prefs.get('_skip_unverified_media_enrichment')),
+                            ))
+                            _identity_is_current = (
+                                prefs.get('use_fandom_glossary', True)
+                                and prefs.get('_glossary_context_key') == _current_glossary_key
+                            )
+                            if _identity_is_current:
+                                from termbase_manager import build_termbase_batch_injection
+                                _tb_batch = build_termbase_batch_injection(
+                                    prefs.get('_tb_data') or {},
+                                    [_visible_text(t) for t in texts_to_translate],
                                     max_chars=900,
                                 )
-                                if _batch_block:
-                                    # Mevcut context'i geçici olarak batch-özel ile değiştir
-                                    _patf_orig_ctx = translator._additional_context
-                                    _base_ctx = _patf_orig_ctx or ''
-                                    # Önceki "SERIES REFERENCE" bloğunu sil, yenisini koy
-                                    import re as _re_patf
-                                    _base_ctx = _re_patf.sub(
-                                        r'SERIES REFERENCE[^\n]*\n(?:  [^\n]*\n)*',
-                                        '', _base_ctx
-                                    ).strip()
-                                    _merged_ctx = (_base_ctx + '\n\n' + _batch_block).strip()
-                                    translator.set_additional_context(_merged_ctx)
-                            except Exception:
-                                pass  # PATF hatası çeviriyi durdurmasın
+                                if _tb_batch:
+                                    _batch_contexts.append(_tb_batch)
+
+                                _active_terms = prefs.get('_active_terms') or {}
+                                if _active_terms:
+                                    from glossary_prescanner import build_active_injection as _patf_inject
+                                    _fandom_batch = _patf_inject(
+                                        active_terms=_active_terms,
+                                        batch_lines=[_visible_text(t) for t in texts_to_translate],
+                                        title=prefs.get('media_title', '') or prefs.get('series_title', ''),
+                                        max_chars=900,
+                                    )
+                                    if _fandom_batch:
+                                        _batch_contexts.append(_fandom_batch)
+                        except Exception as _batch_glossary_err:
+                            record("worker_error", level="WARNING", stage="termbase", exc=_batch_glossary_err)
+
+                        _merged_ctx = '\n\n'.join(block for block in _batch_contexts if block).strip()
+                        if _merged_ctx != (_patf_orig_ctx or ''):
+                            translator.set_additional_context(_merged_ctx or None)
+                            _batch_context_applied = True
                         # ──────────────────────────────────────────────────────
 
                         # Enforce the boundary even for alternate translator
                         # implementations (test doubles, rescue adapters, etc.).
-                        results = _translate_safe_cues(
-                            translator.translate_batch, texts_to_translate,
-                            dialect='ass',
-                            max_chunks=min(20, max(1, _ui_batch_size)),
-                            max_bytes=max_bytes,
-                        )
-
-                        # PATF: orijinal context'i geri yükle
-                        if _patf_orig_ctx is not None:
-                            translator.set_additional_context(_patf_orig_ctx)
+                        try:
+                            results = _translate_safe_cues(
+                                translator.translate_batch, texts_to_translate,
+                                dialect='ass',
+                                max_chunks=min(20, max(1, _ui_batch_size)),
+                                max_bytes=max_bytes,
+                            )
+                        finally:
+                            # Restore even when the original context was empty; never leak
+                            # a previous batch's terms into a later request.
+                            if _batch_context_applied:
+                                translator.set_additional_context(_patf_orig_ctx)
 
                         
                         # [FIX] Güvenli index erişimi: result listesi batch'ten kısa gelebilir
@@ -3249,18 +3267,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 _ec_season  = prefs.get("season")
                 _ec_episode = prefs.get("episode")
 
-                # [FIX #3] Filename fallback: series/season/episode None ise filename'den parse et
-                if not _ec_series and filepath:
-                    import re as _re_ec
-                    _fname_ec = os.path.basename(filepath)
-                    _sm_ec = _re_ec.search(r'(.+?)\s*[-_]?\s*[Ss](\d{1,2})[Ee](\d{1,3})', _fname_ec)
-                    if _sm_ec:
-                        _ec_series  = _sm_ec.group(1).strip().strip('-').strip()
-                        _ec_season  = int(_sm_ec.group(2))
-                        _ec_episode = int(_sm_ec.group(3))
-                        print(f"{Fore.CYAN}   [EpCtx Save] Filename'den parse: '{_ec_series}' S{_ec_season}E{_ec_episode}{Style.RESET_ALL}")
-
-                if _ec_series and translator:
+                # Do not create unverified filename-based memory keys, and do
+                # not store unordered context when an episode number is unknown.
+                if _ec_series and _ec_episode and translator:
                     _ec_pairs = translator.get_context_window()
                     if _ec_pairs:
                         save_episode_context(_ec_series, _ec_pairs, season=_ec_season, episode=_ec_episode)

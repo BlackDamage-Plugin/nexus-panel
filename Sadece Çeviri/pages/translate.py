@@ -938,7 +938,7 @@ def build_translate():
         # "Sabitle" derseniz otomatik tespit (TMDB/bağlam) bu alanlara dokunmaz.
         with ui.element("div").classes("card").style("padding:12px 16px"):
             ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{C["CYAN"]};margin-bottom:8px">🎬 MEDYA BAĞLAMI (Manuel)</div>')
-            with ui.element("div").style("display:grid;grid-template-columns:1.6fr 0.7fr 0.7fr 1.3fr auto;gap:10px;align-items:end"):
+            with ui.element("div").style("display:grid;grid-template-columns:1.6fr 0.7fr 0.7fr 1.3fr 0.9fr auto;gap:10px;align-items:end"):
                 def _ctx_field(label, key, placeholder, width="100%"):
                     with ui.element("div").style("display:flex;flex-direction:column;gap:4px"):
                         ui.html(f'<span style="font-size:10px;font-weight:700;color:{C["MUTED"]}">{label}</span>')
@@ -950,33 +950,56 @@ def build_translate():
                 mb_season = _ctx_field("SEZON", "season", "1")
                 mb_ep     = _ctx_field("BÖLÜM", "episode", "5")
                 mb_stl    = _ctx_field("SEZON ADI", "season_title", "örn. Sezon 2 / Final")
+                _saved_manual_type = prefs.get("manual_media_type", "unknown")
+                if _saved_manual_type not in ("unknown", "anime", "series", "movie"):
+                    _saved_manual_type = "unknown"
+                mb_type   = ui.select(
+                    options={"unknown": "Otomatik", "anime": "Anime", "series": "Dizi", "movie": "Film"},
+                    value=_saved_manual_type, label="TÜR",
+                ).style("min-width:120px")
                 with ui.element("div").style("display:flex;gap:6px;padding-bottom:2px"):
                     def _save_ctx():
                         from ng_config import save_prefs as _spc
-                        _t = (mb_title.value or "").strip()
-                        if _t:
-                            prefs["series_title"] = _t
-                            prefs["media_title"] = _t       # yükleme tarafında media_title önce bakar
-                        else:
-                            prefs.pop("series_title", None)
-                        for _inp, _keys in ((mb_season, ("season", "season_number")),
-                                            (mb_ep, ("episode", "episode_number"))):
-                            _v = (_inp.value or "").strip()
-                            for _k in _keys:
-                                if _v == "":
-                                    prefs.pop(_k, None)
+                        _t = (mb_title.value or "").strip()[:200]
+                        _numbers = []
+                        for _inp, _label, _max_value in ((mb_season, "Sezon", 99),
+                                                         (mb_ep, "Bölüm", 9999)):
+                            _raw = (_inp.value or "").strip()
+                            if not _raw:
+                                _numbers.append(None)
+                                continue
+                            try:
+                                _num = int(_raw)
+                            except (TypeError, ValueError):
+                                ui.notify(f"{_label} tam sayı olmalı.", type="negative")
+                                return
+                            if _num < 1 or _num > _max_value:
+                                ui.notify(f"{_label} 1–{_max_value} arasında olmalı.", type="negative")
+                                return
+                            _numbers.append(_num)
+                        for _number, _keys in zip(_numbers, (("season", "season_number"),
+                                                              ("episode", "episode_number"))):
+                            for _key in _keys:
+                                if _number is None:
+                                    prefs.pop(_key, None)
                                 else:
-                                    try:
-                                        prefs[_k] = int(_v)
-                                    except ValueError:
-                                        prefs[_k] = _v
+                                    prefs[_key] = _number
                         # FIX5: sezon adı (rapor/glossary Katman 0 başlığı)
-                        _stlv = (mb_stl.value or "").strip()
+                        _stlv = (mb_stl.value or "").strip()[:120]
                         if _stlv:
                             prefs["season_title"] = _stlv
                         else:
                             prefs.pop("season_title", None)
-                        # Otomatik tepsit bu alanlara dokunmasın (elle sabitleme)
+                        if _t:
+                            prefs["series_title"] = _t
+                            prefs["media_title"] = _t
+                        else:
+                            prefs.pop("series_title", None)
+                            prefs.pop("media_title", None)
+                        # Tür seçimi manuel aramayı daraltır; başlık/numara girilmediyse tek başına sabitlemez.
+                        _manual_type = mb_type.value if mb_type.value in ("unknown", "anime", "series", "movie") else "unknown"
+                        prefs["manual_media_type"] = _manual_type
+                        # Otomatik tespit bu alanlara dokunmasın (elle sabitleme)
                         if _t or (mb_season.value or "").strip() or (mb_ep.value or "").strip() or _stlv:
                             prefs["ctx_manual"] = True
                         _spc(prefs)
@@ -986,8 +1009,12 @@ def build_translate():
                         for _k in ("series_title", "season", "episode", "season_title",
                                    "season_number", "episode_number", "ctx_manual"):
                             prefs.pop(_k, None)
-                        prefs.pop("media_title", None)  # sonraki dosyada otomatik yeniden bulsun
-                        mb_title.set_value(""); mb_season.set_value(""); mb_ep.set_value(""); mb_stl.set_value("")
+                        for _k in ("media_title", "media_title_alt", "media_characters",
+                                   "media_type", "known_type", "media_year", "media_source",
+                                   "_skip_unverified_media_enrichment"):
+                            prefs.pop(_k, None)
+                        prefs["manual_media_type"] = "unknown"
+                        mb_title.set_value(""); mb_season.set_value(""); mb_ep.set_value(""); mb_stl.set_value(""); mb_type.set_value("unknown")
                         _spc(prefs)
                         ui.notify("Otomatik moda dönüldü — tespit yeniden etkin", type="info")
                     nbtn("📌 Sabitle", click=_save_ctx, size="sm")
