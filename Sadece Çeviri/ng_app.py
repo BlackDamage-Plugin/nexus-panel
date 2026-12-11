@@ -291,7 +291,11 @@ PAGE_BUILDERS = {
     "datasources":   build_datasources,
     "reports":       build_reports,
     "apikeys":       build_api_keys,
-    "theme":         build_theme_page,
+    # Resolve these only when the running __main__ app builds the page. A late
+    # `from ng_app import ...` inside theme.py double-imports the frozen entry
+    # point and tries to register NiceGUI startup hooks after server startup.
+    "theme":         lambda: build_theme_page(THEME_DEFS, _theme, _sound,
+                                               _sidebar.refresh, apply_theme_js),
     "settings":      build_settings,
     "notifications": build_notifications,
     "diagnostics":   build_diagnostics,
@@ -834,7 +838,23 @@ def main_page():
 @ui.refreshable
 def _content():
     with ui.element("div").classes("page-container animate-in"):
-        PAGE_BUILDERS.get(_page["key"], build_dashboard)()
+        try:
+            PAGE_BUILDERS.get(_page["key"], build_dashboard)()
+        except Exception as exc:
+            # NiceGUI refresh clears the previous content before rebuilding.
+            # Without a fallback a late callback/import error leaves a blank
+            # page. Keep the real message local and structured type/frame in
+            # JSONL; it may contain paths or secrets, so warn before sharing.
+            record("page_build_failed", stage="ui", page=_page["key"], exc=exc)
+            try:
+                detail = f"{type(exc).__name__}: {exc}"[:1200]
+            except Exception:
+                detail = type(exc).__name__
+            with ui.element("div").classes("card card-cyan").style("margin:24px;padding:20px"):
+                ui.label(f"Sayfa açılamadı: {_page['key']}").style("font-weight:700;color:#ef4444")
+                ui.label(detail).style("white-space:pre-wrap;word-break:break-word")
+                ui.label("Hata açıklaması hassas yollar/kimlik bilgileri içerebilir; paylaşmadan önce inceleyin. "
+                         "Olayın modül/satırı Tanılama Günlüğü'nde yalnızca bu bilgisayarda saklanır.")
 
 @ui.refreshable
 def _sidebar():
@@ -1034,17 +1054,21 @@ if __name__ == "__main__":
                             ["taskkill", "/F", "/PID", str(_sub.pid), "/T"],
                             stdout=_sp_ng.DEVNULL, stderr=_sp_ng.DEVNULL, timeout=3
                         )
-                    except Exception:
+                    except Exception as exc:
+                        record("ui_background_failed", stage="shutdown", exc=exc)
                         try: _sub.kill()
-                        except Exception: pass
+                        except Exception as kill_exc:
+                            record("ui_background_failed", stage="shutdown", exc=kill_exc)
                 _st_ng["proc"] = None   # state'i temizle
-        except Exception:
-            pass
+        except Exception as exc:
+            record("ui_background_failed", stage="shutdown", exc=exc)
 
         # Never taskkill by image name: that would also terminate unrelated
         # ffmpeg, browser and downloader tasks belonging to the user.
-        # 2. Python prosesini tamamen kapat (daemon thread'ler de ölür)
-        _sys_ng.exit(0)
+        # In CI's HTTP-only smoke mode the server itself owns graceful shutdown;
+        # raising SystemExit here creates a misleading NiceGUI traceback.
+        if _SMOKE_SERVER_PORT is None:
+            _sys_ng.exit(0)  # native window: daemon threads end with the app
 
     app.on_shutdown(_clean_shutdown)
 

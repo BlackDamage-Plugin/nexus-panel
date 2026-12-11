@@ -427,8 +427,9 @@ def test_failure_hint_prioritizes_terminal_provider_status_over_generic_error(tm
         recorder.record("provider_http_error", stage="translation", provider="antigravity", status=403)
         recorder.record("worker_error", stage="translation", reason="provider_halt")
         hint = journal.public_failure_hint(recorder.run_id, root=tmp_path)
-        assert "Sağlayıcı isteği reddetti" in hint
-        assert "403" not in hint  # journal retains only the numeric status, no body
+        assert "Sağlayıcı isteği reddetti (HTTP 403)" in hint
+        assert journal.public_page_status_line(hint) == hint
+        assert "provider_http_error" in recorder.path.read_text(encoding="utf-8")
         # A later, independent file's source failure must not be relabeled as
         # the older provider error (or as an unrelated MediaID warning).
         recorder.record("worker_error", stage="translation", reason="invalid_ass")

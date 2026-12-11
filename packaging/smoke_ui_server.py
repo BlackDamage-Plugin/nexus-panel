@@ -6,13 +6,105 @@ does NOT prove that pywebview opened a native window or that an API translated.
 """
 from __future__ import annotations
 
+import html
+import json
 from pathlib import Path
+import re
 import socket
 import subprocess
+import threading
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, build_opener
+from uuid import uuid4
+
+
+def check_connected_theme_navigation(base: str, page: str, data: Path) -> None:
+    """Use NiceGUI's real socket protocol: a static GET cannot catch late imports.
+
+    Run against the source __main__ entry point and the *installed* EXE. No
+    provider, desktop window or browser automation is involved; the UI client
+    is connected and sends actual sidebar/card click events.
+    """
+    import requests
+    import socketio  # supplied by NiceGUI in both test and Windows build envs
+
+    match = re.search(r'parseElements\(String.raw`(.*?)`\)', page, re.DOTALL)
+    client_id = re.search(r"'client_id': '([0-9a-f-]+)'", page)
+    if match is None or client_id is None:
+        raise RuntimeError("NiceGUI root page did not contain a client snapshot.")
+    elements = json.loads(html.unescape(match.group(1)))
+    client_id = client_id.group(1)
+
+    def listener(snapshot: dict, element_id: str) -> tuple[int, str]:
+        for key, element in snapshot.items():
+            if element is not None and element.get("props", {}).get("id") == element_id:
+                return int(key), next(item["listener_id"] for item in element["events"]
+                                      if item["type"] == "click")
+        raise RuntimeError(f"Expected interactive UI element {element_id} is missing.")
+
+    nav_id, nav_listener = listener(elements, "nav-btn-theme")
+    updates: dict = {}
+    update_lock = threading.Lock()
+    theme_ready = threading.Event()
+    session = requests.Session()
+    session.trust_env = False  # loopback traffic must not use a CI proxy
+    sock = socketio.Client(reconnection=False, http_session=session)
+
+    @sock.on("update")
+    def on_update(message):
+        with update_lock:
+            updates.update(message)
+            snapshot = list(updates.values())
+        if any("RENK PALETİ" in str(element) for element in snapshot if element):
+            theme_ready.set()
+
+    def click(element_id: int, listener_id: str):
+        sock.emit("event", {"client_id": client_id, "id": element_id,
+                            "listener_id": listener_id, "args": []})
+
+    try:
+        sock.connect(base + "/?client_id=" + client_id,
+                     socketio_path="_nicegui_ws/socket.io", transports=["polling"],
+                     wait_timeout=20)
+        accepted = sock.call("handshake", {"client_id": client_id,
+                             "tab_id": str(uuid4()), "document_id": str(uuid4()),
+                             "next_message_id": 0}, timeout=20)
+        if accepted is not True:
+            raise RuntimeError("NiceGUI client handshake failed.")
+        click(nav_id, nav_listener)
+        if not theme_ready.wait(30):
+            raise RuntimeError("Connected sidebar navigation did not render Theme cards.")
+        with update_lock:
+            snapshot = dict(updates)
+        if not any("GÖRSEL EFEKTLER" in str(element) for element in snapshot.values() if element):
+            raise RuntimeError("Connected Theme page did not render VFX controls.")
+        prefs = data / "user_preferences.json"
+
+        def await_pref(key: str, expected: object) -> bool:
+            for _ in range(200):
+                try:
+                    if prefs.is_file():
+                        value = json.loads(prefs.read_text(encoding="utf-8")).get(key)
+                        if type(value) is type(expected) and value == expected:
+                            return True
+                except (OSError, ValueError):
+                    pass  # a small settings write may still be in progress
+                time.sleep(0.05)
+            return False
+
+        vfx_id, vfx_listener = listener(snapshot, "vfx-toggle-vfx_aurora_arka_plan")
+        click(vfx_id, vfx_listener)
+        if not await_pref("vfx_aurora_arka_plan", False):
+            raise RuntimeError("A connected Theme VFX click did not persist the disabled state.")
+        card_id, card_listener = listener(snapshot, "theme-card-cyber")
+        click(card_id, card_listener)
+        if not await_pref("ui_theme", "cyber"):
+            raise RuntimeError("A connected Theme card click did not save the selected theme.")
+    finally:
+        if sock.connected:
+            sock.disconnect()
 
 
 def free_loopback_port() -> int:
@@ -63,6 +155,7 @@ def run_ui_server_smoke(executable: Path | list[str], work: Path, data: Path, en
                     raise RuntimeError("NEXUS UI did not start on loopback within 90 seconds.") from None
                 time.sleep(0.25)
 
+        check_connected_theme_navigation(base, page, data)
         # NiceGUI and pywebview render this page's favicon separately from the
         # Windows PE icon. Reject the old emoji/default browser icon as well.
         brand_root = executable.parent if isinstance(executable, Path) else Path(__file__).resolve().parents[1]
@@ -102,7 +195,7 @@ def run_ui_server_smoke(executable: Path | list[str], work: Path, data: Path, en
                 status = error.code
             if status != 404:
                 raise RuntimeError(f"Private diagnostics were reachable over HTTP ({status}).")
-        print("Installed NEXUS root page and restricted HTML report route passed (loopback-only, no native window).")
+        print("NEXUS connected Theme navigation and restricted HTML report route passed (loopback-only, no native window).")
     except Exception as exc:
         failure = exc
     finally:

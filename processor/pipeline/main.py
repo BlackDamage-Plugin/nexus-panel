@@ -18,6 +18,7 @@ from subtitle_document import (SubtitleDocumentError,
 from ass_lossless_writer import save_ass_keeping_source as _save_ass_keeping_source
 from provider_guard import ProviderHalt, require_translator
 from nexus_diagnostics import record
+from nexus_local_output import print_worker_exception
 
 # ── Processor alt modüllerini içe al ──────────────────────────────────────
 try:
@@ -3353,13 +3354,13 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         print(f"{Fore.RED}   [!] {exc}{Style.RESET_ALL}")
         return {"success": False, "reason": "provider_halt", "error": str(exc)}
     except Exception as e:
-        # HTTP exceptions can include ?key=... URLs, provider bodies or local
-        # paths. The private journal retains only a closed-schema event/type and
-        # app-owned frame; the live UI receives no exception text or traceback.
+        # The structured journal remains safe. The real traceback is written
+        # only to the worker stdout pipe and displayed in the warned local UI;
+        # it is never inserted in JSONL or a global notification.
         record("worker_error", stage="translation", exc=e)
-        safe_error = "İşlem hatası; ayrıntılar Tanılama Günlüğü'nde (özel içerik gösterilmez)."
-        print(f"{Fore.RED}   [!] {safe_error}{Style.RESET_ALL}")
-        return {"success": False, "reason": "pipeline_exception", "error": safe_error}
+        print_worker_exception(e, "ÇEVİRİ HATASI")
+        return {"success": False, "reason": "pipeline_exception",
+                "error": "Çeviri hattında beklenmedik hata; yerel işçi çıktısına bakın."}
 
 # -------------------------------------------------------------------------
 # SOCIAL MEDIA HELPER FUNCTIONS (Subtitle Slicing & Censorship)

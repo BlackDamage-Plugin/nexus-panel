@@ -22,6 +22,10 @@ def test_theme_page_renders_and_vfx_controls_persist_without_leaking_background_
              "bg_blur": "not-a-number", "bg_dark": "not-a-number"}
     view = ui.element("div")
     timers = []
+    theme_defs = {"nexus": {"icon": "⬡", "name": "Nexus", "sub": "Test",
+                            "g1": "#7c3aed", "g2": "#00d4ff", "g3": "#1e2035",
+                            "badge": "rgba(124,58,237,0.35)", "border": "#7c3aed"}}
+    sidebar_refresh = mock.Mock()
     with mock.patch.object(theme.ui, "run_javascript") as javascript, \
          mock.patch.object(theme.ui, "timer",
                            side_effect=lambda delay, callback, **kwargs: timers.append(callback)), \
@@ -30,7 +34,8 @@ def test_theme_page_renders_and_vfx_controls_persist_without_leaking_background_
          mock.patch.object(theme, "load_prefs", side_effect=lambda: dict(prefs)), \
          mock.patch("ng_config.load_prefs", side_effect=lambda: dict(prefs)):
         with view:
-            theme.build_theme_page()  # Previously raised NameError: _vfx_toggle.
+            theme.build_theme_page(theme_defs, {"current": "nexus"}, {"on": True},
+                                   sidebar_refresh, lambda _: "")
         toggles = [e for e in view.descendants()
                    if e.tag == "button" and "toggle-switch" in e._classes]
         assert len(toggles) == 7  # Six VFX switches and the background switch.

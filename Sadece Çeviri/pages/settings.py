@@ -4,6 +4,7 @@ pages/settings.py
 Ayarlar sayfası.
 """
 import os, json
+from pathlib import Path
 from nicegui import ui
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
@@ -12,6 +13,7 @@ from ng_config import (
 )
 from pages.helpers import get_prefs, state, nbtn
 from nexus_diagnostics import record
+from nexus_paths import bundled_root, user_root
 
 def build_settings():
     prefs = get_prefs()
@@ -244,7 +246,7 @@ def build_settings():
             # Sistem prompt
             with ui.element("div").classes("card"):
                 ui.html('<div class="card-title">💬 SİSTEM PROMPT</div>')
-                _tpl_now = _load_prompt_template()
+                _tpl_now = _load_prompt_template(tcfg.get("system_prompt"))
                 prompt_ta = ui.textarea(
                     value=(_tpl_now.get("system_prompt") or "").strip() or tcfg.get("system_prompt","")
                 ).style(
@@ -273,8 +275,9 @@ def build_settings():
                 if _fsm == "custom" and cfs_inp.value:
                     try:
                         _p["custom_font_size"] = int(cfs_inp.value)
-                    except Exception:
-                        pass
+                    except (TypeError, ValueError) as exc:
+                        record("ui_action_failed", stage="ui", page="settings", exc=exc)
+                        ui.notify("Özel font boyutu geçersiz; bu değer kaydedilmedi.", type="warning")
                 _p["max_line_length"] = int(linelen_inp.value or 65)
                 _api_ep = api_inp.value.strip()
                 tcfg["api_url"] = _api_ep            # FIX1: tek mağaza
@@ -285,51 +288,72 @@ def build_settings():
                 tcfg["delay_between_calls"] = float(delay_inp.value or 0)
                 tcfg["max_retries"]         = int(retries_inp.value or 6)
                 tcfg["batch_size"]          = int(batch_inp.value or 10)
-                # FIX3: canlı kaynak prompt_template.json — loader onu tcfg'nin üzerine yazar
-                try:
-                    _tp = _prompt_template_path()
-                    try:
-                        with open(_tp, "r", encoding="utf-8") as f:
-                            _tdata = json.load(f)
-                        if not isinstance(_tdata, dict):
-                            _tdata = {}
-                    except Exception:
-                        _tdata = {"_comment": "Otomatik oluşturuldu (settings.py)"}
-                    _tdata["system_prompt"] = prompt_ta.value
-                    with open(_tp, "w", encoding="utf-8") as f:
-                        json.dump(_tdata, f, ensure_ascii=False, indent=2)
-                except Exception:
-                    pass
+                # The frozen translator reads the user-root template, never
+                # the EXE's read-only bundle. On source checkouts, config is
+                # sufficient; do not edit the tracked bundled default.
+                template_error = _save_prompt_template(prompt_ta.value)
                 tcfg["system_prompt"]       = prompt_ta.value   # fallback (template yoksa)
                 save_trans_cfg(tcfg)
-                ui.notify("Ayarlar kaydedildi ✅", type="positive")
+                ui.notify("Ayarlar kaydedildi; prompt şablonu yazılamadı (Tanılama'yı inceleyin)."
+                          if template_error else "Ayarlar kaydedildi ✅",
+                          type="warning" if template_error else "positive")
                 try:
                     ui.run_javascript("if(window.NexusSound) NexusSound.save();")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    record("ui_action_failed", stage="ui", page="settings", exc=exc)
 
             nbtn("💾  Tüm Ayarları Kaydet", click=save_all, size="lg", full=True)
 
 
-# ── Prompt template (FIX3: canlı kaynak) ──────────────────────────────────────
-# subtitle_translator.load_config, prompt_template.json system_prompt'u
-# tcfg'nin ÜZERİNE yazar → settings bu dosyayı okumalı/yazmalıdır.
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# ── Prompt template: same precedence as SubtitleTranslator.load_config ──────
+def _prompt_template_path() -> Path:
+    """A user edit belongs in writable data, never inside the installed EXE."""
+    return user_root() / "prompt_template.json"
 
 
-def _prompt_template_path():
-    """subtitle_translator.load_config ile AYNI öncelik sırası."""
-    p1 = os.path.join(_REPO_ROOT, "translator_pkg", "prompt_template.json")
-    return p1 if os.path.exists(p1) else os.path.join(_REPO_ROOT, "prompt_template.json")
-
-
-def _load_prompt_template():
-    try:
-        with open(_prompt_template_path(), "r", encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except Exception:
+def _load_prompt_template(saved_prompt: str | None = None) -> dict:
+    user_path = _prompt_template_path()
+    bundled_path = bundled_root() / "prompt_template.json"
+    # A distinct user template is an explicit override. Otherwise a saved
+    # config prompt wins over bundled defaults (including source-mode installs).
+    path = (user_path if user_path != bundled_path and user_path.is_file() else
+            None if isinstance(saved_prompt, str) and saved_prompt.strip() else bundled_path)
+    if path is None:
         return {}
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        record("ui_action_failed", stage="ui", page="settings", exc=exc)
+        return {}
+
+
+def _save_prompt_template(prompt: str) -> Exception | None:
+    """Update a user override without discarding its examples; config is fallback."""
+    path = _prompt_template_path()
+    bundled_path = bundled_root() / "prompt_template.json"
+    if path == bundled_path:
+        return None  # source mode persists only to translator_config.json
+    try:
+        source = path if path.is_file() else bundled_path
+        try:
+            with source.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                data = {}
+        except FileNotFoundError:
+            data = {}
+        data["system_prompt"] = prompt
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        return None
+    except Exception as exc:
+        record("ui_action_failed", stage="ui", page="settings", exc=exc)
+        return exc
 
 
 # ── Yardımcı fonksiyonlar ─────────────────────────────────────────────────────
@@ -358,7 +382,7 @@ def _vfx_toggle(label, hint, initial, js_code):
         with ui.element("div").style("flex:1"):
             ui.html(f'<div style="font-size:12px;font-weight:600;color:{C["TEXT"]}">{label}</div>')
             ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:2px">{hint}</div>')
-        btn = ui.element("button").classes("toggle-switch")
+        btn = ui.element("button").props(f'id="vfx-toggle-{key}"').classes("toggle-switch")
         if is_on[0]:
             btn.classes(add="on")
 

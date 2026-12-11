@@ -25,8 +25,10 @@ def build_diagnostics():
                 f"{MAX_FILE_BYTES // 1024} KiB + {BACKUP_COUNT} yedek); "
                 f"yaklaşık {MAX_LOG_FILES} dosya / {MAX_AGE_DAYS} gün saklanır. "
                 "Çalışan işlemlerin dosyaları silinmez. Kayıtlar yalnızca bu bilgisayardadır; "
-                "otomatik gönderilmez. Ham konsol çıktısı, altyazı, dosya yolu, istek ve "
-                "anahtarlar bu tanılama dosyalarına yazılmaz."
+                "otomatik gönderilmez. Ham komut/işçi çıktısı ilgili sayfanın yerel "
+                "konsolunda görünür; dosya yolları, altyazı metni, sağlayıcı "
+                "yanıtları veya kimlik bilgileri içerebilir. Paylaşmadan önce inceleyin. "
+                "Ham çıktı bu yapılandırılmış tanılama dosyalarına yazılmaz."
             ).style(f"font-size:11px;color:{C['MUTED']};line-height:1.5;margin-top:6px")
             ui.label(
                 "Çıkış kodu 0 yalnızca işçinin normal kapandığını gösterir; "

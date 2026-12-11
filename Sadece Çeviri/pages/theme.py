@@ -16,10 +16,13 @@ from nexus_diagnostics import record
 
 
 # ── TEMA & SES sayfası ────────────────────────────────────────────────────────
-def build_theme_page():
-    from ng_app import THEME_DEFS, _theme, _sound, _sidebar, apply_theme_js
-    from ng_config import load_prefs, save_prefs
+def build_theme_page(THEME_DEFS, _theme, _sound, refresh_sidebar, apply_theme_js):
+    """Render with dependencies supplied by the *running* app, never import ng_app.
 
+    The installed EXE executes ng_app.py as __main__. Importing ng_app here
+    used to register its routes/startup hooks a second time after NiceGUI was
+    started, leaving a blank page on the first connected navigation.
+    """
     cur = _theme["current"]
 
     with ui.element("div").classes("page-header"):
@@ -82,7 +85,7 @@ def build_theme_page():
 
                             if(window.NexusSound) NexusSound.themeChange();
                         """)
-                        ui.timer(0.15, _sidebar.refresh, once=True)
+                        ui.timer(0.15, refresh_sidebar, once=True)
                         ui.notify(f"Tema: {THEME_DEFS[t]['name']} ✓", type="positive")
 
                     # Kart wrapper — ID ile
@@ -147,7 +150,7 @@ def build_theme_page():
                 ui.run_javascript("if(window.NexusSound) NexusSound.toggle();"),
                 save_prefs({"ui_sound": _sound["on"]}),   # prefs.json'a kaydet
                 ui.notify("Ses açıldı 🔊" if _sound["on"] else "Ses kapatıldı 🔇", type="positive"),
-                _sidebar.refresh()
+                refresh_sidebar()
             )):
                 with ui.element("div"):
                     ui.html(

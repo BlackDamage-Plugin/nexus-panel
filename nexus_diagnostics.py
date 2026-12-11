@@ -35,10 +35,23 @@ _APP_FRAMES = {
     "nexus_diagnostics.py": "diagnostics",
     "nexus_paths.py": "paths",
     "Sadece Çeviri/ng_app.py": "ng_app",
+    "Sadece Çeviri/ng_config.py": "ng_config",
+    "Sadece Çeviri/ng_pages_a.py": "ng_pages_a",
+    "Sadece Çeviri/ng_pages_b.py": "ng_pages_b",
     "Sadece Çeviri/manual_translator.py": "manual_translator",
     "Sadece Çeviri/pages/translate.py": "translate_page",
+    "Sadece Çeviri/pages/theme.py": "theme_page",
+    "Sadece Çeviri/pages/settings.py": "settings_page",
     "Sadece Çeviri/pages/reports.py": "reports_page",
     "Sadece Çeviri/pages/glossary_page.py": "glossary_page",
+    "Sadece Çeviri/pages/dashboard.py": "dashboard_page",
+    "Sadece Çeviri/pages/accounts.py": "accounts_page",
+    "Sadece Çeviri/pages/datasources.py": "datasources_page",
+    "Sadece Çeviri/pages/notifications.py": "notifications_page",
+    "Sadece Çeviri/pages/diagnostics.py": "diagnostics_page",
+    "Sadece Çeviri/pages/api_keys.py": "api_keys_page",
+    "Sadece Çeviri/pages/helpers.py": "page_helpers",
+    "processor/pipeline/main.py": "pipeline",
     "ass_qa_checker.py": "ass_qa_checker",
     "glossary/builder.py": "glossary_builder",
     "glossary/slug.py": "glossary_slug",
@@ -71,17 +84,23 @@ EVENTS = {
     "unhandled_thread_exception", "unhandled_async_exception",
     "unraisable_exception", "qa_report_missing", "glossary_unavailable",
     "translation_partial_failure", "translation_no_input", "qa_input_invalid",
-    "translation_source_unavailable",
+    "translation_source_unavailable", "page_build_failed",
+    "ui_background_failed", "ui_action_failed",
 }
+_PAGE_KEYS = {"dashboard", "translate", "glossary", "accounts", "datasources",
+              "reports", "apikeys", "theme", "settings", "notifications",
+              "diagnostics", "about"}
 _ERROR_EVENTS = {
     "worker_failed", "worker_launch_failed", "worker_reader_failed", "worker_error",
     "worker_traceback", "unhandled_exception", "unhandled_thread_exception",
     "unhandled_async_exception", "unraisable_exception", "logging_error",
+    "page_build_failed",
 }
 _WARNING_EVENTS = {"provider_timeout", "provider_error", "provider_http_error",
                    "provider_no_content", "provider_unavailable", "qa_issues", "qa_report_missing",
                    "glossary_unavailable", "logging_warning", "translation_partial_failure",
-                   "translation_no_input", "qa_input_invalid", "translation_source_unavailable"}
+                   "translation_no_input", "qa_input_invalid", "translation_source_unavailable",
+                   "ui_background_failed", "ui_action_failed"}
 # File/worker failures have app-owned, non-content codes. In particular,
 # `returncode=1` does not mean a MediaID warning caused the translation failure.
 # These are the only reasons allowed into the journal or browser.
@@ -280,7 +299,8 @@ class DiagnosticRecorder:
                qa_warnings: int | None = None, failed_files: int | None = None,
                exc: BaseException | None = None,
                error_type: str | None = None, frames: Iterable[dict] | None = None,
-               logger_name: str | None = None, reason: str | None = None) -> None:
+               logger_name: str | None = None, reason: str | None = None,
+               page: str | None = None) -> None:
         """A closed schema: arbitrary messages, paths or keyword fields cannot be stored."""
         if level is None:
             level = ("ERROR" if event in _ERROR_EVENTS else
@@ -314,6 +334,8 @@ class DiagnosticRecorder:
             entry["logger"] = root if root in _LOGGER_ROOTS else "other"
         if isinstance(reason, str) and reason in FAILURE_REASONS:
             entry["reason"] = reason
+        if isinstance(page, str) and page in _PAGE_KEYS:
+            entry["page"] = page
         if exc is not None:
             entry["frames"] = _frames_from_exception(exc)
         elif frames:
@@ -484,7 +506,7 @@ def public_worker_status_line(raw: str, worker: str) -> str | None:
         if marker == "[SOUND:file_done]":
             return "[İşçi] Dosya işlemi tamamlandı"
         if marker == "[SOUND:error]":
-            return "[İşçi] Dosya işlemi başarısız; ayrıntılar gizli"
+            return "[İşçi] Dosya işlemi başarısız; hata yerel çıktıda"
     return None
 
 
@@ -504,14 +526,17 @@ _PAGE_STATUSES = frozenset({
     "[UYARI] Rapor kopyalama hatası; ayrıntılar Tanılama Günlüğü'nde.",
     "[CRITICAL ERROR] İşçi başlatılamadı veya beklenmedik biçimde kapandı; Tanılama Günlüğü'ne bakın.",
     "[İşçi] Dosya işlemi tamamlandı",
-    "[İşçi] Dosya işlemi başarısız; ayrıntılar gizli",
+    "[İşçi] Dosya işlemi başarısız; ayrıntılar gizli",  # legacy in-memory status
+    "[İşçi] Dosya işlemi başarısız; hata yerel çıktıda",
     "QA KONTROL: Dosya seçildi (yol gizli)",
     "[OK] QA bitti — rapor kaydedildi (yol gizli)",
     "[UYARI] QA bitti ama rapor kopyalanamadı",
     "■ Durduruldu — Tekrar başlatabilirsiniz",
     "[ Sifirlandi -- yeni ceviriye hazir ]",
-    "[Sözlük] İşçi tamamlandı (ham çıktı ve adlar gizli)",
+    "[Sözlük] İşçi tamamlandı (ham çıktı ve adlar gizli)",  # legacy in-memory status
     "[Sözlük] İşçi başarısız (ham çıktı gizli)",
+    "[Sözlük] İşçi tamamlandı (ayrıntı Sözlük sayfasında)",
+    "[Sözlük] İşçi başarısız (ayrıntı Sözlük sayfasında)",
 } | {f"[NEDEN] {tip}" for tip in _FAILURE_TIPS.values()})
 _PAGE_COUNTERS = (
     (re.compile(r"\[DOSYA\] (\d{1,6}) dosya seçildi \(adlar gizli\)"),
@@ -530,6 +555,21 @@ _PAGE_COUNTERS = (
      "[HATA] QA başarısız — kod {}"),
 )
 _PAGE_QA = re.compile(r"\[QA\] OK=(\d{1,6}) WARN=(\d{1,6}) ERR=(\d{1,6}) TAG=(\d{1,6})")
+_PAGE_HTTP_HINT = re.compile(r"\[NEDEN\] Sağlayıcı isteği reddetti \(HTTP (\d{3})\)\.")
+
+
+def _provider_http_tip(status: int) -> str:
+    """Fixed, actionable text from a *numeric* terminal HTTP code only."""
+    if status in (401, 403):
+        remedy = "Hesap/erişimi sağlayıcıda doğrulayın."
+    elif status in (402, 429):
+        remedy = "Kota ve varsa Retry-After süresini kontrol edin."
+    elif status == 404:
+        remedy = "Modeli ve API yolunu canlı katalogda doğrulayın."
+    else:
+        remedy = "İstek ve sağlayıcı ayarlarını kontrol edin."
+    return (f"Sağlayıcı isteği reddetti (HTTP {status}). {remedy} "
+            "Ayrıntı için aynı run'ın yerel işçi çıktısına bakın.")
 
 
 def public_page_status_line(raw: str) -> str | None:
@@ -538,6 +578,12 @@ def public_page_status_line(raw: str) -> str | None:
         return None
     if raw in _PAGE_STATUSES:
         return raw  # Exact fixed literal, never an exception or worker message.
+    http = _PAGE_HTTP_HINT.match(raw)
+    if http:
+        status = int(http.group(1))
+        expected = f"[NEDEN] {_provider_http_tip(status)}"
+        if 400 <= status < 500 and raw == expected:
+            return expected  # Only the number is variable; no response body.
     qa = _PAGE_QA.fullmatch(raw)
     if qa:
         ok, warn, err, tag = map(int, qa.groups())
@@ -670,16 +716,16 @@ def public_failure_hint(run_id: str | None, *, root: Path | None = None) -> str 
             if (item.get("event") == "provider_http_error" and
                     isinstance(item.get("status"), int) and
                     not isinstance(item["status"], bool) and 400 <= item["status"] < 500):
-                last_provider = (index, "provider_http")
+                last_provider = (index, _provider_http_tip(item["status"]))
             elif item.get("event") == "provider_no_content":
-                last_provider = (index, "provider_no_content")
+                last_provider = (index, _FAILURE_TIPS["provider_no_content"])
     # In a batch, the last cause wins. A fixed generic provider-halt marker
     # immediately after a real HTTP/no-content event does not hide that event.
     if last_reason and (not last_provider or last_reason[0] > last_provider[0]):
         if last_reason[1] not in ("pipeline_failed", "provider_halt") or not last_provider:
             return f"[NEDEN] {_FAILURE_TIPS[last_reason[1]]}"
     if last_provider:
-        return f"[NEDEN] {_FAILURE_TIPS[last_provider[1]]}"
+        return f"[NEDEN] {last_provider[1]}"
     if last_reason:
         return f"[NEDEN] {_FAILURE_TIPS[last_reason[1]]}"
     if any(item.get("event") == "worker_error" and
@@ -725,6 +771,9 @@ def display_event(item: dict) -> str:
     reason = allowed("reason", FAILURE_REASONS)
     if reason:
         parts.append(f"reason={reason}")
+    page = allowed("page", _PAGE_KEYS)
+    if page:
+        parts.append(f"page={page}")
     run_id = _safe_run_id(item.get("run"))
     if run_id != "unknown":
         parts.append(f"run={run_id}")

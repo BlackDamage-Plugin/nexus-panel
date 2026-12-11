@@ -19,27 +19,44 @@ from model_catalog import (CatalogError, fetch_catalog, provider_for_model,
 from nexus_diagnostics import (WorkerStream, new_run_id, record,
                                public_failure_hint, public_worker_status_line,
                                public_page_status_line)
+from nexus_local_output import (LocalLine, LOCAL_OUTPUT_WARNING, iter_worker_lines,
+                                local_command, local_exception, local_line)
+
+
+def _display_log_line(item):
+    """Only explicit local worker output or closed-schema UI statuses may render."""
+    return item.text if isinstance(item, LocalLine) else public_page_status_line(item)
+
 
 def build_translate():
     prefs  = get_prefs()
     log_box = [None]
-    # Navigation can restore old, content-bearing log entries from this UI
-    # process. Keep only known safe status shapes before rendering history.
-    state["log_lines"] = [safe for line in state.get("log_lines", [])[-800:]
-                          if (safe := public_page_status_line(line))]
+    # Pre-upgrade strings can contain sensitive data. Keep only exact app
+    # statuses and explicitly typed local worker lines in this process's RAM.
+    state["log_lines"] = [line for line in state.get("log_lines", [])[-800:]
+                          if _display_log_line(line)]
 
-    # log_q: thread-safe queue, her zaman hazir
+    # Never let a noisy worker fill unbounded RAM or block its stdout pipe.
     import queue as _q_mod
-    if "log_q" not in state or state["log_q"] is None:
-        state["log_q"] = _q_mod.Queue()
+    if state.get("log_q") is None:
+        state["log_q"] = _q_mod.Queue(maxsize=2000)
 
-    # FIX55: _lq daha önce SADECE do_start içinde tanımlıydı — ama _proc_done_watcher
-    # da (SIRADAKI akışı + [RAPORLAR] kopyalama mesajları) _lq çağırıyordu → NameError:
-    # hem "raporlar kopyalandı" bildirimi kayboluyordu hem timer hata basıyordu.
     def _lq(msg):
-        _q = state.get("log_q")
-        if _q:
-            _q.put(msg)
+        queue = state.get("log_q")
+        if queue is None:
+            return
+        try:
+            queue.put_nowait(msg)
+        except _q_mod.Full:
+            try:
+                queue.get_nowait()  # retain the newest failure/exit lines
+            except _q_mod.Empty:
+                pass
+            try:
+                queue.put_nowait(msg)
+            except _q_mod.Full:
+                pass
+            state["_log_dropped"] = min(state.get("_log_dropped", 0) + 1, 999_999)
 
     # ── Quasar ve özel bileşenler — tema renkleriyle uyumlu CSS ────────────────
     ui.add_head_html("""<style>
@@ -101,7 +118,7 @@ def build_translate():
                         state["path"] = p; path_inp.set_value(p)
                         from ng_config import save_prefs as _sp2
                         prefs["last_path"] = p; _sp2(prefs)
-                        if state.get("log_q"): state["log_q"].put("[KLASÖR] Klasör seçildi (yol gizli)")
+                        if state.get("log_q"): _lq("[KLASÖR] Klasör seçildi (yol gizli)")
                         ui.notify("Klasör seçildi (yol gizli)", type="positive")
                 def pick_file_t():
                     import tkinter as tk; from tkinter import filedialog
@@ -116,7 +133,7 @@ def build_translate():
                         from ng_config import save_prefs as _sp2
                         prefs["last_path"] = joined; _sp2(prefs)
                         if state.get("log_q"):
-                            state["log_q"].put(f"[DOSYA] {len(p)} dosya seçildi (adlar gizli)")
+                            _lq(f"[DOSYA] {len(p)} dosya seçildi (adlar gizli)")
                         ui.notify(f"{len(p)} dosya seçildi", type="positive")
                 nbtn("📁 KLASÖR", click=pick_folder_t)
                 nbtn("📄 DOSYA / VIDEO", click=pick_file_t, variant="ghost")
@@ -278,9 +295,12 @@ def build_translate():
                 except CatalogError as exc:
                     if provider not in _catalog_invalid:
                         _catalog_errors[provider] = str(exc)
-                except Exception:
+                except Exception as exc:
+                    record("ui_background_failed", stage="ui", page="translate",
+                           provider=provider, exc=exc)
                     if provider not in _catalog_invalid:
-                        _catalog_errors[provider] = "Model kataloğu alınamadı"
+                        _catalog_errors[provider] = (f"Model kataloğu alınamadı "
+                                                     f"({type(exc).__name__}); Tanılama'yı inceleyin")
                 finally:
                     _catalog_loading.pop(provider)
                     _catalog_invalid.discard(provider)
@@ -408,7 +428,9 @@ def build_translate():
                             from lang_registry import gui_options_en, resolve_code as _rlc
                             _SRC_LANGS = list(gui_options_en(for_target=False).values())
                             _TGT_LANGS = list(gui_options_en(for_target=True).values())
-                        except Exception:
+                        except Exception as exc:
+                            record("ui_background_failed", stage="ui", page="translate", exc=exc)
+                            _lq(local_exception(exc, "DİL SEÇENEKLERİ UYARISI"))
                             _SRC_LANGS = ["English","Japanese","Korean","Chinese","Turkish","German","French","Spanish","Portuguese","Italian","Russian","Arabic"]
                             _TGT_LANGS = ["Turkish","English","German","French","Spanish","Portuguese","Italian","Russian","Arabic","Japanese","Korean","Chinese"]
                             def _rlc(v, d="tr"): return d
@@ -714,8 +736,11 @@ def build_translate():
                         try:
                             from ng_config import load_trans_cfg as _l6, save_trans_cfg as _s6
                             _tc6 = _l6(); _tc6["max_retries"] = v; _s6(_tc6)
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            record("ui_action_failed", stage="ui", page="translate", exc=exc)
+                            _lq(local_exception(exc, "TEKRAR AYARI KAYIT HATASI"))
+                            ui.notify("Tekrar ayarı çeviri dosyasına kaydedilemedi; yerel çıktıyı inceleyin.",
+                                      type="warning")
                     mrt_sl.on("update:model-value", on_mrt_change)
 
                 # line_merge_mode dropdown
@@ -888,9 +913,12 @@ def build_translate():
         # ── 7. CANLI LOG ──────────────────────────────────────────────────────────
         import html as _html_mod, json as _json_mod
         _existing = state.get("log_lines", [])
-        _init_text = "\n".join(_existing[-500:]) if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]"
+        _init_text = ("\n".join(_display_log_line(item) for item in _existing[-500:])
+                      if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]")
         _init_html = _html_mod.escape(_init_text)
 
+        ui.label(LOCAL_OUTPUT_WARNING).style(
+            f"color:{C['YELLOW']};font-size:11px;line-height:1.4;margin:4px 0")
         ui.html(
             f'<div style="border-radius:12px 12px 0 0;background:rgba(8,9,18,0.95);'
             f'border:1px solid {_border};border-bottom:none;'
@@ -898,7 +926,7 @@ def build_translate():
             f'<span style="width:10px;height:10px;border-radius:50%;background:#ef4444;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#10b981;flex-shrink:0"></span>'
-            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 iş durumu — güvenli özet (ham çıktı gizli)</span>'
+            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 yerel komut ve canlı işçi çıktısı</span>'
             f'<span style="font-size:10px;color:#374151;margin-left:auto">(metin seç → CTRL+C)</span>'
             f'<button id="nx-autoscroll-btn" '
             f'title="Otomatik kaydırmayı aç/kapat" '
@@ -917,12 +945,13 @@ def build_translate():
 
         class _LogProxy:
             def push(self, msg):
-                _m = public_page_status_line(msg)
-                if _m:
+                text = _display_log_line(msg)
+                if text:
                     ll = state.setdefault("log_lines", [])
-                    ll.append(_m)
+                    ll.append(msg)  # local worker lines stay typed in RAM
                     if len(ll) > 800: del ll[:len(ll)-800]
-                    ui.run_javascript(f"if(window.nxLogPush) window.nxLogPush({_json_mod.dumps(_m)})")
+                    # JSON quoting + textContent in nxLogPush: never HTML/JS.
+                    ui.run_javascript(f"if(window.nxLogPush) window.nxLogPush({_json_mod.dumps(text)})")
             def clear(self):
                 state["log_lines"] = []
                 ui.run_javascript("(function(){var p=document.getElementById('nx-log-pre');if(p)p.textContent='';})();")
@@ -969,23 +998,39 @@ def build_translate():
         def _page_log_poll():
             import json as _j
             q = state.get("log_q")
-            if not q: return
-            batch = []
+            if q is None: return
+            items, batch, status_lines = [], [], []
+            dropped = state.pop("_log_dropped", 0)
+            if dropped:
+                notice = local_line(f"[UYARI] Yoğun çıktı: {dropped} eski satır atlandı.")
+                items.append(notice)
+                batch.append(notice.text)
             try:
                 for _ in range(200):
-                    raw = q.get_nowait()
-                    line = public_page_status_line(raw)
-                    if line: batch.append(line)
-            except Exception: pass
+                    item = q.get_nowait()
+                    text = _display_log_line(item)
+                    if text:
+                        items.append(item)
+                        batch.append(text)
+                        if not isinstance(item, LocalLine):
+                            status_lines.append(text)
+            except _q_mod.Empty:
+                pass
+            except Exception as exc:
+                record("worker_reader_failed", worker="manual", stage="ui", exc=exc)
+                error = local_exception(exc, "GÜNLÜK HATASI")
+                items.append(error)
+                batch.append(error.text)
             if batch:
                 ll = state.setdefault("log_lines", [])
-                ll.extend(batch)
+                ll.extend(items)
                 if len(ll) > 800: del ll[:len(ll)-800]
+                # This is a local WebSocket message; JS uses textContent only.
                 ui.run_javascript(f"if(window.nxLogPush) window.nxLogPush({_j.dumps(chr(10).join(batch))})")
 
-                # ── Ses tetikleyici — log pattern → NexusSound ──────────────
+                # Never interpret worker/subtitle text as a UI sound command.
                 _sound_js = None
-                for _ln in batch:
+                for _ln in status_lines:
                     _lu = _ln.upper()
                     # Başarı: returncode=0 veya TAMAMLANDI / BASARI / DONE
                     if "[BITTI] RETURNCODE=0" in _lu:
@@ -1053,9 +1098,13 @@ def build_translate():
                     env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
                     import subprocess as _sp2, threading as _th2
                     _script2 = SCRIPT_TRANSLATOR
+                    next_command = worker_command("manual", [next_path])
+                    _lq(local_line(f"[RUN] {run_id}"))
+                    for entry in local_command(next_command, os.path.dirname(_script2)):
+                        _lq(entry)
                     try:
                         proc2 = _sp2.Popen(
-                            worker_command("manual", [next_path]),
+                            next_command,
                             stdout=_sp2.PIPE, stderr=_sp2.STDOUT, stdin=_sp2.DEVNULL,
                             cwd=os.path.dirname(_script2), env=env,
                             text=False, bufsize=0,
@@ -1064,6 +1113,7 @@ def build_translate():
                     except Exception as exc:
                         record("worker_launch_failed", worker="manual", stage="translation",
                                run_id=run_id, exc=exc)
+                        _lq(local_exception(exc, "İŞÇİ BAŞLATMA HATASI"))
                         state["_pending_paths"] = []
                         prog_lbl.set_text("Başlatılamadı")
                         start_btn.props(remove="disabled")
@@ -1075,33 +1125,20 @@ def build_translate():
                     state["_diagnostic_run"] = run_id; state["_diagnostic_worker"] = "manual"
                     stream2 = WorkerStream("manual", run_id)
                     def _reader2(proc=proc2):
-                        import re as _re2
-                        _ansi2 = _re2.compile(rb'\x1b\[[0-9;]*[mGKHF]')
                         try:
-                            buf = b""
-                            while True:
-                                chunk = proc2.stdout.read(256)
-                                if not chunk: break
-                                buf += chunk
-                                while b"\n" in buf:
-                                    lb, buf = buf.split(b"\n", 1)
-                                    ls = _ansi2.sub(b"", lb).decode("utf-8", errors="replace").strip()
-                                    if ls:
-                                        stream2.feed(ls)
-                                        status = public_worker_status_line(ls, "manual")
-                                        if status:
-                                            state["log_q"].put(status)
-                            if buf:
-                                ls = _ansi2.sub(b"", buf).decode("utf-8", errors="replace").strip()
-                                if ls:
-                                    stream2.feed(ls)
-                                    status = public_worker_status_line(ls, "manual")
+                            for raw in iter_worker_lines(proc2.stdout):
+                                if not raw.strip():
+                                    continue
+                                stream2.feed(raw)
+                                if state.get("proc") is proc2:
+                                    _lq(local_line(raw))
+                                    status = public_worker_status_line(raw, "manual")
                                     if status:
-                                        state["log_q"].put(status)
+                                        _lq(status)
                         except Exception as ex:
                             record("worker_reader_failed", worker="manual", stage="translation",
                                    run_id=run_id, exc=ex)
-                            state["log_q"].put("[READER2 ERR] İşçi günlüğü okunamadı; ayrıntılar Tanılama Günlüğü'nde.")
+                            _lq(local_exception(ex, "İŞÇİ OKUMA HATASI"))
                         finally:
                             stream2.finish()
                             try:
@@ -1109,6 +1146,7 @@ def build_translate():
                             except Exception as ex:
                                 record("worker_reader_failed", worker="manual", stage="translation",
                                        run_id=run_id, exc=ex)
+                                _lq(local_exception(ex, "İŞÇİ BEKLEME HATASI"))
                             if state.get("proc") is proc2:
                                 rc = proc2.returncode
                                 record("worker_finished" if rc == 0 else "worker_failed",
@@ -1116,9 +1154,9 @@ def build_translate():
                                        returncode=rc)
                                 hint = public_failure_hint(run_id) if rc != 0 else None
                                 state["_worker_failure_hint"] = hint
-                                state["log_q"].put(f"[BITTI] returncode={rc}")
+                                _lq(f"[BITTI] returncode={rc}")
                                 if hint:
-                                    state["log_q"].put(hint)
+                                    _lq(hint)
                                 state["_worker_exit_code"] = rc
                                 state["running"] = False; state["proc"] = None; state["_proc_done"] = True
                                 state["_diagnostic_run"] = None
@@ -1148,6 +1186,7 @@ def build_translate():
         ui.timer(0.2, _page_log_poll)
 
         # ── Bildirim Bus Poller — pipeline'dan gelen push_notif'leri göster ──
+        _notif_poll_failed = [False]
         def _notif_bus_poll():
             try:
                 import sys as _sys, os as _os
@@ -1163,8 +1202,14 @@ def build_translate():
                     _to   = _n.get('timeout', 4000)
                     if _msg:
                         ui.notify(_msg, type=_type, timeout=_to, position='top-right')
-            except Exception:
-                pass
+                _notif_poll_failed[0] = False
+            except Exception as exc:
+                # A periodic task can fail repeatedly; keep one event per
+                # failure streak rather than silently failing or flooding JSONL.
+                if not _notif_poll_failed[0]:
+                    record("ui_background_failed", stage="ui", page="translate", exc=exc)
+                    _lq(local_exception(exc, "BİLDİRİM ARKA PLAN HATASI"))
+                    _notif_poll_failed[0] = True
         ui.timer(1.5, _notif_bus_poll)
         # ──────────────────────────────────────────────────────────────────────
 
@@ -1174,10 +1219,6 @@ def build_translate():
 
         def do_start():
             import subprocess, threading
-
-            _q = state.get("log_q")
-            def _lq(msg):
-                if _q: _q.put(msg)
 
             run_id = None
             worker_started = False
@@ -1258,7 +1299,10 @@ def build_translate():
                     _lq(f"[TOPLU ÇALIŞMA] {len(paths)} dosya — tek işçi (adlar gizli)")
                     _lq("─" * 40)
 
-                # Worker argv can include private input paths; never echo it.
+                # Actual argv/cwd only in the warned, local UI; not in JSONL.
+                _lq(local_line(f"[RUN] {run_id}"))
+                for entry in local_command(cmd_args, _cwd):
+                    _lq(entry)
 
                 proc = subprocess.Popen(
                     cmd_args,
@@ -1280,36 +1324,20 @@ def build_translate():
                 stream = WorkerStream("manual", run_id)
 
                 def _reader():
-                    import re as _re
-                    _ansi = _re.compile(rb'\x1b\[[0-9;]*[mGKHF]')
                     try:
-                        buf = b""
-                        while True:
-                            chunk = proc.stdout.read(256)
-                            if not chunk:
-                                break
-                            buf += chunk
-                            while b"\n" in buf:
-                                line_b, buf = buf.split(b"\n", 1)
-                                line_b = _ansi.sub(b"", line_b)
-                                line_s = line_b.decode("utf-8", errors="replace").strip()
-                                line_s = line_s.replace("\x0c", "").replace("\r", "")
-                                if line_s:
-                                    stream.feed(line_s)
-                                    status = public_worker_status_line(line_s, "manual")
-                                    if status:
-                                        state["log_q"].put(status)
-                        if buf:
-                            line_s = _ansi.sub(b"", buf).decode("utf-8", errors="replace").strip()
-                            if line_s:
-                                stream.feed(line_s)
-                                status = public_worker_status_line(line_s, "manual")
+                        for raw in iter_worker_lines(proc.stdout):
+                            if not raw.strip():
+                                continue
+                            stream.feed(raw)  # closed-schema structured diagnostics
+                            if state.get("proc") is proc:
+                                _lq(local_line(raw))  # actual output, local RAM/UI
+                                status = public_worker_status_line(raw, "manual")
                                 if status:
-                                    state["log_q"].put(status)
+                                    _lq(status)
                     except Exception as ex:
                         record("worker_reader_failed", worker="manual", stage="translation",
                                run_id=run_id, exc=ex)
-                        state["log_q"].put("[READER ERR] İşçi günlüğü okunamadı; ayrıntılar Tanılama Günlüğü'nde.")
+                        _lq(local_exception(ex, "İŞÇİ OKUMA HATASI"))
                     finally:
                         stream.finish()
                         try:
@@ -1317,6 +1345,7 @@ def build_translate():
                         except Exception as ex:
                             record("worker_reader_failed", worker="manual", stage="translation",
                                    run_id=run_id, exc=ex)
+                            _lq(local_exception(ex, "İŞÇİ BEKLEME HATASI"))
                         # A stopped or superseded process must not finish a newer run.
                         if state.get("proc") is proc:
                             rc = proc.returncode
@@ -1325,10 +1354,10 @@ def build_translate():
                                    returncode=rc)
                             hint = public_failure_hint(run_id) if rc != 0 else None
                             state["_worker_failure_hint"] = hint
-                            state["log_q"].put("=" * 56)
-                            state["log_q"].put(f"[BITTI] returncode={rc}")
+                            _lq("=" * 56)
+                            _lq(f"[BITTI] returncode={rc}")
                             if hint:
-                                state["log_q"].put(hint)
+                                _lq(hint)
                             # UI updates via flag — NOT direct call from thread
                             state["_worker_exit_code"] = rc
                             state["running"] = False
@@ -1343,10 +1372,13 @@ def build_translate():
                        worker="manual", stage="translation", run_id=run_id, exc=_ex)
                 if worker_started and state.get("proc") is not None:
                     try: state["proc"].terminate()
-                    except Exception: pass
-                # A subprocess launch exception can contain user paths/URLs;
-                # the private journal stores only type and known app frames.
-                _lq("[CRITICAL ERROR] İşçi başlatılamadı veya beklenmedik biçimde kapandı; Tanılama Günlüğü'ne bakın.")
+                    except Exception as stop_exc:
+                        record("worker_error", stage="translation", worker="manual",
+                               run_id=run_id, exc=stop_exc)
+                        _lq(local_exception(stop_exc, "İŞÇİ DURDURMA HATASI"))
+                # The journal stores only type/frames. Its raw message is
+                # visible in this warned local console, never a notification.
+                _lq(local_exception(_ex, "İŞÇİ BAŞLATMA HATASI"))
                 state["running"] = False
                 state["proc"]    = None
                 state["_diagnostic_run"] = None
@@ -1369,7 +1401,10 @@ def build_translate():
                        run_id=state.get("_diagnostic_run"),
                        stage="qa" if state.get("_diagnostic_worker") == "qa" else "translation")
                 try: proc.terminate()
-                except Exception: pass
+                except Exception as exc:
+                    record("worker_error", stage="qa" if state.get("_diagnostic_worker") == "qa"
+                           else "translation", worker=state.get("_diagnostic_worker"), exc=exc)
+                    log_el.push(local_exception(exc, "İŞÇİ DURDURMA HATASI"))
             state["_diagnostic_run"] = None
             _stop_msg = "■ Durduruldu — Tekrar başlatabilirsiniz"
             log_el.push(_stop_msg)
@@ -1396,7 +1431,15 @@ def build_translate():
             state["_worker_exit_code"] = None
             for _ql in ["=" * 56, "QA KONTROL: Dosya seçildi (yol gizli)", "=" * 56]:
                 log_el.push(_ql)
-            _q  = _queue.Queue()
+            _q = _queue.Queue(maxsize=2000)
+            def _qa_put(item):
+                try:
+                    _q.put_nowait(item)
+                except _queue.Full:
+                    try: _q.get_nowait()
+                    except _queue.Empty: pass
+                    try: _q.put_nowait(item)
+                    except _queue.Full: pass
             env = prepare_worker_env(os.environ.copy())
             env["PYTHONUNBUFFERED"] = "1"
             env["PYTHONIOENCODING"] = "utf-8"
@@ -1405,17 +1448,21 @@ def build_translate():
             env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
             CW = 0x08000000 if os.name == "nt" else 0
             try:
+                qa_command = worker_command("qa", [path])
+                log_el.push(local_line(f"[RUN] {run_id}"))
+                for entry in local_command(qa_command, os.path.dirname(SCRIPT_QA)):
+                    log_el.push(entry)
                 proc = subprocess.Popen(
-                    worker_command("qa", [path]),
+                    qa_command,
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     stdin=subprocess.DEVNULL,
                     cwd=os.path.dirname(SCRIPT_QA),
-                    env=env, text=True, encoding="utf-8",
-                    errors="replace", bufsize=1,
+                    env=env, text=False, bufsize=0,
                     creationflags=CW,
                 )
             except Exception as exc:
                 record("worker_launch_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
+                log_el.push(local_exception(exc, "QA BAŞLATMA HATASI"))
                 state["running"] = False
                 ui.notify("QA başlatılamadı; Tanılama Günlüğü'nü inceleyin.", type="negative")
                 return
@@ -1425,20 +1472,21 @@ def build_translate():
             stream = WorkerStream("qa", run_id)
             def _reader():
                 try:
-                    for raw in proc.stdout:
+                    for raw in iter_worker_lines(proc.stdout):
                         stream.feed(raw)
-                        status = public_worker_status_line(raw, "qa")
-                        if status:
-                            _q.put(status)
+                        if raw.strip():
+                            _qa_put(local_line(raw))
                 except Exception as exc:
                     record("worker_reader_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
+                    _qa_put(local_exception(exc, "QA OKUMA HATASI"))
                 finally:
                     stream.finish()
                     try:
                         proc.wait()
                     except Exception as exc:
                         record("worker_reader_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
-                    _q.put(None)
+                        _qa_put(local_exception(exc, "QA BEKLEME HATASI"))
+                    _qa_put(None)
             threading.Thread(target=_reader, daemon=True).start()
             _timer = [None]
             def _poll():
@@ -1471,14 +1519,15 @@ def build_translate():
                             state["_diagnostic_run"] = None
                             if _timer[0]: _timer[0].cancel()
                             return
-                        # The reader already reconstructed this from the exact
-                        # QA counter shape; no raw worker text crosses to UI.
+                        # Explicitly typed worker output, shown only in the
+                        # warned local console (never in the JSONL journal).
                         if item:
                             log_el.push(item)
                 except _queue.Empty:
                     pass
                 except Exception as exc:
                     record("worker_reader_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
+                    log_el.push(local_exception(exc, "QA GÜNLÜK HATASI"))
                     if _timer[0]: _timer[0].cancel()
             _timer[0] = ui.timer(0.1, _poll)
 
@@ -1500,7 +1549,10 @@ def build_translate():
                        run_id=state.get("_diagnostic_run"),
                        stage="qa" if state.get("_diagnostic_worker") == "qa" else "translation")
                 try: proc.terminate()
-                except Exception: pass
+                except Exception as exc:
+                    record("worker_error", stage="qa" if state.get("_diagnostic_worker") == "qa"
+                           else "translation", worker=state.get("_diagnostic_worker"), exc=exc)
+                    log_el.push(local_exception(exc, "İŞÇİ DURDURMA HATASI"))
             state["_diagnostic_run"] = None
             state["running"]    = False
             state["proc"]       = None
