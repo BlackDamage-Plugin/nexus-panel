@@ -531,7 +531,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 # OR tile still allows explicit model selection even with AG
                 # preparation fallback off; its catalog is fetched on click.
                 or_btn = next(e for e in container.descendants() if isinstance(e, Html)
-                              and "Ücretsiz / ücretli keyler" in e.content)
+                              and "Ücretsiz/ücretli modeller" in e.content)
                 click = next(l.handler for l in or_btn._event_listeners.values() if l.type == "click")
                 with container:
                     await click()
@@ -623,12 +623,12 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                     await initial()
                 elements = list(container.descendants())
                 initial_selector = next(e for e in elements if isinstance(e, Select) and
-                                        e.options == list(model_lists["openrouter"]))
+                                        list(e.options) == list(model_lists["openrouter"]))
                 self.assertEqual(initial_selector.value, "google/gemini-current")
                 ag_btn = next(e for e in elements if isinstance(e, Html) and
                               "Yerel proxy · canlı katalog" in e.content)
                 or_btn = next(e for e in elements if isinstance(e, Html) and
-                              "Ücretsiz / ücretli keyler" in e.content)
+                              "Ücretsiz/ücretli modeller" in e.content)
 
                 def callback(element):
                     return next(l.handler for l in element._event_listeners.values()
@@ -637,7 +637,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 with container:
                     await callback(ag_btn)()
                 selector = next(e for e in container.descendants() if isinstance(e, Select)
-                                and e.options == list(model_lists["antigravity"]))
+                                and list(e.options) == list(model_lists["antigravity"]))
                 self.assertEqual(selector.value, "AG:claude-current")
                 self.assertTrue(all(m.startswith("AG:") for m in selector.options))
                 self.assertEqual(state["prefs"]["ai_provider"], "antigravity")
@@ -660,7 +660,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
 
                 with container:
                     await callback(or_btn)()
-                self.assertEqual(selector.options, list(model_lists["openrouter"]))
+                self.assertEqual(list(selector.options), list(model_lists["openrouter"]))
                 self.assertEqual(selector.value, "google/gemini-current")
                 self.assertEqual(state["prefs"]["provider_models"]["antigravity"],
                                  "AG:gemini-current")
@@ -698,7 +698,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                                    for c in e.default_slot.children))
                 with container:
                     await callback(refresh)()
-                self.assertEqual(selector.options, ["vendor/new"])
+                self.assertEqual(list(selector.options), ["vendor/new"])
                 self.assertEqual(state["prefs"]["ai_model"], "vendor/new")
 
                 failed.add("antigravity")
@@ -707,7 +707,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                     await callback(or_btn)()
                     await callback(ag_btn)()
                     await callback(refresh)()  # Force a failed AG refresh.
-                self.assertEqual(selector.options, [])
+                self.assertEqual(list(selector.options), [])
                 self.assertIsNone(selector.value)
                 self.assertEqual(state["prefs"]["ai_model"], "")
                 self.assertIn("proxy çevrimdışı", next(
@@ -719,7 +719,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 with container:
                     await callback(or_btn)()
                     await callback(ag_btn)()
-                self.assertEqual(selector.options, list(model_lists["antigravity"]))
+                self.assertEqual(list(selector.options), list(model_lists["antigravity"]))
                 self.assertEqual(selector.value, "AG:gemini-current")
 
         try:
@@ -767,7 +767,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 ag_btn = next(e for e in elements if isinstance(e, Html) and
                               "Yerel proxy · canlı katalog" in e.content)
                 or_btn = next(e for e in elements if isinstance(e, Html) and
-                              "Ücretsiz / ücretli keyler" in e.content)
+                              "Ücretsiz/ücretli modeller" in e.content)
                 refresh = next(e for e in elements if e.tag == "button" and any(
                     isinstance(c, Html) and "Modelleri Yenile" in c.content
                     for c in e.default_slot.children))
@@ -796,7 +796,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 release.set()
                 await asyncio.gather(chip_task, refresh_task)
                 selector = next(e for e in container.descendants() if isinstance(e, Select)
-                                and e.options == ["vendor/live"])
+                                and list(e.options) == ["vendor/live"])
                 self.assertEqual(selector.value, "vendor/live")
                 self.assertEqual(state["prefs"]["ai_provider"], "openrouter")
                 self.assertEqual(state["prefs"]["ai_model"], "vendor/live")

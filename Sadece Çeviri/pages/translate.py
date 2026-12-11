@@ -336,7 +336,7 @@ def build_translate():
             # wire clicks
             for _meta in PROVIDER_UI:
                 _pid = _meta["id"]
-                async def _mk_click(e, p=_pid):
+                async def _mk_click(e=None, p=_pid):
                     await _switch_provider(p)
                 _prov_cards[_pid].on("click", _mk_click)
 
@@ -710,6 +710,16 @@ def build_translate():
                             label = value
                         provider = _active_prov[0]
                         options = _catalogs.get(provider, ())
+                        # Stale index-mapped event: NiceGUI mapped an index from
+                        # the previous provider's option list onto the current
+                        # list. The event carries the old list's label; if that
+                        # label doesn't match the (wrongly mapped) current value,
+                        # reject and restore the provider's preferred model.
+                        if isinstance(event_args, dict) and isinstance(event_args.get("value"), int):
+                            if isinstance(label, str) and label != value and display_model_name(str(value or "")) != label:
+                                if value is not None:
+                                    model_sel.set_value(preferred_model(provider, options, prefs, load_trans_cfg()))
+                                return
                         # with dict options NiceGUI may emit the key as value
                         if value not in options:
                             # try to resolve by display name
