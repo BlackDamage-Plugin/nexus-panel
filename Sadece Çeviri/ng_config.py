@@ -61,6 +61,9 @@ def prepare_worker_env(env=None) -> dict:
 
 
 PREFS_FILE         = os.path.join(PARENT_DIR, "user_preferences.json")
+
+# Çeviri öncesi kullanıcı onaylı bağlam override'ı (GUI'de önizlenip seçilir)
+CONTEXT_OVERRIDE_FILE = os.path.join(PARENT_DIR, "nexus_context_override.json")
 TRANS_CFG          = os.path.join(PARENT_DIR, "translator_config.json")
 API_FILE           = os.path.join(PARENT_DIR, "api_keys.txt")
 EX_FILE            = os.path.join(PARENT_DIR, "exhausted_api_keys.txt")

@@ -953,6 +953,49 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             except Exception as _mid_err:
                 record("worker_error", level="WARNING", worker="manual", stage="media_id", exc=_mid_err)
                 print(f"{Fore.YELLOW}   [Bağlam] Medya tespiti hatası ({type(_mid_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+
+            # ── Kullanıcı onaylı bağlam override'ı (GUI "Bağlamı Önizle") ──
+            try:
+                from ng_config import CONTEXT_OVERRIDE_FILE as _CTX_OV_FILE
+                if os.path.exists(_CTX_OV_FILE):
+                    with open(_CTX_OV_FILE, 'r', encoding='utf-8') as _fov:
+                        _ov = json.load(_fov)
+                    if isinstance(_ov, dict) and _ov.get('approved') and _ov.get('use_override'):
+                        _ov_src = str(_ov.get('source_path') or '').strip()
+                        _ov_match = True
+                        if _ov_src:
+                            try:
+                                _ov_match = (os.path.normcase(os.path.abspath(_ov_src)) == os.path.normcase(os.path.abspath(filepath)))
+                                if not _ov_match:
+                                    _ov_match = os.path.basename(_ov_src).lower() == os.path.basename(filepath).lower()
+                                    if not _ov_match:
+                                        # klasör seçimi: override klasörü filepath'in ebeveyni olabilir
+                                        _ov_match = os.path.normcase(os.path.abspath(filepath)).startswith(
+                                            os.path.normcase(os.path.abspath(_ov_src)) + os.sep)
+                            except Exception:
+                                _ov_match = True
+                        if _ov_match:
+                            _ov_meta = _ov.get('metadata')
+                            if isinstance(_ov_meta, dict) and _ov_meta:
+                                _pending_meta = _ov_meta
+                            _ov_ctx = _ov.get('context_text')
+                            if isinstance(_ov_ctx, str) and _ov_ctx.strip():
+                                _pending_ctx = _ov_ctx.strip()
+                            elif _pending_meta:
+                                try:
+                                    from media_identifier import build_translation_context as _btc_ov
+                                    _is_video_src2 = filepath.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
+                                    _ctx_fp2 = None if _is_video_src2 else filepath
+                                    _pending_ctx = _btc_ov(_pending_meta, source_filepath=_ctx_fp2)
+                                except Exception:
+                                    pass
+                            print(f"{Fore.GREEN}   [Bağlam] GUI onaylı bağlam override uygulandı (önizleme seçimi).{Style.RESET_ALL}")
+                        else:
+                            print(f"{Fore.YELLOW}   [Bağlam] Override dosya ile eşleşmedi, otomatik bağlam kullanılacak.{Style.RESET_ALL}")
+            except Exception as _ctx_ov_err:
+                record("worker_error", level="WARNING", worker="manual", stage="context_override", exc=_ctx_ov_err)
+            # ────────────────────────────────────────────────────────────────
+
             # A preparation request can hit the same proxy's 403/429 before
             # subtitles are sent. Do not keep preparing or silently fall back.
             if _response_route and provider_halted(_response_route):

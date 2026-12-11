@@ -843,15 +843,30 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 elif _style_beh == 'translate' and is_song_style_name(style_name):
                     # ENG/EN şarkı stili → Phase 2 SongPass'e bırak, main pass geçme
                     # (ED1-EN, OP1-ENG, pre-collapse'dan gelen ED1-EN gibi stilleri kapsar)
-                    matches_skip_criteria = True
-                    skip_reason = "song_en_phase2"
+                    # AMA: pos/blur/fad/t/clip gibi karmaşık tag'li satırlar SongPass'te
+                    # güvenli şekilde korunamaz (tag strip/bozulma riski) ve SongPass
+                    # güvenlik filtresi tarafından reddedilir → ölü uç.
+                    # Bu satırlar normal çeviri yolunda tag-placeholder ile güvenle çevrilir.
+                    _songpass_complex = bool(re.search(
+                        r'\\(pos|move|org|clip|iclip|p[1-9]|t\s*\(|blur|bord|fad|fade|x?shad|be|fsc[xy]|fr[xyz]?|distort|k[fo]?\d+|K\d+)',
+                        raw_text, re.IGNORECASE))
+                    if not _songpass_complex:
+                        matches_skip_criteria = True
+                        skip_reason = "song_en_phase2"
+                    # complex-tagged English song line → normal çeviri akışına devam
                 elif _style_beh is None and is_song_style_name(style_name):
                     # [BUG-B FIX] Sonek YOK (ör. "OP", "ED", "Opening") ama şarkı stili.
                     # İngilizce içerik varsa → SongPass'e yönlendir (romaji değil).
                     # Sonek yoksa _style_beh is None → buraya düşüyordu, SongPass atlanıyordu.
                     if _is_english_content(clean_text_no_tags) and not has_karaoke:
-                        matches_skip_criteria = True
-                        skip_reason = "song_en_phase2"
+                        _songpass_complex = bool(re.search(
+                            r'\\(pos|move|org|clip|iclip|p[1-9]|t\s*\(|blur|bord|fad|fade|x?shad|be|fsc[xy]|fr[xyz]?|distort|k[fo]?\d+|K\d+)',
+                            raw_text, re.IGNORECASE))
+                        if not _songpass_complex:
+                            matches_skip_criteria = True
+                            skip_reason = "song_en_phase2"
+                        # complex-tagged (pos/blur/fad animated) English song line:
+                        # normal çeviri akışına bırak (tag-placeholder korunur).
                 # Diğer 'translate' durumları: matches_skip_criteria False → normal çeviri
 
             # [ROMAJİ İÇERİK TESPİTİ]
@@ -911,15 +926,18 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
             if matches_skip_criteria:
                 should_skip_translation = True
-                skip_reason = "song/karaoke/short"
+                if not skip_reason:
+                    skip_reason = "song/karaoke/short"
 
             if should_skip_translation:
                  # Skip Translation, Keep Line
+                 # song_en_phase2: SongPass'e bırakılacak (type=song_reserved olmalı)
+                 _ev_type = 'song_reserved' if skip_reason == 'song_en_phase2' else 'dialogue'
                  structured_events.append({
                     "line": line, # Use Original line
                     "parts": parts,
                     "text": raw_text,
-                    "type": "dialogue",
+                    "type": _ev_type,
                     "skip_translation": True,
                     "reason": skip_reason,
                     "_pysubs2_ev": _ev_item.get('_ev'),  # [FIX] Song Pass icin
@@ -966,11 +984,17 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             _last_ev = structured_events[-1]
             if (not _last_ev.get('skip_translation')
                     and _is_english_song_event(_last_ev)):
-                _last_ev['skip_translation'] = True
-                _last_ev['type']   = 'song_reserved'
-                _last_ev['reason'] = 'song_reserved'
-                # total_dialogues sayacından çıkar (song pass ayrı sayar)
-                total_dialogues -= 1
+                _raw_for_song = _last_ev.get('original_text', _last_ev.get('text', ''))
+                _songpass_complex = bool(re.search(
+                    r'\\(pos|move|org|clip|iclip|p[1-9]|t\s*\(|blur|bord|fad|fade|x?shad|be|fsc[xy]|fr[xyz]?|distort|k[fo]?\d+|K\d+)',
+                    _raw_for_song, re.IGNORECASE))
+                if not _songpass_complex:
+                    _last_ev['skip_translation'] = True
+                    _last_ev['type']   = 'song_reserved'
+                    _last_ev['reason'] = 'song_reserved'
+                    # total_dialogues sayacından çıkar (song pass ayrı sayar)
+                    total_dialogues -= 1
+                # else: karmaşık tag'li OP/ED satırı — normal çeviri yolunda kal
             # ─────────────────────────────────────────────────────────────────
 
             
@@ -2582,6 +2606,13 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         continue
                     # Orijinal grup karelerine yay
                     for _frame in _ce.get('_collapsed_group', []):
+                        # İlk frame collapse sırasında birleştirilmiş zaman aralığına
+                        # mutasyona uğradı; orijinal karesinin zamanını geri yükle.
+                        if _frame is _ce and '_orig_first_end' in _frame:
+                            _frame['start'] = _frame.get('_orig_first_start', _frame.get('start', ''))
+                            _frame['end'] = _frame['_orig_first_end']
+                            if _frame.get('_orig_first_parts') is not None:
+                                _frame['parts'] = list(_frame['_orig_first_parts'])
                         _f_tag_map = _frame.get('tag_map', {})
                         _f_tags    = _frame.get('tags', [])
                         if _f_tag_map:
@@ -2607,6 +2638,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             else:
                                 _f_final_with_tags = _f_final
                             _frame_ev_ref.text = _f_final_with_tags
+                        # Geçici collapse alanlarını temizle
+                        _frame.pop('_orig_first_start', None)
+                        _frame.pop('_orig_first_end', None)
+                        _frame.pop('_orig_first_parts', None)
                         _frame_broadcast_count += 1
                 if _frame_broadcast_count > 0:
                     print(f"{Fore.GREEN}   [FrameCollapse] {_frame_broadcast_count} animasyon karesine ceviri yayildi{Style.RESET_ALL}")
