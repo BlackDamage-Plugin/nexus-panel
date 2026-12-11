@@ -28,6 +28,9 @@ Sadece Çeviri/Çevrilecekler/
 Sadece Çeviri/Çevrilenler/
 trsub.log
 *.log
+# Private, rotating diagnostic journal; never check in local runtime events.
+diagnostics/
+nexus-*.jsonl*
 
 # Optional offline dumps (large, intentionally not distributed)
 **/offline_manami.json
@@ -60,4 +63,6 @@ desktop.ini
 # Runtime notification bus artifacts
 _notif_history.jsonl
 _notif_queue.jsonl
+_notif_export.json
+_notif_export.txt
 offline_db/lotr_api_key.txt

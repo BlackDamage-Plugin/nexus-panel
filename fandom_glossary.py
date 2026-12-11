@@ -10,6 +10,10 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+if __name__ == "__main__":
+    from nexus_diagnostics import configure_diagnostics
+    configure_diagnostics("glossary")
+
 from glossary import *  # noqa
 from glossary import (
     Candidate,

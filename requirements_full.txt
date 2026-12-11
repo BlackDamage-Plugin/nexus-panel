@@ -2,7 +2,7 @@
 # Kurulum: pip install -r requirements_full.txt
 
 # ── Arayüz (NiceGUI + Native Pencere) ──
-nicegui>=1.4.0
+nicegui>=2.0,<3.0
 fastapi>=0.104.0
 uvicorn>=0.24.0
 pywebview>=5.0.0

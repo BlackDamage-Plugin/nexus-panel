@@ -25,8 +25,8 @@ from typing import List, Set, Dict, Optional
 
 # ── Sabitler ─────────────────────────────────────────────────────────────────
 
-_CACHE_FILE   = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                              "prescanner_cache.json")
+from nexus_paths import user_root
+_CACHE_FILE   = os.path.join(str(user_root()), "prescanner_cache.json")
 _CACHE_TTL    = timedelta(days=7)           # 7 günden eski cache geçersiz
 _MIN_WORD_LEN = 3                           # 3 karakterden kısa kelimeler eşleşmesin
 _MIN_TERM_LEN = 2                           # terim adı bu kadar kısa olmamalı

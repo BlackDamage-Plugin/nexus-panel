@@ -1,0 +1,334 @@
+"""Exercise the *real* ASS pipeline, including tag restoration and file writing."""
+
+import os
+import re
+
+import pytest
+
+from tests._run_golden import _isolate_side_effects
+from tests.fake_translator import FakeTranslator
+
+
+HEADER = """[Script Info]
+Title: Safety fixture
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,48,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,40,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+def dialogue(number, text):
+    return f'Dialogue: 0,0:00:{number:02d}.00,0:00:{number+2:02d}.00,Default,,0,0,0,,{text}\n'
+
+
+def lines(path):
+    return [l.strip().split(',', 9)[9] for l in open(path, encoding='utf-8-sig')
+            if l.startswith('Dialogue:')]
+
+
+class SpyTranslator(FakeTranslator):
+    def __init__(self, reply=None):
+        super().__init__()
+        self.calls = []
+        self.reply = reply
+
+    def translate_batch(self, texts, **kwargs):
+        self.calls.append(list(texts))
+        if self.reply is not None:
+            return self.reply(texts)
+        return super().translate_batch(texts, **kwargs)
+
+
+def _run(tmp_path, texts, spy, monkeypatch, prefs_override=None):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    source = tmp_path / 'source.ass'
+    output = tmp_path / 'output.ass'
+    source.write_text(HEADER + ''.join(dialogue(i * 3 + 1, t) for i, t in enumerate(texts)),
+                      encoding='utf-8')
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'use_fandom_glossary': False,
+                  'qa_rescue_pass': False, 'generate_html_report': False,
+                  'validate_cps_cpl': False, 'check_timing_overlaps': False,
+                  'cps_shorten': False, 'force_translate': True,
+                  'fail_safe_translation': False,
+                  'media_title': '', 'series_title': ''})
+    prefs.update(prefs_override or {})
+    result = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(output))
+    assert result['success'] is True, result
+    assert output.exists()
+    return source, output, result
+
+
+def test_ass_pipeline_never_sends_opaque_codes(monkeypatch, tmp_path):
+    from subtitle_safety import same_control_spans
+    texts = [
+        r'{\an8\pos(960,150)\t(0,1000,\c&HFF00AA&)}The door is open.'
+        r'{\i1}Come quickly{\i0}\Nright now.',
+        r'{\xFansubVendor2027}Lights are on{-editor comment} everywhere.',
+        r'{\p1}m 0 0 l 200 0 200 80{\p0}',
+        r'{\kf24}He{\ko24}llo',
+        'Plain English words can be translated here.',
+    ]
+    spy = SpyTranslator()
+    source, output, info = _run(tmp_path, texts, spy, monkeypatch)
+    from_source = lines(source)
+    produced = lines(output)
+    assert len(from_source) == len(produced)
+    assert produced[0] != from_source[0] and produced[1] != from_source[1]
+    assert produced[2:4] == from_source[2:4]
+    assert produced[4] != from_source[4]
+    assert all(same_control_spans(a, b) for a, b in zip(from_source, produced))
+    for call in spy.calls:
+        for chunk in call:
+            assert not any(token in chunk for token in ('{', '}', '\\N', '\\n', '\\h',
+                     '__T', '__NL__', '__ASSNL__', '⟦SEP⟧', '<font', '<c.'))
+    assert any('Come quickly' in chunk for call in spy.calls for chunk in call)
+    assert os.path.getsize(source) > 0
+
+
+def test_injected_control_or_missing_fragment_keeps_entire_original_cue(monkeypatch, tmp_path):
+    text = r'{\an8\pos(400,100)}Hello{\i1}world{\i0}\Nagain'
+    for kind, answer in enumerate((
+            lambda chunks: [r'{\move(0,0,10,10)}New' for _ in chunks],
+            lambda chunks: chunks[:1],
+    )):
+        folder = tmp_path / f'case_{kind}'
+        folder.mkdir(exist_ok=True)
+        spy = SpyTranslator(answer)
+        source, output, _ = _run(folder, [text], spy, monkeypatch)
+        assert lines(source) == lines(output)
+        assert spy.calls and spy.calls[0] == ['Hello', 'world', 'again']
+
+
+def test_srt_vtt_pipeline_entry_keeps_format_and_rejects_cross_format(monkeypatch, tmp_path):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'generate_html_report': False})
+    source = tmp_path / 'source.vtt'
+    output = tmp_path / 'output.vtt'
+    source.write_text('WEBVTT\n\nSTYLE\n::cue { color: yellow; }\n\n'
+                      'a cue\n00:01.000 --> 00:02.000 position:10%\n'
+                      '<i>Hello</i> world\n', encoding='utf-8')
+    spy = SpyTranslator()
+    result = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(output))
+    assert result['success'] is True and result['translated'] == 1
+    assert 'STYLE\n::cue { color: yellow; }' in output.read_text(encoding='utf-8')
+    assert '<i>Geldi</i>' in output.read_text(encoding='utf-8')
+    assert spy.calls == [['Hello', 'world']]
+    cross = tmp_path / 'not-actually-ass.ass'
+    failure = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(cross))
+    assert failure['success'] is False and not cross.exists()
+    unsupported = tmp_path / 'source.ttml'
+    unsupported.write_text('<tt xmlns="http://www.w3.org/ns/ttml">'
+                           '<body><p begin="00:00:01.000">Hello</p></body></tt>')
+    before = list(spy.calls)
+    rejected = pipeline.process_and_replace_subtitle(
+        str(unsupported), prefs, translator=spy, output_path=str(tmp_path / 'out.ttml'))
+    assert rejected['success'] is False and spy.calls == before
+
+
+def test_pipeline_webvtt_fail_safe_keeps_existing_output(tmp_path):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    source = tmp_path / 'source.vtt'
+    target = tmp_path / 'output.vtt'
+    source.write_text('WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n')
+    target.write_bytes(b'PREVIOUS OUTPUT')
+    prefs = load_prefs()
+    prefs.update({'fail_safe_translation': True, 'translate': True})
+    spy = SpyTranslator(lambda chunks: list(chunks))
+    result = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(target),
+    )
+    assert result['success'] is False and 'fail-safe' in result['error']
+    assert spy.calls == [['Hello']]
+    assert target.read_bytes() == b'PREVIOUS OUTPUT'
+
+
+@pytest.mark.parametrize('source,malicious', [
+    ('Hello there.', r'Kötü\Nkaçak'),
+    ('Hello there.', r'{\pos(120,30)}Kötü'),
+    ('Hello there.', 'Kötü\n[Vendor]'),
+    (r'{\pos(400,100)}Hello{\i1}world{\i0}\Nagain',
+     r'{\pos(400,100)}Kötü{\i1}bozdu{\i0}\N{\move(0,0,4,4)}'),
+])
+def test_post_qa_injection_cannot_publish_controls(monkeypatch, tmp_path, source, malicious):
+    import ass_qa_checker
+    from subtitle_safety import same_control_spans
+
+    def unsafe_rescue(*, pysubs2_subs, output_path, save_output, **_kwargs):
+        assert save_output is False
+        assert not os.path.exists(output_path)  # Not published until QA is checked.
+        pysubs2_subs[0].text = malicious
+        return {'rescued': 1, 'remaining': 0}
+
+    monkeypatch.setattr(ass_qa_checker, 'run_qa_rescue_pass', unsafe_rescue)
+    original, output, _result = _run(
+        tmp_path, [source], SpyTranslator(), monkeypatch,
+        {'qa_rescue_pass': True, 'qa_rescue_signs': True})
+    published = lines(output)[0]
+    assert published != malicious and 'Kötü' not in published
+    assert published != lines(original)[0]  # Keep the already-safe translation.
+    assert same_control_spans(source, published)
+
+
+def test_post_qa_plain_recovery_is_saved_once(monkeypatch, tmp_path):
+    import ass_qa_checker
+
+    def rescue(*, pysubs2_subs, output_path, save_output, **_kwargs):
+        assert not os.path.exists(output_path) and not save_output
+        pysubs2_subs[0].text = 'Güvenli Türkçe.'
+        return {'rescued': 1, 'remaining': 0}
+
+    monkeypatch.setattr(ass_qa_checker, 'run_qa_rescue_pass', rescue)
+    _src, output, _result = _run(
+        tmp_path, ['Hello there.'], SpyTranslator(), monkeypatch,
+        {'qa_rescue_pass': True})
+    assert lines(output) == ['Güvenli Türkçe.']
+
+
+def test_bad_ass_layout_is_rejected_before_translation(monkeypatch, tmp_path):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    source = tmp_path / 'misordered.ass'
+    target = tmp_path / 'out.ass'
+    source.write_text(HEADER.replace(
+        'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+        'Format: Layer, End, Start, Style, Name, MarginL, MarginR, MarginV, Effect, Text')
+        + dialogue(1, 'Hello'), encoding='utf-8')
+    spy = SpyTranslator()
+    result = pipeline.process_and_replace_subtitle(
+        str(source), load_prefs(), translator=spy, output_path=str(target))
+    assert result['success'] is False and 'preflight' in result['error']
+    assert not spy.calls and not target.exists()
+
+
+def test_ssa_pipeline_preserves_marked_and_comments(monkeypatch, tmp_path):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    source = tmp_path / 'source.ssa'
+    target = tmp_path / 'output.ssa'
+    source.write_text('[Script Info]\nScriptType: v4.00\nTitle: Keep \u0130stanbul\n'
+                      '[V4 Styles]\n; opaque SSA comment\n'
+                      '[Events]\nFormat: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+                      r'Dialogue: Marked=1,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\an8}Hello world'
+                      '\n', encoding='utf-8')
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'force_translate': True,
+                  'use_fandom_glossary': False, 'qa_rescue_pass': False,
+                  'use_song_lyrics_pass': False, 'generate_html_report': False,
+                  'validate_cps_cpl': False, 'check_timing_overlaps': False,
+                  'cps_shorten': False, 'fail_safe_translation': False,
+                  'media_title': '', 'series_title': ''})
+    spy = SpyTranslator()
+    result = pipeline.process_and_replace_subtitle(str(source), prefs, translator=spy,
+                                                   output_path=str(target))
+    assert result['success'] is True, result
+    assert spy.calls and all('{\\an8}' not in chunk for call in spy.calls for chunk in call)
+    text = target.read_text(encoding='utf-8')
+    assert 'Marked=1,0:00:01.00,0:00:02.00,Default' in text
+    assert '[V4 Styles]\n; opaque SSA comment' in text
+    assert '{\\an8}Geldi' in text and source.read_text(encoding='utf-8') != text
+
+
+def test_song_pass_only_receives_plain_cues_and_cannot_invent_codes(monkeypatch, tmp_path):
+    import processor.pipeline.main as pipeline
+    seen = []
+
+    def fake_song(events, _translator, media):
+        assert media['use_karaoke_collapse'] is False
+        seen.append([ev['parts'][9] for ev in events])
+        for ev in events:
+            ev['parts'][9] = r'Kötü\Nkaçak'
+            ev['text'] = ev['parts'][9]
+            ev['_pysubs2_ev'].text = ev['parts'][9]
+        return len(events)
+
+    monkeypatch.setattr(pipeline, 'translate_song_lyrics_pass', fake_song)
+    source, target, _result = _run(
+        tmp_path, [r'{\an8}Hello', 'This is plain English.'],
+        SpyTranslator(), monkeypatch, {'use_song_lyrics_pass': True})
+    assert len(seen) == 1 and len(seen[0]) == 1
+    assert seen[0][0].startswith('Geldi yolu') and '{' not in seen[0][0]
+    assert lines(target)[0].startswith(r'{\an8}')
+    assert lines(target)[1] != r'Kötü\Nkaçak' and 'Kötü' not in lines(target)[1]
+    assert lines(source)[1] != lines(target)[1]
+
+
+def test_plain_rescue_rejects_generated_controls_and_excludes_styled_duplicates(monkeypatch, tmp_path):
+    import time
+
+    class EchoThenInject(SpyTranslator):
+        def __init__(self):
+            super().__init__()
+            self.single_calls = []
+
+        def translate_batch(self, texts, **kwargs):
+            self.calls.append(list(texts))
+            return list(texts)  # Main pass does not translate either cue.
+
+        def translate_single_line(self, text, retries=3):
+            self.single_calls.append(text)
+            return r'Kötü\Nkaçak'  # Old rescue could publish this as a new break.
+
+    monkeypatch.setattr(time, 'sleep', lambda _seconds: None)
+    plain = 'The boy and the girl will be here.'
+    styled = r'{\an8}' + plain
+    spy = EchoThenInject()
+    _source, target, result = _run(
+        tmp_path, [plain, styled], spy, monkeypatch,
+        {'rescue_pass': True, 'use_song_lyrics_pass': False},
+    )
+    assert spy.single_calls == [plain]
+    assert all('\\' not in chunk and '{' not in chunk
+               for batch in spy.calls for chunk in batch)
+    assert lines(target) == [plain, styled]
+    assert result['translated'] == 0
+
+
+def test_fail_safe_checks_published_edits_before_touching_existing_output(monkeypatch, tmp_path):
+    import time
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    monkeypatch.setattr(time, 'sleep', lambda _seconds: None)
+    _isolate_side_effects(pipeline)
+    source = tmp_path / 'source.ass'
+    target = tmp_path / 'output.ass'
+    original = HEADER + dialogue(1, 'The boy and the girl will be here.')
+    source.write_text(original, encoding='utf-8')
+    target.write_bytes(b'PREVIOUS OUTPUT')
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'force_translate': True,
+                  'fail_safe_translation': True, 'rescue_pass': False,
+                  'use_song_lyrics_pass': False, 'qa_rescue_pass': False,
+                  'generate_html_report': False, 'validate_cps_cpl': False,
+                  'check_timing_overlaps': False, 'cps_shorten': False,
+                  'media_title': '', 'series_title': ''})
+    spy = SpyTranslator(lambda texts: list(texts))  # An echoed line is not a translation.
+    with pytest.raises(pipeline.SubtitleTranslationError, match='FAIL-SAFE'):
+        pipeline.process_and_replace_subtitle(str(source), prefs, translator=spy,
+                                              output_path=str(target))
+    assert spy.calls and target.read_bytes() == b'PREVIOUS OUTPUT'
+    assert source.read_text(encoding='utf-8') == original

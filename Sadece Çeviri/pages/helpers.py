@@ -10,7 +10,7 @@ from ng_config import (
     C, SCRIPT_TRANSLATOR, SCRIPT_QA, SCRIPT_GLOSSARY,
     GLOSSARY_FILE, PREFS_FILE, PARENT_DIR, BASE_DIR,
     api_counts, load_glossary, total_terms, load_prefs, save_prefs,
-    get_models, REPORTS_CENTRAL_DIR, collect_html_reports,
+    REPORTS_CENTRAL_DIR, collect_html_reports,
 )
 
 """
@@ -23,7 +23,7 @@ from ng_config import (
     C, SCRIPT_TRANSLATOR, SCRIPT_QA, SCRIPT_GLOSSARY,
     GLOSSARY_FILE, PREFS_FILE, PARENT_DIR, BASE_DIR,
     api_counts, load_glossary, total_terms, load_prefs, save_prefs,
-    get_models, REPORTS_CENTRAL_DIR, collect_html_reports,
+    REPORTS_CENTRAL_DIR, collect_html_reports,
 )
 
 # ── Native premium buton yardımcısı ─────────────────────────────────────────
@@ -68,6 +68,8 @@ state = {
     "log_lines": [],        # Kalici log satirlari (sayfa yenilenince restore edilir)
     "log_q": None,          # Thread-safe queue (build_translate icinde init edilir)
     "_proc_done": False,
+    "_diagnostic_run": None,  # safe correlation ID; never a path or prompt
+    "_diagnostic_worker": None,
     "prefs": None,
     "glossary": None,
     "selected_series": None,

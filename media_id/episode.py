@@ -384,6 +384,9 @@ def extract_title_from_content(filepath: str, translator=None) -> dict:
     # ── Yol 3: Diyalog örnekleme ──────────────────────────
     if is_sub:
         dialogue = _sample_dialogue_lines(filepath)
+        from subtitle_safety import visible_text as _subtitle_visible_text
+        dialogue = [_subtitle_visible_text(line) for line in dialogue]
+        dialogue = [line for line in dialogue if line]
         result['raw_dialogue'] = dialogue[:15]  # AI için sakla
 
         # Eğer hala başlık yoksa ve AI erişilebilirse, diyalogdan çıkar

@@ -51,6 +51,10 @@ _LOADED = False
 _WIKI_FILE = os.path.join(_BASE, 'tr_words_wiktionary.txt')
 _FREQ_FILE = os.path.join(_BASE, 'tr_words_frequency.txt')
 _PKL_FILE  = os.path.join(_BASE, 'tr_wordset_clean.pkl')
+if getattr(__import__('sys'), 'frozen', False) and not os.path.isfile(_PKL_FILE):
+    # The shipped dictionary is read-only; rebuild only into user data if absent.
+    from nexus_paths import user_root
+    _PKL_FILE = os.path.join(str(user_root()), 'tr_wordset_clean.pkl')
 
 # Kesinlikle İngilizce olan yaygın kelimeler (corpus'tan çıkar)
 _ENG_BLACKLIST = frozenset({

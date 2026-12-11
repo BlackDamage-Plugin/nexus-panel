@@ -97,7 +97,12 @@ def _get_canonical_anime_title(query: str, media_type: str = 'auto', verbose: bo
 # ── Blacklist (Kara Liste) Sistemi ───────────────────────────────────────────
 # Geçersiz veya bulunamayan wiki adreslerini geçici olarak saklar, gereksiz HTTP isteklerini önler.
 def _blacklist_path() -> str:
-    base = os.path.dirname(os.path.abspath(__file__))
+    from nexus_paths import user_root
+    import sys
+    if getattr(sys, "frozen", False):
+        base = os.path.join(str(user_root()), "glossary")
+    else:
+        base = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base, "fandom_blacklist.json")
 
 BLACKLIST_TTL_DAYS = 7

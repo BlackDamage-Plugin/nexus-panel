@@ -49,7 +49,8 @@ if sys.platform == 'win32':
 
 # ── Sabitler ──────────────────────────────────────────────────────────────────
 if getattr(sys, 'frozen', False):
-    _DIR = os.path.dirname(sys.executable)
+    from nexus_paths import user_root
+    _DIR = str(user_root())  # downloaded dumps, metadata, caches and key files
 else:
     _DIR = os.path.dirname(os.path.abspath(__file__))
 

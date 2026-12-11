@@ -11,6 +11,7 @@ from ng_config import (
     API_FILE, EX_FILE, PREFS_FILE, TRANS_CFG, PARENT_DIR, BASE_DIR
 )
 from pages.helpers import get_prefs, state, nbtn
+from nexus_diagnostics import record
 
 def build_settings():
     prefs = get_prefs()
@@ -37,9 +38,10 @@ def build_settings():
                     with ui.element("div").style("display:flex;flex-direction:column;gap:4px"):
                         _c_cyan = C["CYAN"]; _c_muted = C["MUTED"]
                         ui.html(f'<span style="font-size:10px;font-weight:700;color:{_c_cyan}">🔤 FONT BOYUTU MODU</span>')
-                        _fsm_opts = ["normalize", "preserve", "custom"]
-                        fsm_sel = ui.select(options=_fsm_opts, value=_adv.get("font_size_mode","normalize"), label="").style("min-width:150px")
-                        _cfs_visible = [_adv.get("font_size_mode","normalize") == "custom"]
+                        _fsm_opts = ["preserve", "normalize", "custom"]
+                        fsm_sel = ui.select(options=_fsm_opts, value=_adv.get("font_size_mode","preserve"), label="").style("min-width:150px")
+                        ui.label('Kayıpsız ASS/SSA çevirisinde preserve zorunludur; normalize/custom reddedilir.').style('font-size:10px;color:#e8b65d;max-width:240px')
+                        _cfs_visible = [_adv.get("font_size_mode","preserve") == "custom"]
                         cfs_wrap = ui.element("div").style(f"display:{'flex' if _cfs_visible[0] else 'none'};flex-direction:column;gap:2px;margin-top:4px")
                         with cfs_wrap:
                             ui.html(f'<span style="font-size:10px;color:{_c_muted}">Özel boyut:</span>')
@@ -185,7 +187,6 @@ def build_settings():
                     ("use_style_suffix_detection", "Stil Suffix Algılama", "EN/JP/KARA etiketlerine bak"),
                     ("romaji_block",               "Romaji Bloğu",         "Japonca hece satırlarını atla"),
                     ("use_song_lyrics_pass",        "Şarkı Sözü Geçişi",   "Ayrı şiirsel prompt kullan"),
-                    ("use_karaoke_collapse",        "Karaoke Collapse",     "Hece grubunu tek satıra birleştir"),
                     ("force_no_style",              "Stili Yoksay",         "Sadece içerik analizi kullan"),
                     ("content_detect",              "İçerik Dedektörü",    "content_detector.py motorunu aktif et"),
                     ("cps_shorten",                 "CPS Kısaltma",         "Hızlı satırları AI ile kısalt"),
@@ -193,6 +194,8 @@ def build_settings():
                 for key, label, hint in det_toggles:
                     v = prefs.get(key, True)
                     _settings_toggle(key, label, hint, v, prefs)
+                ui.label('Kayıpsız ASS/SSA çevirisinde zamanlı karaoke heceleri birleştirilmez; aynen korunur.').style(
+                    f'font-size:11px;color:{C["MUTED"]};margin-top:8px')
 
         # ── Sağ Sütun ─────────────────────────────────────────
         with ui.element("div").style("display:flex;flex-direction:column;gap:16px"):
@@ -232,7 +235,8 @@ def build_settings():
                             else:
                                 ui.notify("Tükenmiş anahtar yok", type="info")
                         except Exception as e:
-                            ui.notify(f"Hata: {e}", type="negative")
+                            record("worker_error", level="WARNING", stage="ui", exc=e)
+                            ui.notify("Anahtar işlemi başarısız (ayrıntılar gizli).", type="negative")
 
                     nbtn("➕ Ekle",                  click=add_key,         size="sm")
                     nbtn("🔄 Tükenmişleri Sıfırla", click=reset_exhausted, size="sm", variant="ghost")

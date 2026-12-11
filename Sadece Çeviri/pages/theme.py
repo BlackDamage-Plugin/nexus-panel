@@ -11,6 +11,7 @@ from ng_config import (
     API_FILE, EX_FILE, PREFS_FILE, TRANS_CFG, PARENT_DIR, BASE_DIR
 )
 from pages.helpers import get_prefs, nbtn
+from nexus_diagnostics import record
 from pages.settings import _vfx_toggle
 
 
@@ -268,9 +269,10 @@ def _build_bg_section():
                     root.destroy()
                     if chosen:
                         path_inp.value = chosen
-                        ui.notify(f"Seçildi: {chosen.split('/')[-1]}", type="positive")
+                        ui.notify("Arka plan resmi seçildi (ad gizli).", type="positive")
                 except Exception as e:
-                    ui.notify(f"Hata: {e}", type="negative")
+                    record("worker_error", level="WARNING", stage="ui", exc=e)
+                    ui.notify("Arka plan işlemi başarısız (ayrıntılar gizli).", type="negative")
 
             nbtn("📁 GÖZAT", click=browse_file, size="sm")
 
@@ -357,10 +359,10 @@ def _build_bg_section():
                         f"applyBgSettings('/api/bgimage?t='+Date.now(),"
                         f"{blur_val},{dark_val},true);"
                     )
-                    fname = path.replace("\\", "/").split("/")[-1]
-                    ui.notify(f"✅ Arka plan uygulandı: {fname}", type="positive")
+                    ui.notify("✅ Arka plan uygulandı (ad gizli).", type="positive")
                 except Exception as e:
-                    ui.notify(f"Hata: {e}", type="negative")
+                    record("worker_error", level="WARNING", stage="ui", exc=e)
+                    ui.notify("Arka plan işlemi başarısız (ayrıntılar gizli).", type="negative")
 
             def clear_bg():
                 p = load_prefs()

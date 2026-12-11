@@ -217,8 +217,8 @@ def restore_ass_newlines(text):
 # Sadece "karaoke satırlarını atla" kararını kaldırıp çeviri akışına bırakmak yeterli.
 # Şarkı sözü (is_song_symbol ♪) veya song_style ise yine atlanır.
 
-# Sansür tespiti: AI bazen küfürlü kelimeleri s*k, f**k, b*tch gibi maskeler
-# Bu durum tespit edilince retry mekanizması tetiklenir
+# Maskeli metin tespiti: kaynak veya model yanıtında yıldızlı sözcükler olabilir.
+# Tek başına yeniden deneme/sağlayıcı kısıtlamasını aşma gerekçesi değildir.
 _CENSORED_PATTERN = re.compile(
     r'\b\w*\*+\w*\b',  # En az bir * içeren kelime: s*k, f**k, b*tch, a**hole
     re.IGNORECASE
@@ -228,7 +228,7 @@ def has_censored_content(text):
     """
     Çeviri sonucunda sansürlenmiş (yıldızlı) kelime var mı kontrol eder.
     Örnekler: s*k, f**k, b*tch, a**hole, şi* gibi kalıplar.
-    Returns True → Sansür tespit edildi, retry gerekli.
+    Returns True → Maskeli sözcük var; bunu otomatik açmaya veya tekrar istemeye çalışma.
     """
     if not text:
         return False

@@ -4,6 +4,27 @@ ng_app.py — Ana uygulama: sidebar + ui.refreshable router + tema + ses
 import multiprocessing
 import os, sys
 
+if not getattr(sys, "frozen", False):
+    _SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if _SOURCE_ROOT not in sys.path:
+        sys.path.insert(0, _SOURCE_ROOT)
+
+from nexus_paths import initialize_runtime
+from nexus_diagnostics import configure_diagnostics, install_asyncio_handler, record
+from nexus_version import VERSION
+
+# CI can exercise the *installed* EXE's actual HTTP UI without requiring an
+# interactive Windows desktop. Normal launches still open a native window.
+_SMOKE_SERVER_PORT: int | None = None
+
+# Both the UI and the frozen --nexus-worker subprocess need the same writable
+# directory. Do this before either imports configs, caches or report modules.
+if getattr(sys, "frozen", False):
+    _DATA_ROOT = initialize_runtime()
+    # Native window helpers and third-party packages sometimes write relative
+    # files. Their working directory must not be the read-only installation.
+    os.chdir(_DATA_ROOT)
+
 
 def _ensure_worker_stdio() -> None:
     """Restore inherited pipe streams for PyInstaller's windowed workers."""
@@ -43,6 +64,24 @@ def _ensure_worker_stdio() -> None:
         pass
 
 
+def _configure_worker_stdio() -> None:
+    """Make worker logs UTF-8 *before* manual_translator wraps them in Colorama.
+
+    PYTHONIOENCODING in the spawning environment is not sufficient for every
+    PyInstaller windowed process: inherited Windows streams can still be cp1254
+    (and Colorama forwards print() to that stream). The NiceGUI reader decodes
+    worker pipes as UTF-8, so explicitly configure both text streams here.
+    """
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace",
+                                   line_buffering=True, write_through=True)
+            except (OSError, ValueError, TypeError):
+                pass  # nonstandard/closed streams should not stop the worker
+
+
 def _dispatch_worker() -> bool:
     """Run a bundled background task before importing/loading the NiceGUI UI."""
     if len(sys.argv) < 2 or sys.argv[1] != "--nexus-worker":
@@ -53,6 +92,20 @@ def _dispatch_worker() -> bool:
     mode, *worker_args = sys.argv[2:]
     if getattr(sys, "frozen", False):
         _ensure_worker_stdio()
+    _configure_worker_stdio()
+    if mode == "smoke-server":
+        global _SMOKE_SERVER_PORT
+        if len(worker_args) != 1:
+            raise SystemExit("NEXUS smoke-server requires a local port.")
+        try:
+            _SMOKE_SERVER_PORT = int(worker_args[0])
+        except ValueError:
+            raise SystemExit("NEXUS smoke-server requires a numeric port.") from None
+        if not 1 <= _SMOKE_SERVER_PORT <= 65535:
+            raise SystemExit("NEXUS smoke-server requires a valid local port.")
+        sys.argv = [sys.argv[0]]
+        return False
+    if getattr(sys, "frozen", False):
         app_dir = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
         project_dir = app_dir
     else:
@@ -61,6 +114,11 @@ def _dispatch_worker() -> bool:
     for import_path in (app_dir, project_dir, os.path.join(project_dir, "_vendor")):
         if import_path and import_path not in sys.path:
             sys.path.insert(0, import_path)
+
+    if mode in ("manual", "qa", "glossary"):
+        # Before importing any worker libraries: even import-time failures can
+        # now be matched to a safe diagnostic event and its launch run ID.
+        configure_diagnostics(mode)
 
     # Preserve normal script-style argv semantics for each existing worker.
     sys.argv = [sys.argv[0], *worker_args]
@@ -75,6 +133,14 @@ def _dispatch_worker() -> bool:
     if mode == "glossary":
         import runpy
         runpy.run_module("glossary.builder", run_name="__main__", alter_sys=True)
+        return True
+    if mode == "smoke-io":
+        # CI-only reproduction of the manual worker's Colorama output path.
+        # Windows cp1254 cannot encode the arrow without UTF-8 text streams.
+        from colorama import Fore, Style, init as colorama_init
+        colorama_init(autoreset=True)
+        print(f"{Fore.CYAN}NEXUS işçisi → Türkçe çıktı ✓{Style.RESET_ALL}")
+        print("NEXUS stderr → güvenli", file=sys.stderr)
         return True
     if mode == "smoke-ui":
         # CI-only import check: load the same UI modules without opening a
@@ -94,16 +160,23 @@ if __name__ == "__main__":
     multiprocessing.freeze_support()
     if _dispatch_worker():
         raise SystemExit(0)
+    configure_diagnostics("ui")  # catch failures while importing/starting NiceGUI too
 
 from datetime import datetime
 from nicegui import ui, app
+
+async def _capture_async_failures():
+    configure_diagnostics("ui")  # also covers importing ng_app as a server module
+    install_asyncio_handler()
+
+app.on_startup(_capture_async_failures)
 
 # NiceGUI native-window settings are read by its spawned window process, so set
 # them at import time rather than only inside the __main__ block.
 try:
     app.native.window_args["width"] = 1300
     app.native.window_args["height"] = 840
-    app.native.window_args["title"] = "Altyazi Ceviri Paneli"
+    app.native.window_args["title"] = "NEXUS"
 except Exception:
     # Browser-only/development environments may not expose pywebview settings.
     pass
@@ -121,19 +194,14 @@ if getattr(sys, "frozen", False):
         _main_module.__spec__ = None
 
 # ── PyInstaller frozen (EXE) ortam desteği ────────────────────────────────────
-# EXE olarak çalışırken sys.executable'ın dizini, normal çalışırken ng_app.py'nin dizini
+# Bundled imports/assets live with the executable; writable data lives under
+# NEXUS_USER_DIR (normally %LOCALAPPDATA%\NEXUS) instead of Program Files.
 if getattr(sys, 'frozen', False):
-    # PyInstaller EXE — geçici çıkarma dizini
-    _MEIPASS = getattr(sys, '_MEIPASS', os.path.dirname(sys.executable))
-    _DIR = _MEIPASS
-    _PARENT_DIR = _MEIPASS
-    # Kullanıcı verisi için EXE'nin yanındaki klasör
-    _USER_DIR = os.path.dirname(sys.executable)
-    os.environ.setdefault('NEXUS_USER_DIR', _USER_DIR)
+    _DIR = getattr(sys, '_MEIPASS', os.path.dirname(sys.executable))
+    _PARENT_DIR = _DIR
 else:
     _DIR = os.path.dirname(os.path.abspath(__file__))
     _PARENT_DIR = os.path.dirname(_DIR)   # Python kodları/
-    _USER_DIR = _PARENT_DIR
 
 if _DIR not in sys.path:
     sys.path.insert(0, _DIR)
@@ -143,14 +211,24 @@ if _PARENT_DIR not in sys.path:
 from ng_config  import C, api_counts, load_glossary, total_terms, load_prefs, save_prefs
 from ng_styles  import CSS
 from ng_pages_a import build_dashboard, build_translate, build_glossary, state, refresh_status
-from ng_pages_b import build_settings, build_theme_page, build_about, build_reports, build_datasources, build_notifications, build_api_keys, build_accounts
+from ng_pages_b import (build_settings, build_theme_page, build_about, build_reports,
+                        build_datasources, build_notifications, build_diagnostics,
+                        build_api_keys, build_accounts)
 
 # ── ui.notify → her zaman top-left ────────────────────────────────────────────
 _orig_notify = ui.notify
 def _notify(*args, **kwargs):
     kwargs.setdefault("position", "top-right")
     kwargs.setdefault("close_button", True)
-    return _orig_notify(*args, **kwargs)
+    try:
+        return _orig_notify(*args, **kwargs)
+    except RuntimeError as _e:
+        # NiceGUI2.x background task slot'suz: bildirim atlanabilir,
+        # akış bozulmaz (mesaj konsola düşer).
+        if "slot cannot be determined" not in str(_e):
+            raise
+        print(f"[notify-atlandi] {args[0] if args else ''}")
+        return None
 ui.notify = _notify
 
 
@@ -183,6 +261,7 @@ NAV = [
     ("theme",         "🎨", "Tema & Ses"),
     ("settings",      "⚙️", "Settings"),
     ("notifications", "🔔", "Bildirimler"),
+    ("diagnostics",   "🩺", "Tanılama Günlüğü"),
     ("about",         "ℹ️", "Uygulama Hakkında"),
 ]
 
@@ -197,6 +276,7 @@ PAGE_BUILDERS = {
     "theme":         build_theme_page,
     "settings":      build_settings,
     "notifications": build_notifications,
+    "diagnostics":   build_diagnostics,
     "about":         build_about,
 }
 
@@ -235,39 +315,20 @@ async def serve_report(path: str = ""):
     if not path:
         return FResp(status_code=400, content="path gerekli")
 
+    from nexus_reports import is_report_path_allowed
+    from ng_config import PARENT_DIR, REPORTS_CENTRAL_DIR, REPORT_DIR
+    # Installed mode only exposes the report directories, not every HTML file
+    # elsewhere in user data. Development mode retains the legacy repo search.
+    roots = (REPORTS_CENTRAL_DIR, REPORT_DIR) if getattr(sys, 'frozen', False) else (PARENT_DIR,)
+    if not is_report_path_allowed(path, roots):
+        return FResp(status_code=403, content="Yasak rapor yolu")
     real = os.path.realpath(path)
-
-    # Güvenlik: izin verilen kök dizinler (proje + reports merkezi + sürücü kökü)
-    from ng_config import PARENT_DIR as _PDIR, REPORTS_CENTRAL_DIR as _RCD
-    _allowed_roots = []
-    for _r in (_PDIR, _RCD):
-        try:
-            _rp = os.path.realpath(_r)
-            # Windows: trailing sep yoksa ekle (C:\foo != C:\foobar karışmasın)
-            if not _rp.endswith(os.sep):
-                _rp += os.sep
-            _allowed_roots.append(_rp)
-        except Exception:
-            pass
-
-    # Dosya kendi başına .html ve var mı?
     if not os.path.isfile(real):
         return FResp(status_code=404, content="Dosya bulunamadi")
-    if not real.lower().endswith(".html"):
-        return FResp(status_code=403, content="Sadece HTML dosyalari")
-
-    # İzin kontrolü: herhangi bir kök dizin altında mı?
-    norm_real = real if real.endswith(os.sep) else (real + os.sep)
-    ok = any(real.startswith(root) or (real + os.sep).startswith(root)
-             for root in _allowed_roots)
-    if not ok:
-        # Son çare: Windows'ta büyük/küçük harf duyarsız karşılaştır
-        ok = any(real.lower().startswith(root.lower()) for root in _allowed_roots)
-    if not ok:
-        return FResp(status_code=403, content="Yasak yol")
 
     return FileResponse(real, media_type="text/html",
                         headers={"Cache-Control": "no-store",
+                                 "X-Content-Type-Options": "nosniff",
                                  "X-Frame-Options": "SAMEORIGIN"})
 
 @ui.page("/")
@@ -781,7 +842,7 @@ def _sidebar():
           <div id="sidebar-logo-text" class="logo-title-gradient">
             Altyaz&#305;<br>&#199;evirici
           </div>
-          <div class="logo-sub">AI Subtitle Engine &middot; v3.0</div>
+          <div class="logo-sub">AI Subtitle Engine &middot; v{VERSION}</div>
         </div>""")
 
         # ── Navigasyon ──
@@ -948,6 +1009,8 @@ if __name__ == "__main__":
             _sub = _st_ng.get("proc")
             if _sub and hasattr(_sub, "pid") and hasattr(_sub, "poll"):
                 if _sub.poll() is None:   # hala çalışıyor mu?
+                    record("worker_stopped", worker=_st_ng.get("_diagnostic_worker"),
+                           run_id=_st_ng.get("_diagnostic_run"))
                     try:
                         _sp_ng.run(
                             ["taskkill", "/F", "/PID", str(_sub.pid), "/T"],
@@ -960,19 +1023,9 @@ if __name__ == "__main__":
         except Exception:
             pass
 
-        # 2. Medya araçlarını temizle
-        for _tool in ["ffmpeg.exe", "ffprobe.exe", "yt-dlp.exe", "chromedriver.exe"]:
-            try:
-                _sp_ng.run(
-                    ["taskkill", "/F", "/IM", _tool, "/T"],
-                    stdout=_sp_ng.DEVNULL, stderr=_sp_ng.DEVNULL,
-                    timeout=2,
-                    creationflags=0x08000000  # CREATE_NO_WINDOW
-                )
-            except Exception:
-                pass
-
-        # 3. Python prosesini tamamen kapat (daemon thread'ler de ölür)
+        # Never taskkill by image name: that would also terminate unrelated
+        # ffmpeg, browser and downloader tasks belonging to the user.
+        # 2. Python prosesini tamamen kapat (daemon thread'ler de ölür)
         _sys_ng.exit(0)
 
     app.on_shutdown(_clean_shutdown)
@@ -987,11 +1040,12 @@ if __name__ == "__main__":
         pass
 
     ui.run(
-        native      = True,
-        window_size = (1300, 840),
-        title       = "Altyazi Ceviri Paneli",
+        native      = _SMOKE_SERVER_PORT is None,
+        window_size = (1300, 840) if _SMOKE_SERVER_PORT is None else None,
+        title       = "NEXUS",
         reload      = False,
-        port        = 8765,
+        host        = "127.0.0.1",  # do not expose the desktop UI to the LAN
+        port        = _SMOKE_SERVER_PORT,  # native mode picks a free local port
         show        = False,
         dark        = True,
         favicon     = "🎌",
