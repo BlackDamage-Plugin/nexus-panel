@@ -31,13 +31,13 @@
 
 ## 🪟 Windows kurulum / Windows installation
 
-**🇹🇷** Yayımlanmış kurulum **beta.4**'tür. Bu daldaki beta.5 koruma değişiklikleri
-henüz yayımlanmamış bir adaydır; beta.4'te mevcut olduklarını varsaymayın.
-**🇬🇧** The published installer is **beta.4**. This branch's beta.5 protections
-are an unpublished candidate, **not** features of the beta.4 download.
+**🇹🇷** Yayımlanmış kurulum **beta.5**'tir. Beta.4 kurulumunda E21/HAR incelemesinden
+çıkan durdurma ve görüntüleme korumaları bulunmaz.
+**🇬🇧** The published installer is **beta.5**. The beta.4 installer does not include
+the provider-stop and display protections from the E21/HAR review.
 
 **🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-`NEXUS-Setup-v0.1.0-beta.4.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
+`NEXUS-Setup-v0.1.0-beta.5.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
 `NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
 özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
 arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
@@ -46,10 +46,10 @@ Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştır
 sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.4.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.5.exe -Algorithm SHA256
 ```
 
-**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.4.exe` from
+**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.5.exe` from
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
 This **Setup.exe is the installer**; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
 Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
@@ -161,7 +161,7 @@ python -m pytest tests/ -q
   **Tanılama Günlüğü** olaylarını inceleyin. Ham işçi çıktısını, proxy loglarını veya HAR'ı
   paylaşmayın. E21 incelemesi ve 403/429 ile içeriksiz HTTP 200 ayrımı:
   [güvenli denetim notu](docs/audits/E21-HAR-denial-review.md). Bu denetim düzeltmeleri
-  yayımlanmış **v0.1.0-beta.4** kurulumunda henüz bulunmuyor.
+  beta.4 kurulumunda bulunmaz; **v0.1.0-beta.5** sürümüne aittir.
 
 **English:** With an AG translation model selected, the **“AG preparation OpenRouter backup”**
 control directly below **Translate → Active Translation API** opts in to OpenRouter for optional
@@ -174,7 +174,7 @@ metadata AI, not provider routing. The opt-in control was **not present in the b
 Investigate a nonzero worker exit using the same run's privacy-filtered diagnostic events, not
 shared raw console output. An optional MediaID fallback failure alone does not identify its cause.
 See the [E21/HAR audit note](docs/audits/E21-HAR-denial-review.md); these audit fixes are
-**not in the published beta.4 installer**.
+in beta.5, **not in the earlier beta.4 installer**.
 
 - The provider buttons fetch **separate live catalogs** (account-filtered OpenRouter when a key
   exists; otherwise a public preview, and the configured AG proxy's `/v1/models`). Offline or
