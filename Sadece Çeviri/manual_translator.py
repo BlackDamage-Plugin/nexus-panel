@@ -48,7 +48,8 @@ def probe_ag_catalog_once(base_url, key=""):
 if _APP_ROOT not in sys.path:
     sys.path.insert(0, _APP_ROOT)
 
-from nexus_diagnostics import configure_diagnostics, record
+from nexus_diagnostics import FAILURE_REASONS, configure_diagnostics, record
+from nexus_local_output import print_worker_exception
 from provider_guard import ProviderHalt, provider_halted
 if __name__ == "__main__":
     configure_diagnostics("manual")
@@ -61,8 +62,7 @@ try:
     from translator import SubtitleTranslator # Key yönetimi için gerekli olabilir
 except ImportError as e:
     record("worker_error", worker="manual", stage="startup", exc=e)
-    print(f"{Fore.RED}HATA: Modül yükleme hatası!{Style.RESET_ALL}")
-    print(f"{Fore.RED}Ayrıntılar yalnız Tanılama Günlüğü'nde (özel içerik gösterilmez).{Style.RESET_ALL}")
+    print_worker_exception(e, "MODÜL YÜKLEME HATASI")
     print(f"{Fore.YELLOW}Lütfen 'subtitle_processor.py' ve 'translator.py' dosyalarının üst klasörde olduğundan emin olun.{Style.RESET_ALL}")
     try:
         input("Çıkmak için ENTER...")
@@ -252,9 +252,17 @@ def save_prefs(prefs):
         print(f"{Fore.GREEN}Ayarlar kaydedildi.{Style.RESET_ALL}")
     except Exception as e:
         record("worker_error", level="WARNING", worker="manual", stage="startup", exc=e)
-        print(f"{Fore.RED}Ayarlar kaydedilemedi ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+        print_worker_exception(e, "AYAR KAYDETME HATASI")
 
 # ----------------- KLASÖR TARAMA -----------------
+
+def _record_pipeline_failure(result) -> str:
+    """Never forward a pipeline error string (which could contain user data)."""
+    reason = result.get("reason") if isinstance(result, dict) else None
+    reason = reason if isinstance(reason, str) and reason in FAILURE_REASONS else "pipeline_failed"
+    record("worker_error", worker="manual", stage="translation", reason=reason)
+    return reason
+
 
 def _count_dialogue_lines(filepath):
     """
@@ -292,7 +300,9 @@ def _count_dialogue_lines(filepath):
                     if clean:
                         count += 1
         return count
-    except Exception:
+    except Exception as exc:
+        record("worker_error", level="WARNING", worker="manual", stage="translation", exc=exc)
+        print_worker_exception(exc, "DİYALOG SAYMA HATASI")
         return -1  # Hata durumunda -1: dosyayı silme, işlemeye bırak
 
 
@@ -409,7 +419,7 @@ def get_best_subtitle_stream(video_path):
 
     except Exception as e:
         record("worker_error", level="WARNING", worker="manual", stage="translation", exc=e)
-        print(f"{Fore.RED}   [!] FFprobe hatası ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+        print_worker_exception(e, "FFPROBE HATASI")
         return None
 
 
@@ -469,7 +479,7 @@ def extract_subtitles_from_video(video_path, output_dir):
             
     except Exception as e:
         record("worker_error", level="WARNING", worker="manual", stage="translation", exc=e)
-        print(f"{Fore.RED}   [!] Altyazı çıkarma hatası ({type(e).__name__}); yol/ayrıntılar gizli{Style.RESET_ALL}")
+        print_worker_exception(e, "ALTYAZI ÇIKARMA HATASI")
         return None
 
 
@@ -720,7 +730,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             print(f"{Fore.GREEN}[+] 'Çevrilenler' klasörü oluşturuldu.{Style.RESET_ALL}")
         except Exception as e:
             record("worker_error", level="WARNING", worker="manual", stage="translation", exc=e)
-            print(f"{Fore.RED}[!] Klasör oluşturma hatası ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+            print_worker_exception(e, "ÇIKTI KLASÖRÜ HATASI")
             output_dir = source_dir  # Hata olursa kaynağa kaydet
 
     # ── Sağlayıcı/model çözümleme: kullanıcının seçimini asla sessizce değiştirme ──
@@ -932,7 +942,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                 pass
             except Exception as _mid_err:
                 record("worker_error", level="WARNING", worker="manual", stage="media_id", exc=_mid_err)
-                print(f"{Fore.YELLOW}   [Bağlam] Medya tespiti hatası ({type(_mid_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+                print_worker_exception(_mid_err, "MEDYA BAĞLAMI UYARISI")
             # A preparation request can hit the same proxy's 403/429 before
             # subtitles are sent. Do not keep preparing or silently fall back.
             if _response_route and provider_halted(_response_route):
@@ -950,8 +960,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             if is_video:
                 try:
                     from subtitle_tracks import (
-                        extract_all_tracks, select_best_english,
-                        select_reference, read_dialogue_lines,
+                        TrackSourceError, extract_all_tracks, select_best_english,
+                        select_reference, read_dialogue_lines, score_subtitle_file,
                         select_signs_track, merge_ass_with_signs
                     )
                     print(f"{Fore.CYAN}   [Tracks] Tüm altyazı track'leri analiz ediliyor...{Style.RESET_ALL}")
@@ -970,7 +980,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                                   f"Track#{jp_only.index}{Style.RESET_ALL}")
                         else:
                             print(f"{Fore.YELLOW}   [ATLANDI] Kullanılabilir İngilizce veya Japonca track bulunamadı.{Style.RESET_ALL}")
-                            record("translation_source_unavailable", worker="manual", stage="translation")
+                            record("translation_source_unavailable", worker="manual",
+                                   stage="translation", reason="no_english_source")
                             fail_count += 1
                             continue
                     else:
@@ -1020,9 +1031,17 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                         continue
                     filepath = extracted_sub
                     filename = os.path.basename(filepath)
+                except TrackSourceError as _te:
+                    record("translation_source_unavailable", worker="manual",
+                           stage="translation", reason=_te.reason)
+                    print(f"{Fore.YELLOW}   [ATLANDI] Video altyazısı kullanılamadı; "
+                          f"Tanılama Günlüğü'nde reason={_te.reason}.{Style.RESET_ALL}")
+                    fail_count += 1
+                    continue
                 except Exception as _te:
-                    record("worker_error", worker="manual", stage="translation", exc=_te)
-                    print(f"{Fore.RED}   [!] Track analiz hatası ({type(_te).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+                    record("worker_error", worker="manual", stage="translation",
+                           reason="track_processing_failed", exc=_te)
+                    print_worker_exception(_te, "ALTYAZI KANALI HATASI")
                     fail_count += 1
                     continue
             # ─────────────────────────────────────────
@@ -1118,7 +1137,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
 
                 except Exception as _ctx_err:
                     record("worker_error", level="WARNING", worker="manual", stage="translation", exc=_ctx_err)
-                    print(f"{Fore.YELLOW}   [Bağlam] Context uygulanamadi ({type(_ctx_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+                    print_worker_exception(_ctx_err, "BAĞLAM UYARISI")
 
 
             # -- ANA CEVIRI CAGRISI --
@@ -1225,17 +1244,13 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                             print(f"{Fore.GREEN}   [Sidecar] Video yanına kopyalandı: {os.path.basename(_sidecar)}{Style.RESET_ALL}")
                         except Exception as _se:
                             record("worker_error", level="WARNING", worker="manual", stage="translation", exc=_se)
-                            print(f"{Fore.YELLOW}   [Sidecar] Kopyalama hatası ({type(_se).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+                            print_worker_exception(_se, "VİDEO YAN DOSYA UYARISI")
                     # ────────────────────────────────────────────────────────────────
 
-                elif result.get("error"):
-                    record("worker_error", worker="manual", stage="translation")
-                    print(f"{Fore.RED}   [!] Hata: {result.get('error')}{Style.RESET_ALL}")
-                    fail_count += 1
-                    print("[SOUND:error]")     # GUI bu satırı okuyunca sesi çalar
-                    _play_tone('error')         # Subprocess’tan da çal (yedek)
                 else:
-                    record("worker_error", worker="manual", stage="translation")
+                    _reason = _record_pipeline_failure(result)
+                    print(f"{Fore.RED}   [!] Çeviri başarısız (reason={_reason}); "
+                          f"Tanılama Günlüğü'ne bakın.{Style.RESET_ALL}")
                     fail_count += 1
                     print("[SOUND:error]")     # GUI bu satırı okuyunca sesi çalar
                     _play_tone('error')         # Subprocess’tan da çal (yedek)
@@ -1254,11 +1269,11 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                         print(f"{Fore.GREEN}   [Sidecar] Video yanına kopyalandı: {os.path.basename(_sidecar)}{Style.RESET_ALL}")
                     except Exception as _se:
                         record("worker_error", level="WARNING", worker="manual", stage="translation", exc=_se)
-                        print(f"{Fore.YELLOW}   [Sidecar] Kopyalama hatası ({type(_se).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+                        print_worker_exception(_se, "VİDEO YAN DOSYA UYARISI")
                 # ────────────────────────────────────────────────────────────────
 
             else:
-                record("worker_error", worker="manual", stage="translation")
+                _record_pipeline_failure(result)
                 fail_count += 1
             
             # No new file, preparation call, or artificial delay after a
@@ -1285,7 +1300,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             break
         except Exception as e:
             record("worker_error", worker="manual", stage="translation", exc=e)
-            print(f"{Fore.RED}Dosya hatası; ayrıntılar Tanılama Günlüğü'nde (özel içerik gösterilmez).{Style.RESET_ALL}")
+            print_worker_exception(e, "DOSYA İŞLEME HATASI")
             fail_count += 1
             _play_tone('error')  # Beklenmedik hata sesi
             # Never delete an existing output based on size: a prior valid
@@ -1614,7 +1629,7 @@ def check_ollama_status(base_url="http://localhost:11434"):
         return None
     except Exception as e:
         record("worker_error", level="WARNING", worker="manual", stage="startup", exc=e)
-        print(f"{Fore.RED}[!] Beklenmedik hata ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+        print_worker_exception(e, "YEREL SERVİS HATASI")
         return None
 
 def manual_test_mode(prefs):
@@ -1651,7 +1666,7 @@ def manual_test_mode(prefs):
         print(f"{Fore.GREEN}Translator Hazır.{Style.RESET_ALL}")
     except Exception as e:
         record("worker_error", worker="manual", stage="startup", exc=e)
-        print(f"{Fore.RED}Translator başlatılamadı ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+        print_worker_exception(e, "TRANSLATOR BAŞLATMA HATASI")
         return
 
     print("Çıkmak için 'q' veya 'exit' yazın.")
@@ -1667,7 +1682,7 @@ def manual_test_mode(prefs):
             print(f"{Fore.GREEN}TR ({elapsed:.2f}s): {Style.RESET_ALL}{res}")
         except Exception as e:
             record("worker_error", worker="manual", stage="translation", exc=e)
-            print(f"{Fore.RED}HATA ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+            print_worker_exception(e, "MANUEL TEST HATASI")
 
 def get_api_stats():
     # Basit istatistik okuma (utils veya translator dosyasından da çekilebilirdi ama manuel okuyalım)
@@ -1677,7 +1692,9 @@ def get_api_stats():
              with open(api_file, 'r', encoding='utf-8') as f:
                  count = len([x for x in f if x.strip() and not x.startswith('#')])
              return f"{count} Anahtar Mevcut"
-    except: pass
+    except Exception as exc:
+        record("worker_error", level="WARNING", worker="manual", stage="startup", exc=exc)
+        print_worker_exception(exc, "API İSTATİSTİK HATASI")
     return "Bilinmiyor"
 
 def configure_ai_api(prefs):

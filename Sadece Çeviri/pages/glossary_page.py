@@ -15,6 +15,8 @@ from ng_config import (
 )
 from pages.helpers import get_prefs, get_glossary, state, nbtn
 from nexus_diagnostics import WorkerStream, new_run_id, record
+from nexus_local_output import (LocalLine, LOCAL_OUTPUT_WARNING, async_iter_worker_lines,
+                                iter_worker_lines, local_command, local_exception, local_line)
 
 
 def _dom_token(value: str) -> str:
@@ -36,6 +38,24 @@ def build_glossary():
     with ui.element("div").classes("page-header"):
         ui.html('<div class="ph-title">📚 Glossary / Sözlük</div>')
         ui.html('<div class="ph-sub">Fandom Wiki terminoloji sözlükleri</div>')
+
+    with ui.element("div").style("padding:0 28px 12px"):
+        ui.label(LOCAL_OUTPUT_WARNING).style(f"color:{C['YELLOW']};font-size:11px")
+        wiki_log = ui.log(max_lines=350).style(
+            f"height:135px;overflow-y:auto;background:{C['BG']};border:1px solid {C['BORDER']};"
+            "font-family:Consolas,monospace;font-size:11px;padding:8px")
+        state["_glossary_log_lines"] = [item for item in state.get("_glossary_log_lines", [])[-350:]
+                                        if isinstance(item, LocalLine)]
+        for item in state["_glossary_log_lines"]:
+            wiki_log.push(item.text)
+
+    def _push_wiki(text: str):
+        item = local_line(text)
+        lines = state.setdefault("_glossary_log_lines", [])
+        lines.append(item)
+        if len(lines) > 350:
+            del lines[:-350]
+        wiki_log.push(item.text)  # NiceGUI Label, never HTML
 
     with ui.element("div").style("padding:16px 28px 20px;display:flex;flex-direction:column;gap:16px"):
 
@@ -143,8 +163,9 @@ def build_glossary():
                     # Tercihi diske kaydet — kapat/aç döngüsünde kalıcı
                     try:
                         save_prefs({"glossary_sort_mode": new_mode})
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        record("ui_action_failed", stage="ui", page="glossary", exc=exc)
+                        _push_wiki(local_exception(exc, "SIRALAMA KAYIT HATASI").text)
                     # Tüm butonları sıfırla
                     for _sk2, _lbl2, _ico2 in SORT_OPTIONS:
                         _btn_el = _sort_btn_els.get(_sk2)
@@ -181,6 +202,9 @@ def build_glossary():
                     worker_started = False
                     try:
                         cmd = worker_command("glossary", ["--wiki", wname, *extra_flags])
+                        _push_wiki(f"[RUN] {run_id}")
+                        for entry in local_command(cmd, os.path.dirname(SCRIPT_GLOSSARY)):
+                            _push_wiki(entry.text)
                         _no_win = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
                         env = prepare_worker_env()
                         env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
@@ -193,25 +217,41 @@ def build_glossary():
                         )
                         worker_started = True
                         record("worker_started", worker="glossary", stage="glossary", run_id=run_id)
-                        _out, _ = await proc.communicate()
                         stream = WorkerStream("glossary", run_id)
-                        for line in (_out or b"").decode("utf-8", errors="replace").splitlines():
-                            stream.feed(line)
-                        stream.finish()
+                        try:
+                            # Never buffer an entire wiki run (or a huge provider
+                            # response). Display each bounded line as it arrives.
+                            async for line in async_iter_worker_lines(proc.stdout):
+                                stream.feed(line)
+                                _push_wiki(line)
+                        finally:
+                            stream.finish()
+                        await proc.wait()
+                        _push_wiki(f"[BİTTİ] returncode={proc.returncode}")
                         record("worker_finished" if proc.returncode == 0 else "worker_failed",
                                worker="glossary", stage="glossary", run_id=run_id,
                                returncode=proc.returncode)
                     except Exception as exc:
                         record("worker_error" if worker_started else "worker_launch_failed",
                                worker="glossary", stage="glossary", run_id=run_id, exc=exc)
-                        ui.notify("Sözlük işçisi çalıştırılamadı; Tanılama kaydını inceleyin.", type="negative")
+                        if worker_started and proc.returncode is None:
+                            try:
+                                proc.kill()
+                                await proc.wait()
+                            except Exception as cleanup_exc:
+                                record("worker_error", worker="glossary", stage="glossary",
+                                       run_id=run_id, exc=cleanup_exc)
+                                _push_wiki(local_exception(cleanup_exc, "İŞÇİ DURDURMA HATASI").text)
+                        _push_wiki(local_exception(exc, "SÖZLÜK HATASI").text)
+                        ui.notify("Sözlük işçisi çalıştırılamadı; yerel çıktı ve Tanılama'yı inceleyin.", type="negative")
                         return
                     state["glossary"] = None
-                    # The glossary worker can print titles, prompts and API
-                    # errors. Its stdout feeds only the closed-schema journal.
-                    state.setdefault("log_lines", []).append(
-                        "[Sözlük] İşçi tamamlandı (ham çıktı ve adlar gizli)" if proc.returncode == 0
-                        else "[Sözlük] İşçi başarısız (ham çıktı gizli)")
+                    status_lines = state.setdefault("log_lines", [])
+                    status_lines.append(
+                        "[Sözlük] İşçi tamamlandı (ayrıntı Sözlük sayfasında)" if proc.returncode == 0
+                        else "[Sözlük] İşçi başarısız (ayrıntı Sözlük sayfasında)")
+                    if len(status_lines) > 800:
+                        del status_lines[:-800]
                     if proc.returncode != 0:
                         ui.notify(f"Sözlük işlemi başarısız (kod {proc.returncode}); Tanılama kaydını inceleyin.",
                                   type="negative", timeout=7000)
@@ -527,7 +567,8 @@ def build_glossary():
                                             _refresh_cb[0](_sr.value.strip() if _sr else "")
                                     except Exception as _e:
                                         record("worker_error", level="WARNING", stage="termbase", exc=_e)
-                                        ui.notify("Termbase hatası (ayrıntılar gizli).", type="negative")
+                                        _push_wiki(local_exception(_e, "TERMBASE HATASI").text)
+                                        ui.notify("Termbase hatası; yerel Sözlük çıktısını inceleyin.", type="negative")
                                 nbtn(_tb_label, click=_build_tb, variant="ghost", size="sm")
 
                                 async def _del_this(s=sname):
@@ -794,6 +835,7 @@ def build_glossary():
         _last_mtime = [0.0]
         _timer_ref   = [None]
         _page_alive  = [True]
+        _watch_failed = [False]
 
         def _watch_glossary_file():
             """2sn'de bir dosya mtime kontrol et — değiştiyse sayfayı yenile."""
@@ -837,8 +879,12 @@ def build_glossary():
                             type="positive", timeout=4000, position="top-right"
                         )
                     _last_mtime[0] = _cur_state
-            except Exception:
-                pass
+                _watch_failed[0] = False
+            except Exception as exc:
+                if not _watch_failed[0]:
+                    record("ui_background_failed", stage="ui", page="glossary", exc=exc)
+                    _push_wiki(local_exception(exc, "SÖZLÜK İZLEME HATASI").text)
+                    _watch_failed[0] = True
 
         _timer_ref[0] = ui.timer(2.0, _watch_glossary_file)
         # İlk mtime'ı ayarla (bildirim tetiklenmesin)
@@ -857,7 +903,9 @@ def build_glossary():
                         if _fm2 > _m2_init:
                             _m2_init = _fm2
             _last_mtime[0] = (max(_m1_init, _m2_init), _tb_cnt_init)
-        except Exception:
+        except Exception as exc:
+            record("ui_background_failed", stage="ui", page="glossary", exc=exc)
+            _push_wiki(local_exception(exc, "SÖZLÜK İLK OKUMA HATASI").text)
             _last_mtime[0] = (0.0, 0)
 
 
@@ -885,9 +933,7 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
     Windows'ta asyncio subprocess + PIPE güvenilir değil.
     subprocess.Popen + run_in_executor kullan → 100% stream garantisi.
     """
-    import re as _re
     import subprocess
-    _ansi = _re.compile(r'\x1b\[[0-9;]*[mGKHF]')
     _script_dir = os.path.dirname(SCRIPT_TRANSLATOR)
     env = prepare_worker_env()
     env["PYTHONUNBUFFERED"]  = "1"
@@ -899,6 +945,9 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
     proc = None
 
     try:
+        _append_log(log_el, f"[RUN] {run_id}")
+        for entry in local_command(cmd, _script_dir):
+            _append_log(log_el, entry.text)
         CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
         proc = subprocess.Popen(
             cmd,
@@ -907,10 +956,7 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
             stdin=subprocess.DEVNULL,   # input() çağrılarını anında EOF yap
             cwd=_script_dir,
             env=env,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
+            text=False, bufsize=0,
             creationflags=CREATE_NO_WINDOW,
         )
         state["proc"] = proc
@@ -918,21 +964,13 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
 
         loop = asyncio.get_running_loop()
 
-        def _read_line():
-            """Bloklu readline — executor thread'inde çalışır."""
-            return proc.stdout.readline()
+        lines = iter_worker_lines(proc.stdout)
+        while (line := await loop.run_in_executor(None, lambda: next(lines, None))) is not None:
+            if line.strip():
+                stream.feed(line)  # structured diagnostics never keep content
+                _append_log(log_el, local_line(line).text)
 
-        while True:
-            line = await loop.run_in_executor(None, _read_line)
-            if not line:          # EOF → process bitti
-                break
-            line = _ansi.sub("", line.rstrip())
-            if line:
-                # The glossary worker may print private titles or responses.
-                # Feed the bounded diagnostic parser, never a browser log.
-                stream.feed(line)
-
-        proc.wait()
+        await loop.run_in_executor(None, proc.wait)
         rc = proc.returncode
         record("worker_finished" if rc == 0 else "worker_failed", worker="glossary",
                stage="glossary", run_id=run_id, returncode=rc)
@@ -941,7 +979,7 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
     except Exception as e:
         record("worker_error" if proc else "worker_launch_failed", worker="glossary",
                stage="glossary", run_id=run_id, exc=e)
-        _append_log(log_el, "❌ Sözlük işçisi başarısız; ayrıntılar gizli (Tanılama Günlüğü)")
+        _append_log(log_el, local_exception(e, "SÖZLÜK HATASI").text)
     finally:
         stream.finish()
         state["running"] = False

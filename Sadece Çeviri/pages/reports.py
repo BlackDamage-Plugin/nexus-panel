@@ -4,10 +4,12 @@ pages/reports.py
 Çeviri raporu sayfası.
 """
 import os, json, sys, html
+from collections import deque
 from nicegui import ui
 from nexus_reports import copy_qa_report
-from nexus_diagnostics import (WorkerStream, new_run_id, record,
-                               public_worker_status_line, qa_counts_line)
+from nexus_diagnostics import (WorkerStream, new_run_id, record, qa_counts_line)
+from nexus_local_output import (LOCAL_OUTPUT_WARNING, async_iter_worker_lines,
+                                local_command, local_exception, local_line)
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
     api_counts, REPORT_DIR, REPORTS_CENTRAL_DIR, collect_html_reports,
@@ -168,6 +170,7 @@ def build_reports():
             )
             with qa_log:
                 ui.html(f'<span style="color:{C["MUTED"]}">QA çalıştırmak için dosya seçin ve butona basın...</span>')
+            ui.label(LOCAL_OUTPUT_WARNING).style(f"font-size:11px;color:{C['YELLOW']};margin-bottom:12px")
 
             async def run_qa():
                 import asyncio
@@ -184,15 +187,23 @@ def build_reports():
                 qa_log.clear()
                 with qa_log:
                     ui.html(f'<span style="color:{C["CYAN"]}">QA başlatılıyor (dosya adı gizli)...</span>')
+                    live_log = ui.log(max_lines=200).style('font:inherit;white-space:pre-wrap')
 
                 run_id = new_run_id()
                 worker_started = False
+                command_lines = []
+                tail = deque(maxlen=200)  # keep output even if report copying fails
                 try:
                     _no_win = 0x08000000 if os.name == "nt" else 0
                     env = prepare_worker_env()
                     env["NEXUS_DIAGNOSTIC_RUN_ID"] = run_id
+                    command = worker_command("qa", [fpath])
+                    command_lines = [f"[RUN] {run_id}",
+                                     *(entry.text for entry in local_command(command, PARENT_DIR))]
+                    for command_line in command_lines:
+                        live_log.push(command_line)
                     proc = await asyncio.create_subprocess_exec(
-                        *worker_command("qa", [fpath]),
+                        *command,
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.STDOUT,
                         creationflags=_no_win,
@@ -201,32 +212,31 @@ def build_reports():
                     )
                     worker_started = True
                     record("worker_started", worker="qa", stage="qa", run_id=run_id)
-                    stdout, _ = await proc.communicate()
-                    output = stdout.decode("utf-8", errors="replace") if stdout else ""
                     stream = WorkerStream("qa", run_id)
-                    safe_lines = []
                     counts = None
-                    for line in output.splitlines():
-                        stream.feed(line)
-                        safe = public_worker_status_line(line, "qa")
-                        if safe:
-                            safe_lines.append(safe)
-                            counts = qa_counts_line(line)
-                    stream.finish()
+                    try:
+                        async for line in async_iter_worker_lines(proc.stdout):
+                            stream.feed(line)
+                            visible_line = local_line(line).text
+                            tail.append(visible_line)
+                            live_log.push(visible_line)
+                            parsed = qa_counts_line(line)
+                            if parsed is not None:
+                                counts = parsed
+                    finally:
+                        stream.finish()
+                    await proc.wait()
                     record("worker_finished" if proc.returncode == 0 else "worker_failed",
                            worker="qa", stage="qa", run_id=run_id, returncode=proc.returncode)
                     if proc.returncode != 0:
-                        counts = None
-                        safe_lines = []  # Never show success counters from a failed worker.
+                        counts = None  # Failed workers cannot claim success stats.
 
-                    # The worker's stdout can include subtitle text, paths and
-                    # account metadata. Show only rebuilt counters, not output.
                     qa_log.clear()
                     with qa_log:
-                        summary = "\n".join(safe_lines[-3:]) if safe_lines else (
-                            "QA işçisi tamamlandı; ham çıktı gizli." if proc.returncode == 0 else
-                            "QA işçisi başarısız; ham çıktı gizli. Tanılama Günlüğü'nü inceleyin.")
-                        ui.html(html.escape(summary).replace("\n", "<br>"))
+                        summary = "\n".join([*command_lines, *tail,
+                                             f"[BİTTİ] returncode={proc.returncode}"])
+                        ui.html('<pre style="margin:0;white-space:pre-wrap;word-break:break-word">'
+                                + html.escape(summary) + '</pre>')
                     _set_qa_counts(counts)
 
                     if proc.returncode == 0:
@@ -243,11 +253,20 @@ def build_reports():
                 except Exception as e:
                     record("worker_error" if worker_started else "worker_launch_failed",
                            worker="qa", stage="qa", run_id=run_id, exc=e)
+                    if worker_started and proc.returncode is None:
+                        try:
+                            proc.kill()
+                            await proc.wait()
+                        except Exception as cleanup_exc:
+                            record("worker_error", worker="qa", stage="qa",
+                                   run_id=run_id, exc=cleanup_exc)
                     _set_qa_counts(None)
                     qa_log.clear()
                     with qa_log:
-                        ui.html(f'<span style="color:{C["RED"]}">QA çalıştırılamadı; ayrıntılar gizli.</span>')
-                    ui.notify("QA hatası; Tanılama Günlüğü'nü inceleyin.", type="negative")
+                        detail = "\n".join([*command_lines, *tail, local_exception(e, "QA HATASI").text])
+                        ui.html('<pre style="margin:0;white-space:pre-wrap;word-break:break-word">'
+                                + html.escape(detail) + '</pre>')
+                    ui.notify("QA hatası; yerel çıktı ve Tanılama Günlüğü'nü inceleyin.", type="negative")
                 finally:
                     _qa_state["running"] = False
 

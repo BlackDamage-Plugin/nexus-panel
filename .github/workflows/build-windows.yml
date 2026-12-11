@@ -95,6 +95,11 @@ jobs:
       - name: Compile versioned Inno Setup EXE and checksum
         run: python packaging/build_installer.py
 
+      # A working onedir bundle does not prove the installed EXE works. In
+      # particular, exercise the frozen MediaID import from the setup copy.
+      - name: Install, smoke-test UI/MediaID and QA, reinstall and uninstall
+        run: python packaging/smoke_installer.py
+
       - name: Create separate portable archive
         shell: pwsh
         run: |

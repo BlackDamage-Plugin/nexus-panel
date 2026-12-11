@@ -135,7 +135,7 @@ feature** bulundu ve tamamı düzeltildi/doğulandı.
 - **`line_merge_mode` (🔀 SATIR BİRLEŞTİRME dropdown'ı + CLI 'H') tamamen etkisiz.**
   `should_merge_lines()` (utils_pkg/text.py) **hiç çağrılmıyor**; birleştirme kararı
   sabit sezgisellerle veriliyor. `line_merge_mode`/`line_merge_type` anahtarlarının
-  kod-okuyucusu **yok**. Bağlama noktası kodda mevcut olmadığı için (kör entegre = 
+  kod-okuyucusu **yok**. Bağlama noktası kodda mevcut olmadığı için (kör entegre =
   çalışma riski) bu turda **dokunulmadı** — bilinçli karar. *Talep edilirse merge
   mantığına entegre edilmeli veya kontrol kaldırılmalı.*
 - `active_model_id`: `SubtitleTranslator(model_name=prefs['ai_model'])` →

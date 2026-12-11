@@ -31,37 +31,41 @@
 
 ## 🪟 Windows kurulum / Windows installation
 
-**🇹🇷** **Beta.10**, lisans dahil her şeyin birleştiği sürümdür: main'deki GUI/dil senkron
-onarımları (FIX1–70, tema sayfası crash fix'i dahil), beta.5'in sağlayıcı
-durdurma/gizlilik korumaları ve beta.7 **NEXUS logosu hotfix'i** (EXE, kurulum,
-masaüstü/Başlat kısayolu, native pencere ve favicon) tek pakette. Beta.5
-yayımlaması değişmez.
-**🇬🇧** **Beta.10 is the fully merged release**: main's GUI/language sync fixes
-(FIX1–70, including the theme-page crash fix), beta.5's provider-stop and privacy
-protections, and beta.7's **NEXUS icon hotfix** (EXE, installer, Start/desktop
-shortcut, native window and favicon) in one package. The beta.5 release remains
-unchanged.
+**🇹🇷 Beta.11 adayı:** Yayımlanmış beta.9, beta.8'in donmuş MKV/MediaID hatasını
+düzeltir. Ancak gerçek bağlı istemcinin Tema sayfasına ilk geçişi yine boş kalabilir.
+Beta.11 bu geç içe aktarmayı düzeltir, `main`'in çift dilli kurulum lisansını içerir ve
+Çeviri/QA/Sözlük sayfalarında uyarılı, **gizlenmemiş yerel işçi çıktısını** gösterir.
+Bu çıktı yol, altyazı veya anahtar içerebilir: paylaşmadan önce inceleyin.
+Yapılandırılmış JSONL Tanılama Günlüğü ayrı ve kısıtlı kalır.
+Bkz. [beta.11 notları](docs/releases/v0.1.0-beta.11.md).
 
-**🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
-`NEXUS-Setup-v0.1.0-beta.10.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
-`NEXUS-Portable-*.zip` yalnızca kurulum gerektirmeyen ayrı bir pakettir. Kurulum kullanıcıya
-özeldir; yönetici yetkisi gerekmez. Başlat menüsünden **NEXUS**'u açın. İlk denemede
-arayüzü, model listesini, bir ASS/SRT/VTT çevirisini ve oluşturulan raporu kontrol edin.
-Çeviri için kendi API anahtarınız veya yapılandırılmış yerel proxy gerekir. Beta imzasızdır:
-Windows SmartScreen uyarısı verebilir; kaynağa güvenmiyorsanız çalıştırmayın. İndirme
-sonrası birlikte yayımlanan `.sha256` dosyasıyla bütünlüğü doğrulayabilirsiniz:
+**🇬🇧 Beta.11 candidate:** Published beta.9 repairs beta.8's frozen MKV/MediaID
+failure, but a connected client's first Theme navigation could still show a blank
+page. Beta.11 fixes that late import, incorporates `main`'s bilingual installer
+license and shows warned, **unredacted local worker output** on Translate, QA and
+Glossary. It may contain paths, subtitles or keys: review it before sharing.
+Structured JSONL diagnostics remain separate and limited. See
+[beta.11 notes](docs/releases/v0.1.0-beta.11.md).
+
+**🇹🇷** beta.11'in Windows testleri tamamlanıp yeni sürümü yayımlanınca
+[GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases)
+sayfasından `NEXUS-Setup-v0.1.0-beta.11.exe` ve eşleşen `.sha256` dosyasını indirin.
+**Setup.exe gerçek kurulumdur**; `NEXUS-Portable-*.zip` kurulum gerektirmeyen ayrı
+bir pakettir. Kurulum kullanıcıya özeldir; yönetici yetkisi gerekmez. Başlat menüsünden
+**NEXUS**'u açın. Arayüzü, model listesini, küçük bir test dosyasını ve raporunu yerel
+olarak kontrol edin. Beta imzasızdır, SmartScreen uyarısı verebilir. Kurulumun
+bütünlüğünü yayımlanan `.sha256` dosyasıyla doğrulayın:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.10.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.11.exe -Algorithm SHA256
 ```
 
-**🇬🇧** Download `NEXUS-Setup-v0.1.0-beta.10.exe` from
+**🇬🇧** After beta.11 passes Windows checks and is published, get
+`NEXUS-Setup-v0.1.0-beta.11.exe` and its matching `.sha256` from
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
-This Setup.exe is the installer; `NEXUS-Portable-*.zip` is a separate uninstalled archive.
-Installation is per-user (no administrator rights needed). Launch **NEXUS** from the Start menu,
-then test the UI, live model list, a subtitle and its report using your own API key or local proxy.
-This unsigned beta may trigger Windows SmartScreen: verify the source and published SHA-256
-checksum before running it.
+Setup.exe installs per user (no administrator rights needed); the separate portable ZIP
+is not an installer. Test a small subtitle and its report using your own configured
+proxy. This unsigned beta may trigger SmartScreen; check the published SHA-256 first.
 
 **🇹🇷 Logo/kısayol:** Masaüstü simgesi isteğe bağlıdır; kurulumda **Masaüstü simgesi
 oluştur** seçeneğini işaretleyin. Eski görev çubuğu sabitlemesinde logo önbellekte kalırsa

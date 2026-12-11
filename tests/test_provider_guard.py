@@ -372,6 +372,7 @@ def test_optional_pass_denial_aborts_before_publication(tmp_path, monkeypatch, p
         str(source), prefs, translator=translator, output_path=str(target))
     assert calls == [phase] and translator.calls
     assert result['success'] is False and 'HTTP 403' in result['error']
+    assert result['reason'] == 'provider_halt'
     assert target.read_bytes() == b'PREVIOUS OUTPUT'
     assert guard.blocked_status('antigravity') == 403
 
@@ -412,6 +413,7 @@ def test_contentless_response_cannot_publish_old_or_partial_file(
         result = pipeline.process_and_replace_subtitle(
             str(source), prefs, translator=translator, output_path=str(target))
     assert result['success'] is False and 'HTTP 200' in result['error']
+    assert result['reason'] == 'provider_halt'
     assert target.read_bytes() == b'PREVIOUS OUTPUT'
     post.assert_called_once()
 

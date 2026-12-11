@@ -133,14 +133,16 @@ def test_srt_vtt_pipeline_entry_keeps_format_and_rejects_cross_format(monkeypatc
     cross = tmp_path / 'not-actually-ass.ass'
     failure = pipeline.process_and_replace_subtitle(
         str(source), prefs, translator=spy, output_path=str(cross))
-    assert failure['success'] is False and not cross.exists()
+    assert failure['success'] is False and failure['reason'] == 'format_mismatch'
+    assert not cross.exists()
     unsupported = tmp_path / 'source.ttml'
     unsupported.write_text('<tt xmlns="http://www.w3.org/ns/ttml">'
                            '<body><p begin="00:00:01.000">Hello</p></body></tt>')
     before = list(spy.calls)
     rejected = pipeline.process_and_replace_subtitle(
         str(unsupported), prefs, translator=spy, output_path=str(tmp_path / 'out.ttml'))
-    assert rejected['success'] is False and spy.calls == before
+    assert rejected['success'] is False and rejected['reason'] == 'unsupported_format'
+    assert spy.calls == before
 
 
 def test_pipeline_webvtt_fail_safe_keeps_existing_output(tmp_path):
@@ -158,6 +160,7 @@ def test_pipeline_webvtt_fail_safe_keeps_existing_output(tmp_path):
         str(source), prefs, translator=spy, output_path=str(target),
     )
     assert result['success'] is False and 'fail-safe' in result['error']
+    assert result['reason'] == 'no_safe_translation'
     assert spy.calls == [['Hello']]
     assert target.read_bytes() == b'PREVIOUS OUTPUT'
 

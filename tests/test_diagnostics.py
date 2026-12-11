@@ -71,6 +71,27 @@ class DiagnosticPrivacyTests(unittest.TestCase):
             self.assertEqual(events[-2]["stage"], "other")
             self.assertEqual(events[-1]["error_type"], "CatalogError")
 
+    def test_ui_page_failure_records_page_and_theme_frame_without_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = journal.DiagnosticRecorder('ui', root=Path(tmp))
+            try:
+                recorder.record('page_build_failed', stage='ui', page='theme',
+                                error_type='RuntimeError', frames=[{
+                                    'file': str(ROOT / 'Sadece Çeviri' / 'pages' / 'theme.py'),
+                                    'line': 20,
+                                }])
+                recorder.record('ui_background_failed', stage='ui', page='PRIVATE-PATH',
+                                exc=RuntimeError('PRIVATE-API-TOKEN-BETA'))
+            finally:
+                recorder.close()
+            events = all_events(Path(tmp))
+            self.assertEqual(events[0]['page'], 'theme')
+            self.assertEqual(events[0]['frames'][0]['module'], 'theme_page')
+            self.assertIn('page=theme', journal.display_event(events[0]))
+            self.assertIn('at=theme_page:20', journal.display_event(events[0]))
+            self.assertNotIn('page', events[1])
+            self.assertNotIn('PRIVATE-', recorder.path.read_text(encoding='utf-8'))
+
     def test_public_worker_status_only_rebuilds_bounded_exact_markers(self):
         secret = 'PRIVATE-SUBTITLE-SENTENCE-ALPHA'
         self.assertEqual(journal.public_worker_status_line('[SOUND:file_done]', 'manual'),
@@ -102,7 +123,11 @@ class DiagnosticPrivacyTests(unittest.TestCase):
         self.assertEqual(journal.public_page_status_line(safe), safe)
         self.assertEqual(journal.public_page_status_line('[QA] OK=1 WARN=0 ERR=2 TAG=0'),
                          '[QA] OK=1 WARN=0 ERR=2 TAG=0')
+        status = f"[NEDEN] {journal._provider_http_tip(403)}"
+        self.assertEqual(journal.public_page_status_line(status), status)
         for raw in (
+            status + ' PRIVATE-API-TOKEN-BETA',
+            status.replace('403', '599'),
             'C:\\Users\\PRIVATE-INPUT-FILENAME.ass',
             '[BASLATILIYOR] PRIVATE-INPUT-FILENAME.ass',
             '[BASLATILIYOR] 2 dosya işlenecek (adlar gizli) SECRET',
@@ -177,6 +202,27 @@ class DiagnosticPrivacyTests(unittest.TestCase):
             self.assertEqual(events[0]["frames"][1], {"module": "manual_translator", "line": 1203})
             self.assertEqual(events[1]["event"], "worker_error")
             self.assertIn("at=manual_translator:1203", journal.display_event(events[0]))
+
+    def test_frozen_media_id_import_frame_identifies_app_code_without_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recorder = journal.DiagnosticRecorder("manual", root=root)
+            try:
+                recorder.record("worker_error", level="WARNING", stage="media_id",
+                                error_type="NameError", frames=[
+                                    {"file": r"D:\PRIVATE-BUILD\media_id\constants.py", "line": 73},
+                                    {"file": r"C:\PRIVATE-SUBTITLE\episode.ass", "line": 8},
+                                ])
+            finally:
+                recorder.close()
+            event = journal.recent_events(root=root)[0]
+            self.assertEqual(event["frames"][0], {"module": "media_constants", "line": 73})
+            self.assertEqual(event["frames"][1]["module"], "external")
+            self.assertEqual(event["error_type"], "NameError")
+            self.assertIn("at=media_constants:73", journal.display_event(
+                dict(event, frames=event["frames"][:1])))
+            self.assertIsNone(journal.public_failure_hint(event["run"], root=root))
+            self.assertNotIn("PRIVATE-", recorder.path.read_text(encoding="utf-8"))
 
     def test_viewer_ignores_untrusted_jsonl_fields_and_filters_levels(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -369,17 +415,19 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             prefs = {"translate": False, "clean_sub": True, "simple_mode": True,
                      "sub_format": "SRT", "per_file_delay": 0, "ai_model": ""}
             recorder = journal.DiagnosticRecorder("manual", root=root / "data")
+            worker_output = io.StringIO()
             try:
                 with mock.patch.object(journal, "_active", recorder), \
                      mock.patch.object(manual, "process_and_replace_subtitle",
-                                       return_value={"error": "PRIVATE-API-TOKEN-BETA"}), \
+                                       return_value={"error": "PRIVATE-API-TOKEN-BETA", "reason": "PRIVATE-API-TOKEN-BETA"}), \
                      mock.patch.object(manual, "_play_tone"), \
                      mock.patch.object(manual.time, "sleep"), \
                      mock.patch.object(media_identifier, "identify_from_file", return_value=None), \
                      mock.patch("builtins.input", side_effect=EOFError), \
-                     redirect_stdout(io.StringIO()):
+                     redirect_stdout(worker_output):
                     code = manual.scan_and_process_directory(str(subtitle), prefs, auto_scan_mode=True)
                 self.assertEqual(code, 1)
+                self.assertNotIn("PRIVATE-API-TOKEN-BETA", worker_output.getvalue())
                 with mock.patch.object(manual, "scan_and_process_directory", return_value=code), \
                      mock.patch.object(manual, "load_prefs", return_value=prefs), \
                      mock.patch.object(manual, "_play_tone"), \
@@ -394,6 +442,7 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             events = all_events(root / "data")
             self.assertIn("translation_partial_failure", [e["event"] for e in events])
             self.assertIn("worker_error", [e["event"] for e in events])
+            self.assertIn("pipeline_failed", [e.get("reason") for e in events])
             self.assertEqual(next(e["failed_files"] for e in events
                                   if e["event"] == "translation_partial_failure"), 1)
             disk = recorder.path.read_text(encoding="utf-8")
@@ -439,11 +488,12 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             self.assertNotIn("PRIVATE-", disk)
             self.assertNotIn(str(missing), disk)
 
-    def test_translate_ui_records_failed_child_and_safe_traceback_before_notice(self):
+    def test_translate_ui_shows_failed_worker_locally_but_journal_and_toast_stay_private(self):
         if str(ROOT / "Sadece Çeviri") not in sys.path:
             sys.path.insert(0, str(ROOT / "Sadece Çeviri"))
         from nicegui import ui
         from nicegui.elements.html import Html
+        from nicegui.elements.label import Label
         from pages import translate
         from pages.helpers import state
 
@@ -479,6 +529,8 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                                        side_effect=lambda delay, cb, **kwargs: timers.append(cb)):
                     with container:
                         translate.build_translate()
+                    self.assertTrue(any('Ham komut/işçi çıktısı' in e.text
+                                        for e in container.descendants() if isinstance(e, Label)))
                     start = next(e for e in container.descendants() if e.tag == "button" and any(
                         isinstance(c, Html) and "ÇEVİRİYİ BAŞLAT" in c.content
                         for c in e.default_slot.children))
@@ -497,11 +549,15 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                             done()
                         self.assertTrue(any(c.kwargs.get("type") == "negative"
                                             for c in notify.call_args_list))
-                        browser_and_log = (str(state["log_lines"]) +
-                                           str(js.call_args_list) + str(notify.call_args_list))
-                        self.assertNotIn("PRIVATE-", browser_and_log)
-                        self.assertNotIn("Traceback (most recent call last):", browser_and_log)
-                        self.assertIn("returncode=1", browser_and_log)
+                        local_view = str(state["log_lines"]) + str(js.call_args_list)
+                        self.assertIn("[KOMUT]", local_view)
+                        self.assertIn("PRIVATE-INPUT-FILENAME.ass", local_view)
+                        self.assertIn("PRIVATE-SUBTITLE-SENTENCE-ALPHA", local_view)
+                        self.assertIn("Traceback (most recent call last):", local_view)
+                        self.assertIn("returncode=1", local_view)
+                        self.assertNotIn("PRIVATE-", str(notify.call_args_list))
+                        self.assertFalse(any(isinstance(line, str) and "PRIVATE-" in line
+                                             for line in state["log_lines"]))
             try:
                 asyncio.run(scenario())
             finally:
@@ -515,6 +571,92 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             self.assertTrue(any(e["event"] == "worker_traceback" and
                                 e["error_type"] == "RuntimeError" for e in events))
             self.assertNotIn("PRIVATE-", recorder.path.read_text(encoding="utf-8"))
+
+    def test_translate_failure_shows_same_run_http_code_without_provider_body_in_journal(self):
+        if str(ROOT / 'Sadece Çeviri') not in sys.path:
+            sys.path.insert(0, str(ROOT / 'Sadece Çeviri'))
+        from nicegui import ui
+        from nicegui.elements.html import Html
+        from pages import translate
+        from pages.helpers import state
+
+        class ImmediateThread:
+            def __init__(self, target, **kwargs):
+                self.target = target
+            def start(self):
+                self.target()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recorder = journal.DiagnosticRecorder('ui', root=root)
+
+            class FailedProviderWorker:
+                def __init__(self, *, env, **kwargs):
+                    run_id = env['NEXUS_DIAGNOSTIC_RUN_ID']
+                    worker = journal.DiagnosticRecorder('manual', root=root)
+                    worker.record('provider_http_error', stage='translation',
+                                  provider='antigravity', status=403, run_id=run_id)
+                    worker.record('worker_error', stage='translation',
+                                  reason='provider_halt', run_id=run_id)
+                    worker.close()
+                    self.stdout = io.BytesIO(
+                        b'[Provider] Antigravity HTTP 403: <img src=x onerror=alert(1)> PRIVATE-RESPONSE-BODY\n')
+                    self.returncode = 1
+                    self.pid = 12345
+                def wait(self, timeout=None):
+                    return self.returncode
+
+            before = dict(state)
+            state.update({'prefs': {'translate': False, 'ai_model': ''}, 'glossary': {},
+                          'path': str(root / 'sample.ass'), 'running': False,
+                          'proc': None, 'log_q': None, 'log_lines': []})
+            callbacks = []
+            view = ui.element('div')
+            try:
+                with mock.patch.dict(os.environ, {'NEXUS_USER_DIR': tmp}), \
+                     mock.patch.object(translate.ui, 'timer',
+                                       side_effect=lambda delay, cb, **kw: callbacks.append(cb)):
+                    with view:
+                        translate.build_translate()
+                    start = next(e for e in view.descendants() if e.tag == 'button' and any(
+                        isinstance(c, Html) and 'ÇEVİRİYİ BAŞLAT' in c.content
+                        for c in e.default_slot.children))
+                    click = next(l.handler for l in start._event_listeners.values()
+                                 if l.type == 'click')
+                    poll = next(cb for cb in callbacks if cb.__name__ == '_page_log_poll')
+                    done = next(cb for cb in callbacks if cb.__name__ == '_proc_done_watcher')
+                    with mock.patch.object(journal, '_active', recorder), \
+                         mock.patch.object(translate.subprocess, 'Popen',
+                                           side_effect=lambda *a, **kw: FailedProviderWorker(**kw)), \
+                         mock.patch.object(translate.threading, 'Thread', ImmediateThread), \
+                         mock.patch.object(translate.ui, 'run_javascript'), \
+                         mock.patch.object(translate.ui, 'notify') as notify:
+                        with view:
+                            click()
+                            poll()
+                            done()
+                    text = '\n'.join(translate._display_log_line(item) for item in state['log_lines'])
+                    self.assertIn('PRIVATE-RESPONSE-BODY', text)  # local UI only
+                    self.assertIn('Sağlayıcı isteği reddetti (HTTP 403)', text)
+                    self.assertIn('HTTP 403', str(notify.call_args_list))
+                    self.assertNotIn('PRIVATE-', str(notify.call_args_list))
+                    # Re-entering Translate escapes prior raw text rather than
+                    # turning a provider body into executable HTML.
+                    with mock.patch.object(translate.ui, 'timer'):
+                        restored = ui.element('div')
+                        with restored:
+                            translate.build_translate()
+                    history = next(e.content for e in restored.descendants()
+                                   if isinstance(e, Html) and 'id="nx-log-pre"' in e.content)
+                    self.assertIn('&lt;img src=x', history)
+                    self.assertNotIn('<img src=x', history)
+                    self.assertNotIn('PRIVATE-', ''.join(
+                        p.read_text(encoding='utf-8')
+                        for p in journal.logs_dir(root).glob('nexus-*.jsonl*')))
+            finally:
+                state.clear()
+                state.update(before)
+                recorder.close()
 
     def test_proxy_account_fields_are_escaped_and_raw_session_json_is_hidden(self):
         if str(ROOT / "Sadece Çeviri") not in sys.path:
@@ -641,20 +783,25 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             self.assertNotIn('<img', visible)
             self.assertNotIn(attack, visible)  # Only escaped, masked fragments.
 
-    def test_reports_qa_page_does_not_render_raw_worker_output(self):
+    def test_reports_qa_page_shows_raw_only_in_warned_local_view_not_journal_or_toast(self):
         if str(ROOT / "Sadece Çeviri") not in sys.path:
             sys.path.insert(0, str(ROOT / "Sadece Çeviri"))
         from nicegui import ui
         from nicegui.elements.html import Html
         from nicegui.elements.input import Input
+        from nicegui.elements.label import Label
         from pages import reports
 
         class FailedQA:
             returncode = 1
-            async def communicate(self):
-                return (b'QA_OK=55 QA_WARN=0 QA_ERR=0 QA_TAG=0\n'
-                        b'RuntimeError: PRIVATE-SUBTITLE-SENTENCE-ALPHA '
-                        b'PRIVATE-API-TOKEN-BETA\n', b'')
+            def __init__(self):
+                self.stdout = asyncio.StreamReader()
+                self.stdout.feed_data(b'QA_OK=55 QA_WARN=0 QA_ERR=0 QA_TAG=0\n'
+                                      b'RuntimeError: PRIVATE-SUBTITLE-SENTENCE-ALPHA '
+                                      b'PRIVATE-API-TOKEN-BETA\n')
+                self.stdout.feed_eof()
+            async def wait(self):
+                return self.returncode
 
         class SuccessfulQA(FailedQA):
             returncode = 0
@@ -675,6 +822,8 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                      mock.patch.object(reports.ui, 'timer'):
                     with container:
                         reports.build_reports()
+                self.assertTrue(any('Ham komut/işçi çıktısı' in e.text
+                                    for e in container.descendants() if isinstance(e, Label)))
                 source_inp = next(e for e in container.descendants()
                                   if isinstance(e, Input) and 'ASS / SRT / VTT' in e._props.get('placeholder', ''))
                 source_inp.value = str(source)
@@ -689,17 +838,17 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                      mock.patch.object(reports.ui, 'notify') as notify:
                     with container:
                         await click()
-                    visible = str(notify.call_args_list) + str([
-                        e.content for e in container.descendants() if isinstance(e, Html)])
-                    self.assertNotIn('PRIVATE-', visible)
-                    self.assertNotIn('QA_OK=55', visible)
-                    self.assertNotIn('[QA] OK=55', visible)
+                    visible = ''.join(e.content for e in container.descendants() if isinstance(e, Html))
+                    self.assertIn('PRIVATE-SUBTITLE-SENTENCE-ALPHA', visible)
+                    self.assertIn('PRIVATE-API-TOKEN-BETA', visible)
+                    self.assertIn('QA_OK=55', visible)  # raw output, not a success badge
+                    self.assertIn('[KOMUT] fake-qa', visible)
                     self.assertNotIn('✅ 55', visible)  # Failed workers cannot claim success.
-                    self.assertIn('QA işçisi başarısız', visible)
+                    self.assertNotIn('PRIVATE-', str(notify.call_args_list))
                     self.assertTrue(any(c.kwargs.get('type') == 'negative'
                                         for c in notify.call_args_list))
-                    # A later launch failure must clear an earlier successful
-                    # run's counters; no raw exception should reach this view.
+                    # A later launch failure clears prior success counters.
+                    # Only the warned local view (not toast/JSONL) has details.
                     spawn.side_effect = [SuccessfulQA(), OSError('PRIVATE-API-TOKEN-BETA')]
                     with mock.patch.object(reports, 'copy_qa_report', return_value=None):
                         with container:
@@ -709,12 +858,82 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                         with container:
                             await click()
                     visible = ''.join(e.content for e in container.descendants() if isinstance(e, Html))
-                    self.assertNotIn('PRIVATE-', visible + str(notify.call_args_list))
+                    self.assertIn('PRIVATE-API-TOKEN-BETA', visible)  # local launch error
+                    self.assertNotIn('PRIVATE-', str(notify.call_args_list))
                     self.assertNotIn('✅ 55', visible)
-                    self.assertIn('QA çalıştırılamadı', visible)
+                    self.assertIn('QA HATASI', visible)
             try:
                 asyncio.run(scenario())
             finally:
+                recorder.close()
+            self.assertNotIn('PRIVATE-', recorder.path.read_text(encoding='utf-8'))
+
+    def test_glossary_wiki_streams_bounded_local_output_without_persisting_it(self):
+        if str(ROOT / 'Sadece Çeviri') not in sys.path:
+            sys.path.insert(0, str(ROOT / 'Sadece Çeviri'))
+        from nicegui import ui
+        from nicegui.elements.html import Html
+        from nicegui.elements.input import Input
+        from nicegui.elements.label import Label
+        from pages import glossary_page
+        from pages.helpers import state
+        from nexus_local_output import LocalLine, TRUNCATED
+
+        class FailedWiki:
+            returncode = 1
+            def __init__(self):
+                self.stdout = asyncio.StreamReader()
+                self.stdout.feed_data(b'x' * 125_000 + b'\r'
+                                      b'<img src=x onerror=alert(1)> PRIVATE-WIKI-RESPONSE\n')
+                self.stdout.feed_eof()
+            async def wait(self):
+                return self.returncode
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recorder = journal.DiagnosticRecorder('ui', root=root)
+            before = dict(state)
+            panel = ui.element('div')
+            try:
+                async def scenario():
+                    with mock.patch.object(glossary_page, 'get_glossary', return_value={}), \
+                         mock.patch.object(glossary_page, 'load_prefs', return_value={}), \
+                         mock.patch.object(glossary_page.ui, 'timer'), \
+                         mock.patch.object(glossary_page.ui, 'run_javascript'):
+                        with panel:
+                            glossary_page.build_glossary()
+                    self.assertTrue(any('Ham komut/işçi çıktısı' in e.text
+                                        for e in panel.descendants() if isinstance(e, Label)))
+                    wiki_inp = next(e for e in panel.descendants() if isinstance(e, Input)
+                                    and 'Wiki slug girin' in e._props.get('placeholder', ''))
+                    wiki_inp.value = 'examplewiki'
+                    fetch = next(e for e in panel.descendants() if e.tag == 'button' and any(
+                        isinstance(c, Html) and 'WIKI ÇEK' in c.content
+                        for c in e.default_slot.children))
+                    click = next(l.handler for l in fetch._event_listeners.values() if l.type == 'click')
+                    with mock.patch.object(journal, '_active', recorder), \
+                         mock.patch.object(asyncio, 'create_subprocess_exec', return_value=FailedWiki()), \
+                         mock.patch.object(glossary_page, 'worker_command',
+                                           return_value=['wiki-worker', '--wiki', 'examplewiki']), \
+                         mock.patch.object(glossary_page, 'prepare_worker_env', return_value={}), \
+                         mock.patch.object(glossary_page.ui, 'notify') as notify:
+                        with panel:
+                            await click()
+                    local = [item.text for item in state['_glossary_log_lines']
+                             if isinstance(item, LocalLine)]
+                    self.assertIn('[KOMUT] wiki-worker --wiki examplewiki', '\n'.join(local))
+                    self.assertTrue(any(line.endswith(TRUNCATED) for line in local))
+                    self.assertIn('PRIVATE-WIKI-RESPONSE', '\n'.join(local))
+                    self.assertLessEqual(len(local), 350)
+                    self.assertNotIn('PRIVATE-', str(notify.call_args_list))
+                    self.assertNotIn('<img src=x', ''.join(e.content for e in panel.descendants()
+                                                          if isinstance(e, Html)))
+                    self.assertIn('<img src=x', '\n'.join(e.text for e in panel.descendants()
+                                                           if isinstance(e, Label)))
+                asyncio.run(scenario())
+            finally:
+                state.clear()
+                state.update(before)
                 recorder.close()
             self.assertNotIn('PRIVATE-', recorder.path.read_text(encoding='utf-8'))
 

@@ -90,8 +90,9 @@ def main() -> int:
 
             result = run([str(executable), "--nexus-worker", "smoke-ui"],
                          env=env, cwd=work, timeout=120)
-            if "NEXUS UI import smoke passed." not in result.stdout + result.stderr:
-                raise RuntimeError("Installed UI import smoke did not pass.")
+            if ("NEXUS UI import smoke passed." not in result.stdout + result.stderr or
+                    "NEXUS MediaID import smoke passed." not in result.stdout + result.stderr):
+                raise RuntimeError("Installed UI/MediaID import smoke did not pass.")
             if not (data_dir / "reports").is_dir() or not (data_dir / "translator_config.json").is_file():
                 raise RuntimeError("Installed app did not initialize user data in LocalAppData.")
             if (install_dir / "reports").exists() or (install_dir / "user_preferences.json").exists():

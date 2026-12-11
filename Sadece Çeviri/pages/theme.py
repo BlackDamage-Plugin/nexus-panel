@@ -3,7 +3,7 @@ pages/theme.py
 ==============
 Tema ve arkaplan ayarları.
 """
-import os, json
+import os, json, html
 from nicegui import ui
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
@@ -11,15 +11,18 @@ from ng_config import (
     API_FILE, EX_FILE, PREFS_FILE, TRANS_CFG, PARENT_DIR, BASE_DIR
 )
 from pages.helpers import get_prefs, nbtn
-from nexus_diagnostics import record
 from pages.settings import _vfx_toggle
+from nexus_diagnostics import record
 
 
 # ── TEMA & SES sayfası ────────────────────────────────────────────────────────
-def build_theme_page():
-    from ng_app import THEME_DEFS, _theme, _sound, _sidebar, apply_theme_js
-    from ng_config import load_prefs, save_prefs
+def build_theme_page(THEME_DEFS, _theme, _sound, refresh_sidebar, apply_theme_js):
+    """Render with dependencies supplied by the *running* app, never import ng_app.
 
+    The installed EXE executes ng_app.py as __main__. Importing ng_app here
+    used to register its routes/startup hooks a second time after NiceGUI was
+    started, leaving a blank page on the first connected navigation.
+    """
     cur = _theme["current"]
 
     with ui.element("div").classes("page-header"):
@@ -82,7 +85,7 @@ def build_theme_page():
 
                             if(window.NexusSound) NexusSound.themeChange();
                         """)
-                        ui.timer(0.15, _sidebar.refresh, once=True)
+                        ui.timer(0.15, refresh_sidebar, once=True)
                         ui.notify(f"Tema: {THEME_DEFS[t]['name']} ✓", type="positive")
 
                     # Kart wrapper — ID ile
@@ -147,7 +150,7 @@ def build_theme_page():
                 ui.run_javascript("if(window.NexusSound) NexusSound.toggle();"),
                 save_prefs({"ui_sound": _sound["on"]}),   # prefs.json'a kaydet
                 ui.notify("Ses açıldı 🔊" if _sound["on"] else "Ses kapatıldı 🔇", type="positive"),
-                _sidebar.refresh()
+                refresh_sidebar()
             )):
                 with ui.element("div"):
                     ui.html(
@@ -218,11 +221,19 @@ def _build_bg_section():
     from ng_config import load_prefs, save_prefs
 
     prefs = load_prefs()
-    bg_path    = prefs.get("bg_image_path", "")
-    bg_enabled = prefs.get("bg_enabled",    False)
-    bg_blur    = prefs.get("bg_blur",       0)
-    bg_dark    = prefs.get("bg_dark",       0.55)
+    bg_path = prefs.get("bg_image_path")
+    bg_path = bg_path if isinstance(bg_path, str) else ""
+    bg_enabled = prefs.get("bg_enabled") is True
+    try:
+        bg_blur = max(0, min(int(prefs.get("bg_blur", 0)), 30))
+    except (TypeError, ValueError):
+        bg_blur = 0
+    try:
+        bg_dark = max(0.0, min(float(prefs.get("bg_dark", 0.55)), 0.9))
+    except (TypeError, ValueError):
+        bg_dark = 0.55
 
+    bg_name = html.escape(bg_path.replace("\\", "/").rsplit("/", 1)[-1])
     with ui.element("div").classes("card card-purple"):
         ui.html(f'<div class="card-title">🖼️ ÖZEL ARKA PLAN RESMİ</div>')
 
@@ -239,7 +250,7 @@ def _build_bg_section():
                 f'background:{"center/cover no-repeat" if not bg_path else "transparent"};'
                 f'display:flex;align-items:center;justify-content:center">'
                 f'<span style="font-size:12px;color:{C["MUTED"]};z-index:1">'
-                f'{"📷 " + bg_path.split(chr(92))[-1] if bg_path else "Henüz resim seçilmedi"}'
+                f'{"📷 " + bg_name if bg_path else "Henüz resim seçilmedi"}'
                 f'</span></div>'
             )
 

@@ -68,6 +68,7 @@ state = {
     "log_lines": [],        # Kalici log satirlari (sayfa yenilenince restore edilir)
     "log_q": None,          # Thread-safe queue (build_translate icinde init edilir)
     "_proc_done": False,
+    "_worker_failure_hint": None,  # fixed, same-run hint; never raw worker output
     "_diagnostic_run": None,  # safe correlation ID; never a path or prompt
     "_diagnostic_worker": None,
     "prefs": None,
