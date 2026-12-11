@@ -155,18 +155,27 @@ def load_prefs():
         'target_language_code': 'tr',  # ISO 639-1
         'delay_sn': 0,
         'per_file_delay': 15,
-        'max_byte_batch': 2000,
+        'max_byte_batch': 1500,   # translator config'teki etkili değerle aynı
         'only_english': True,
         'romaji_block': True,          # Romaji/Japonca kelimeleri orijinal haliyle bırak
-        'max_line_length': 75,
+        'max_line_length': 65,   # auto_split_line eşiği ile aynı
         'line_merge_mode': 'default',
         '_no_auto_split': False,       # Otomatik satır bölmeyi kapat
-        'api_endpoint': 'https://openrouter.ai/api/v1/chat/completions',
-        'batch_size': 1,
+        'batch_size': 10,   # FIX68: GUI/ng_config default'u ile hizala (1 degil)
         'max_retries': 6,
         'force_translate': True,
         'nsfw_mode': False,
-        'hentai_glossary': False,
+        'hentai_glossary': True,   # etkili config use_glossary=True ile senkron
+        'qa_rescue_pass': True,
+        'qa_rescue_signs': True,
+        'fail_safe_translation': False,
+        'hstream_mode': False,
+        'account_rpm_limit': 20,
+        'batch_delay_seconds': 3,
+        'content_type': 'auto',
+        'cps_shorten': False,
+        'max_retries': 6,
+        'line_merge_mode': 'default',
         'natural_dialogue': True,
         'protect_positioning': True,
         'font_size_mode': 'normalize',
@@ -818,6 +827,18 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             nsfw_enabled=prefs.get('nsfw_mode', False),
             simple_mode=False
         )
+    # ── [ÇOK DİLLİ] Seçili kaynak/hedef dil → AI prompt ({0}/{1}) senkronu ──
+    if translator is not None:
+        try:
+            from lang_registry import resolve_lang as _rl_lang
+            _sl = _rl_lang(prefs.get('source_lang'))
+            _tl = _rl_lang(prefs.get('target_lang'))
+            if _sl:
+                translator.config['source_lang'] = _sl.en_ad
+            if _tl:
+                translator.config['target_lang'] = _tl.en_ad
+        except Exception:
+            pass
 
     print(f"\n{Fore.CYAN}{'='*60}{Style.RESET_ALL}")
     if simple_mode:
@@ -1164,7 +1185,9 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             # -- ANA CEVIRI CAGRISI --
             # Media başlığını, sezon ve bölüm numarasını prefs'e geçici olarak enjekte et.
             # subtitle_processor.py: glossary raporu, episode_context kayıt/yükleme için kullanır.
-            if _pending_meta and _pending_meta.get('title'):
+            # [MANUEL BAĞLAM] ctx_manual=True ise kullanıcı alanları sabitlemiştir —
+            # otomatik tespit bu bloğa girmez (elle girilen başlık/sezon/bölüm korunur).
+            if _pending_meta and _pending_meta.get('title') and not prefs.get('ctx_manual'):
                 prefs['media_title'] = _pending_meta['title']
                 # Romaji/JP başlık varsa alternatif olarak sakla — glossary AniList sorgusu için
                 _title_jp = _pending_meta.get('title_jp') or ''
@@ -1201,10 +1224,17 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                     prefs['season'] = _sea_val
                 elif 'season' in prefs:
                     del prefs['season']
-            else:
-                # Önceki dosyadan kalmasın
-                for _k in ('media_title', 'episode', 'season', '_fandom_terms_set',
-                           'media_characters', 'media_type', 'known_type'):
+                # ── FIX5: season_title (sezon ADI, "Sezon 2" gibi) — Katman 0
+                # glossary/rapor başlığı bunu okuyor ama hiç kalıcı yazılmıyordu.
+                _st_val = _pending_meta.get('season_title')
+                if _st_val:
+                    prefs['season_title'] = _st_val
+                elif 'season_title' in prefs:
+                    del prefs['season_title']
+            elif not prefs.get('ctx_manual'):
+                # Önceki dosyadan kalmasın (manuel sabitleme yoksa)
+                for _k in ('media_title', 'episode', 'season', 'season_title',
+                           '_fandom_terms_set', 'media_characters', 'media_type', 'known_type'):
                     prefs.pop(_k, None)
 
 
@@ -1384,7 +1414,7 @@ def configure_preferences(prefs):
         print(f"D. Max Byte/Batch: {Fore.CYAN}{prefs.get('max_byte_batch', 2000)}{Style.RESET_ALL} {Fore.LIGHTBLACK_EX}(Byte bazlı batch limiti){Style.RESET_ALL}")
         print(f"E. Dosya Arası Bekleme: {Fore.CYAN}{prefs.get('per_file_delay', 5)} sn{Style.RESET_ALL} {Fore.LIGHTBLACK_EX}(Subtitle Edit Std: 5){Style.RESET_ALL}")
         print(f"F. Sadece İngilizce: {on_off(prefs.get('only_english', True))}")
-        print(f"G. Max Satır Uzunluğu: {Fore.CYAN}{prefs.get('max_line_length', 75)}{Style.RESET_ALL}")
+        print(f"G. Max Satır Uzunluğu: {Fore.CYAN}{prefs.get('max_line_length', 65)}{Style.RESET_ALL}")
         print(f"H. Satır Birleştirme: {Fore.CYAN}{prefs.get('line_merge_mode', 'default')}{Style.RESET_ALL}")
         print(f"I. Zorla Çevir (No Cache): {on_off(prefs.get('force_translate', True))} {Fore.LIGHTBLACK_EX}(Her seferinde yeniden çevirip){Style.RESET_ALL}")
         print(f"J. Konumlandırma/Karaoke Koruması: {on_off(prefs.get('protect_positioning', True))} {Fore.LIGHTBLACK_EX}(AÇIK=Koru ve Çevir, KAPALI=Sil){Style.RESET_ALL}")
@@ -1414,6 +1444,8 @@ def configure_preferences(prefs):
         
         elif choice == 'r':
             prefs['skip_romaji_mode'] = not prefs.get('skip_romaji_mode', True)
+            # FIX6: pipeline romaji_block AND skip_romaji_mode ister — birlikte yaz
+            prefs['romaji_block'] = prefs['skip_romaji_mode']
             state = 'AÇIK' if prefs['skip_romaji_mode'] else 'KAPALI'
             print(f"{Fore.CYAN}>>> Romaji Filtreleme {state}.{Style.RESET_ALL}")
             time.sleep(1)
@@ -1486,17 +1518,31 @@ def configure_preferences(prefs):
         
         # Gelişmiş Ayarlar
         elif choice == 'a':
-            langs = ['English', 'Japanese', 'Chinese', 'Korean', 'Spanish', 'French', 'German']
+            try:
+                from lang_registry import gui_options_en
+                langs = list(gui_options_en(for_target=False).values())
+            except Exception:
+                langs = ['English', 'Japanese', 'Chinese', 'Korean', 'Spanish', 'French', 'German']
             print(f"\nMevcut Diller: {', '.join(langs)}")
             new_lang = input("Yeni Kaynak Dil (İptal=ENTER): ").strip()
             if new_lang and new_lang in langs:
                 prefs['source_lang'] = new_lang
         elif choice == 'b':
-            langs = ['Turkish', 'English', 'Japanese', 'Chinese', 'Korean', 'Spanish', 'French', 'German']
+            try:
+                from lang_registry import gui_options_en, resolve_code
+                langs = list(gui_options_en(for_target=True).values())
+            except Exception:
+                langs = ['Turkish', 'English', 'Japanese', 'Chinese', 'Korean', 'Spanish', 'French', 'German']
+                def resolve_code(v, d='tr'): return d
             print(f"\nMevcut Diller: {', '.join(langs)}")
             new_lang = input("Yeni Hedef Dil (İptal=ENTER): ").strip()
             if new_lang and new_lang in langs:
                 prefs['target_lang'] = new_lang
+                # ISO kodu da senkronla — dedektör/verifier/dil header bunu kullanır
+                try:
+                    prefs['target_language_code'] = resolve_code(new_lang, 'tr')
+                except Exception:
+                    pass
         elif choice == 'c':
             try:
                 val = int(input("Gecikme (0-10 saniye): "))
@@ -2013,7 +2059,7 @@ def configure_advanced_settings():
     
     # Varsayılanlar
     config = {
-        "batch_size": 1,
+        "batch_size": 10,   # FIX68: translator_config + GUI default'u ile hizala
         "timeout": 600,
         "delay_between_calls": 0,
         "max_bytes_per_call": 2000,
@@ -2032,7 +2078,7 @@ def configure_advanced_settings():
         os.system('cls' if os.name == 'nt' else 'clear')
         print(f"{Fore.MAGENTA}=== GELİŞMİŞ ÇEVİRİ AYARLARI (Config.json) ==={Style.RESET_ALL}")
         
-        print(f"1. Batch Boyutu (Hız)    : {Fore.CYAN}{config.get('batch_size', 1)}{Style.RESET_ALL} (Satır)")
+        print(f"1. Batch Boyutu (Hız)    : {Fore.CYAN}{config.get('batch_size', 10)}{Style.RESET_ALL} (Satır)")
         print(f"2. Zaman Aşımı (Timeout) : {Fore.CYAN}{config.get('timeout', 600)}{Style.RESET_ALL} (Saniye)")
         print(f"3. Gecikme (Delay)       : {Fore.CYAN}{config.get('delay_between_calls', 0)}{Style.RESET_ALL} (Saniye)")
         print(f"4. Max Tekrar (Retries)  : {Fore.CYAN}{config.get('max_retries', 6)}{Style.RESET_ALL}")

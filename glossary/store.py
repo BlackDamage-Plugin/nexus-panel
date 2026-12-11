@@ -16,6 +16,10 @@ from typing import Optional, Dict, List, Tuple
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from glossary.models import _glossary_path, HEADERS, CACHE_TTL_DAYS, NOT_FOUND_TTL_DAYS
+# FIX38: _get_fandom_api_url kullanılıyordu ama import edilmemişti →
+# get_wiki_last_modified NameError veriyor, _is_fresh → build_glossary 30+ günlük cache'te çöküyordu.
+# (slug → cache/models zinciri store'a geri dönmez — döngü yok.)
+from glossary.slug import _get_fandom_api_url
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 3. CACHE  (series_glossary.json)

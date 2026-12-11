@@ -7,11 +7,22 @@ import os, re, sys, json, gzip, time, datetime, threading, requests
 import xml.etree.ElementTree as ET
 from typing import Optional, Dict, List
 from offline_db.constants import *
-from offline_db.constants import _DIR, _normalize, _load_meta, _needs_update, _download_word_freqs, _download_anime_names
+# FIX44: Bu satırlar HATALIYDI ve offline_db paketinin import'unu öldürüyordu:
+#  - _download_word_freqs/_download_anime_names constants'ta DEĞİL characters.py'de
+#  - offline_db/imdb_db.py diye bir modül YOK — imdb_db fonksiyonları media_db.py'de
+# Sonuç: import offline_db → ImportError → her yerde (_OFFLINE_DB_OK/_OFFLINE_DB_AVAILABLE
+# False) çevrimdışı veritabanı sessizce devre dışıydı.
+from offline_db.constants import _DIR, _normalize, _load_meta, _needs_update
 from offline_db.anime_db import _download_anidb, _download_manami, _load_anidb, _load_manami, _invalidate_cache
-from offline_db.media_db import _load_tmdb_movies, _load_tmdb_tv, _download_tmdb
-from offline_db.imdb_db import _load_imdb_basics, _load_imdb_akas, _download_imdb_basics, _download_imdb_akas
-from offline_db.characters import _load_wiki_chars, _load_wiki_entities, _download_wikidata_chars, _download_wikidata_entities
+from offline_db.media_db import (
+    _load_tmdb_movies, _load_tmdb_tv, _download_tmdb,
+    _download_imdb_basics, _download_imdb_akas,
+)
+from offline_db.characters import (
+    _load_wiki_chars, _load_wiki_entities, _download_wikidata_chars, _download_wikidata_entities,
+    _download_word_freqs, _download_anime_names,
+    _load_imdb_basics, _load_imdb_akas,
+)
 
 def update_databases(force: bool = False, verbose: bool = True, include_movies: bool = False):
     """

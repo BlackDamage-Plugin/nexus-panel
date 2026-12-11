@@ -541,5 +541,7 @@ def _load_wiki_chars() -> List:
 
 
 
-def fetch_tvmaze_characters(show_title: str) -> List[str]:
-    return []
+# FIX43: Bu stub 'return []' idi ve franchise.py'deki GERÇEK implementasyonu eziyordu
+# (__init__ characters'ı franchise'dan ÖNCE import eder) → glossary/builder.py:354
+# TVMaze karakterlerini hep [] alıyordu. franchise sadece constants'a bağımlı — döngü yok.
+from offline_db.franchise import fetch_tvmaze_characters  # noqa: F401  (gerçek implementasyon)

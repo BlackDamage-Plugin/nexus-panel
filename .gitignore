@@ -60,3 +60,4 @@ desktop.ini
 # Runtime notification bus artifacts
 _notif_history.jsonl
 _notif_queue.jsonl
+offline_db/lotr_api_key.txt

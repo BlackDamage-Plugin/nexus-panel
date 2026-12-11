@@ -93,6 +93,15 @@ _RESET_RE      = re.compile(r'\\r(?:\w+)?', re.IGNORECASE)
 _WRAP_RE       = re.compile(r'\\q\d', re.IGNORECASE)
 _ORG_RE        = re.compile(r'\\org\s*\(', re.IGNORECASE)
 
+# Karaoke tipi haritası — color_time'dan import DÖNGÜSEL olurdu (color_time
+# zaten core'dan import ediyor) → tek kaynak burada (FIX30).
+KARA_TYPES: Dict[str, str] = {
+    'k':  'timing',
+    'K':  'fill',
+    'kf': 'fill',
+    'ko': 'outline',
+}
+
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # 1. TEMEL METİN ÇIKARIMI

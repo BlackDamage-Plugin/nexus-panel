@@ -17,6 +17,11 @@ from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from glossary.models import REQUEST_TIMEOUT, HEADERS
 from glossary.cache import _is_slug_blacklisted, _add_to_blacklist
+# FIX41: _make_slug_candidates adım 5 bu fonksiyonları çağırıyordu ama import yoktu → NameError.
+# (titles → characters → models zinciri slug'a geri dönmez.)
+from glossary.titles import (
+    _jikan_get_all_titles, _tvmaze_get_canonical_title, _tmdb_get_canonical_title,
+)
 
 try:
     import offline_db_manager as _offdb
@@ -237,7 +242,8 @@ _WIKI_AI_KEY_CURSOR = 0   # Modül geneli cursor (session boyunca ilerler)
 
 def _get_all_api_keys():
     """api_keys.txt'deki tüm geçerli OpenRouter key'lerini döner."""
-    key_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'api_keys.txt')
+    # FIX41: api_keys.txt repo KÖK'ünde (termbase/paths da oradan okur) — glossary/ altı değil.
+    key_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'api_keys.txt')
     if not os.path.exists(key_file):
         return [], None
     try:
@@ -247,7 +253,7 @@ def _get_all_api_keys():
             return keys, "https://openrouter.ai/api/v1/chat/completions"
     except Exception:
         pass
-    return None
+    return [], None   # FIX41: tutarlı tuple (çağırıcılar 2'li unpack yapıyor)
 
 
 def _verify_wiki_relevance(slug: str, anime_title: str, verbose: bool = True) -> bool:

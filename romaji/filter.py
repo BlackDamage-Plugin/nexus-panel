@@ -658,7 +658,7 @@ def is_romaji_sentence(text: str, threshold: float = 0.48) -> bool:
 def is_romaji_sentence_verbose(text: str, threshold: float = 0.32):
     """
     Debug amacli: (is_romaji, score, details) dondurul.
-    Ana is_romaji_sentence() ile birebir ayni mantigi kullanir.
+    Ana is_romaji_sentence() ile birebir ayni mantigi kullanir (FIX34 hizalandi); fark: varsayilan esik 0.32.
     """
     if not text or not text.strip():
         return False, 0.0, {}
@@ -693,6 +693,19 @@ def is_romaji_sentence_verbose(text: str, threshold: float = 0.32):
         bonus += 0.20
     elif high_hits >= 1:
         bonus += 0.10
+
+    # FIX34: main ile birebir aynı mantık — ext_hits bonusu + ambiguous_only kapısı
+    ext_hits = sum(1 for w in words if w in JP_VOCAB_EXT)
+    if ext_hits >= 3:
+        bonus += 0.22
+    elif ext_hits >= 2:
+        bonus += 0.13
+    elif ext_hits >= 1:
+        bonus += 0.06
+
+    ambiguous_only = all(w in ENG_AMBIGUOUS_SINGLES or len(w) <= 2 for w in words)
+    if ambiguous_only:
+        return False, round(normalized_score + bonus, 3), {'reason': 'ambiguous_only_english'}
 
     coverages = {w: _syllable_coverage(w) for w in words if len(w) >= 3}
     avg_cov = sum(coverages.values()) / len(coverages) if coverages else 0.0

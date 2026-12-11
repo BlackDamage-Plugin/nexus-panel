@@ -12,6 +12,13 @@ from ng_config import (
 )
 from pages.helpers import get_prefs, nbtn
 
+# FIX63: repo kökü — Wikidata cache durum fonksiyonları offline_db_manager'ı
+# sys.path üzerinden import ederken kullanır (eski tanımsız _scripts_dir NameError
+# → durum alanı hep "name '_scripts_dir' is not defined" gösteriyordu)
+import os as _os_scripts
+_scripts_dir = _os_scripts.path.dirname(_os_scripts.path.dirname(
+    _os_scripts.path.dirname(_os_scripts.path.abspath(__file__))))
+
 def build_datasources():
     """Dis veri kaynaklari (Jikan/AniList/TMDB vb.) acma-kapama yonetimi."""
     from ng_config import TRANS_CFG, load_trans_cfg, save_trans_cfg

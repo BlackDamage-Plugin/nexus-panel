@@ -8,6 +8,83 @@ import requests
 from typing import Optional
 from media_id.constants import *
 
+# ══════════════════════════════════════════════════════════════════════
+# FIX57: MEDIA CONTEXT ↔ ALTYAZI UYUŞMAZLIK KORUMASI
+# Kanıt (HAR analizi): Yu-Gi-Oh context'i + SAO (Kirito/Asuna) satırları
+# 48 istekte birlikte gitti; E21 çıktısında SAO sahneleri Yu-Gi-Oh
+# terimleriyle kirletildi. Yanlış bağlam, bağlam OLMAMASINDAN kötüdür.
+# Kural: altyazının özel isimleri meta karakterleriyle KESİŞMİYORSA
+# (ve meta karakter listesi doluysa) context düşer → context'siz çeviri.
+# ══════════════════════════════════════════════════════════════════════
+_CTX_STOPWORDS = frozenset(
+    "the a an and or but if then else when while of in on at to from by "
+    "with for as not no yes he she it they we you i me my your his her "
+    "our their this that these those what which who whom whose why how "
+    "all any both each few more most other some such only own same so "
+    "than too very can will just don dont re now here there out up down "
+    "over under again further once during before after above below between "
+    "into through about against".split()
+)
+
+
+def _subtitle_name_set(source_filepath: str) -> set:
+    """İngilizce altyazıdan güvenilir özel isim adayları çıkarır (küçük harfe indirgenmiş)."""
+    try:
+        with open(source_filepath, 'r', encoding='utf-8', errors='replace') as fh:
+            text = fh.read()
+    except Exception:
+        return set()
+    # Dialogue metinlerini al (basit): Dialogue: satırlarının son alanı
+    words = []
+    for line in text.splitlines():
+        if line.startswith('Dialogue:') and ',' in line:
+            # format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
+            parts = line.split(',', 9)
+            if len(parts) == 10:
+                words.extend(re.findall(r"[A-Z][a-zA-Z']{2,}", parts[9]))
+    if not words:
+        # Dialogue yoksa tüm metinden dene
+        words = re.findall(r"[A-Z][a-zA-Z']{2,}", text)
+    counts = {}
+    for w in words:
+        lw = w.lower()
+        if lw in _CTX_STOPWORDS or len(lw) < 3:
+            continue
+        counts[lw] = counts.get(lw, 0) + 1
+    # Güvenilir aday: en az 2 geçiş (tek seferlik cümle başı false positive'leri eler)
+    return {w for w, c in counts.items() if c >= 2}
+
+
+def _context_matches_subtitle(metadata: dict, source_filepath: str) -> bool:
+    """False → altyazının özel isimleri meta ile örtüşmüyor (yanlış context)."""
+    try:
+        chars = [str(c) for c in (metadata.get('characters') or [])]
+        if not chars:
+            return True  # meta karakter yok → kanıtlanamaz, context'i koru
+        sub_names = _subtitle_name_set(source_filepath)
+        if len(sub_names) < 2:
+            return True  # yeterli kanıt yok
+        meta_tokens = set()
+        for c in chars:
+            for tok in re.findall(r"[a-zA-Z']{2,}", c):
+                meta_tokens.add(tok.lower())
+        title = str(metadata.get('title') or '')
+        for tok in re.findall(r"[a-zA-Z']{3,}", title):
+            meta_tokens.add(tok.lower())
+        if not meta_tokens:
+            return True
+        # Kesişim: altyazı adı, meta token'larından birinin ÖN EKİ mi?
+        # (ör. meta "Rudeus Greyrat" ↔ altyazı "Rudeus")
+        for name in sub_names:
+            for mt in meta_tokens:
+                if name.startswith(mt) or mt.startswith(name):
+                    return True
+        # Hiç kesişim yok → altyazı başka esere ait
+        return False
+    except Exception:
+        return True  # guard hatası context'i asla düşürmesin
+
+
 def build_translation_context(metadata: dict, source_filepath: str = None,
                               media_type: str = None) -> str:
     """
@@ -19,6 +96,14 @@ def build_translation_context(metadata: dict, source_filepath: str = None,
     """
     if not metadata:
         return ""
+
+    # FIX57: Yanlış bağlam koruması — altyazı başka esere aitse context düşer.
+    # Sadece METIN altyazi dosyalarinda uygulanir (video binary'sinden yanlis
+    # ozel isim cikmasin; video path'inde guard pasif kalir).
+    if (source_filepath and os.path.isfile(source_filepath)
+            and source_filepath.lower().endswith(('.ass', '.ssa', '.srt', '.txt', '.sub', '.vtt'))):
+        if not _context_matches_subtitle(metadata, source_filepath):
+            return ""
 
     # Kaynak kalite analizi
     quality_info = None
@@ -91,6 +176,27 @@ def build_translation_context(metadata: dict, source_filepath: str = None,
     if genres:
         lines.append(f"GENRES: {', '.join(genres[:8])}")
 
+    # ── TERMİNOLOJİ SÖZLÜĞÜ: Anime + Film + Dizi için hepsi ──────────────────
+    # Kaynak: Fandom wiki + TVmaze + Franchise API (PotterDB/SWAPI) + Wikidata
+    # media_type yoksa metadata kaynağından tahmin et
+    _detected_media_type = media_type
+    if _detected_media_type is None:
+        _src = str(metadata.get("source", "")).lower()
+        _mtype_raw = str(metadata.get("type", "")).lower()
+        if any(s in _src for s in ("jikan", "mal", "anilist", "kitsu")):
+            _detected_media_type = "anime"
+        elif any(t in _mtype_raw for t in ("tv", "ova", "ona", "special", "manga")):
+            _detected_media_type = "anime"
+        elif "movie" in _mtype_raw:
+            _detected_media_type = "movie"
+        elif any(s in _src for s in ("tvmaze", "tmdb-tv", "tmdb_tv", "imdb")):
+            _detected_media_type = "series"
+        else:
+            _detected_media_type = "auto"
+
+    # FIX42: _detected_media_type BURADA tanımlı olmalı — eskiden karakter bloğundan
+    # SONRA tanımlanıyordu; NameError try/except ile yutuluyor ve offline karakter
+    # zenginleştirme (get_characters_for_title) HİÇ çalışmıyordu.
     # Karakterler — API'den gelen + AniDB lazy-load + Wikidata doğrulama
     chars = list(metadata.get("characters") or [])
     if _OFFLINE_DB_AVAILABLE:
@@ -169,23 +275,6 @@ def build_translation_context(metadata: dict, source_filepath: str = None,
             "in your Turkish translation. 'boku/ore/watashi' are Japanese for I/me - "
             "use Turkish 'Ben' or omit entirely. Translate MEANING, not style markers."
         )
-    # ── TERMİNOLOJİ SÖZLÜĞÜ: Anime + Film + Dizi için hepsi ──────────────────
-    # Kaynak: Fandom wiki + TVmaze + Franchise API (PotterDB/SWAPI) + Wikidata
-    # media_type yoksa metadata kaynağından tahmin et
-    _detected_media_type = media_type
-    if _detected_media_type is None:
-        _src = str(metadata.get("source", "")).lower()
-        _mtype_raw = str(metadata.get("type", "")).lower()
-        if any(s in _src for s in ("jikan", "mal", "anilist", "kitsu")):
-            _detected_media_type = "anime"
-        elif any(t in _mtype_raw for t in ("tv", "ova", "ona", "special", "manga")):
-            _detected_media_type = "anime"
-        elif "movie" in _mtype_raw:
-            _detected_media_type = "movie"
-        elif any(s in _src for s in ("tvmaze", "tmdb-tv", "tmdb_tv", "imdb")):
-            _detected_media_type = "series"
-        else:
-            _detected_media_type = "auto"
 
     # Başlığı temizle: dosya adı kalıplarını soy
     import re as _re2
@@ -303,7 +392,9 @@ if __name__ == '__main__':
     for f in test_files:
         title = _clean_title(os.path.splitext(os.path.basename(f))[0])
         print(f"\nDosya : {f[:60]}")
-        from media_identifier import identify_from_file, build_translation_context
+        # FIX42: media_identifier modülü yok (ad değişti) — gerçek paketten import
+        from media_id.fetcher import identify_from_file
+        from media_id.quality import build_translation_context
         _media_meta = identify_from_file(f)
         if _media_meta:
             ctx = build_translation_context(_media_meta, source_filepath=f)

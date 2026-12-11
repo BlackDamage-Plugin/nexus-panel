@@ -62,11 +62,15 @@ if sys.platform == 'win32':
 
 if getattr(sys, 'frozen', False):
     _SCRIPT_DIR = os.path.dirname(sys.executable)
+    _CONFIG_DIR  = _SCRIPT_DIR
 else:
     _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+    # FIX39: translator_config.json repo KÖK'ünde (GUI sayfaları oraya yazar);
+    # media_id/ altında hiç yoktu → media_sources/tmdb_api_key anahtarları hiç okunmuyordu.
+    _CONFIG_DIR  = os.path.dirname(_SCRIPT_DIR)
 
 CACHE_FILE    = os.path.join(_SCRIPT_DIR, "anime_context_cache.json")
-CONFIG_FILE   = os.path.join(_SCRIPT_DIR, "translator_config.json")
+CONFIG_FILE   = os.path.join(_CONFIG_DIR, "translator_config.json")
 CACHE_TTL_DAYS = 7          # Kaç gün cache geçerli
 REQUEST_TIMEOUT = 10        # API zaman aşımı (saniye)
 REQUEST_DELAY   = 0.4       # API'lar arası bekleme (rate limit koruması, saniye)

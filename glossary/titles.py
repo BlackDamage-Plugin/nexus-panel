@@ -18,6 +18,12 @@ from typing import Optional, Dict, List, Tuple
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
 
+# FIX40: Bu modül _JIKAN_BASE/_JIKAN_DISK_DIR/_TITLES_DISK_TTL/REQUEST_TIMEOUT/HEADERS
+# kullanıyordu ama hiç import etmiyordu → _jikan_get_all_titles ilk satırda NameError,
+# slug.py'deki başlık çözümü (95-107) sessizce/çökerek çalışıyordu.
+from glossary.models import REQUEST_TIMEOUT, HEADERS
+from glossary.characters import _JIKAN_BASE, _JIKAN_DISK_DIR, _TITLES_DISK_TTL
+
 
 
 def _jikan_get_all_titles(query: str, verbose: bool = False) -> List[str]:
@@ -241,7 +247,8 @@ def _tmdb_get_canonical_title(query: str, is_movie: bool = False, verbose: bool 
     titles: List[str] = []
     tmdb_key = ''
     try:
-        _cfg = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'translator_config.json')
+        # FIX39: config repo KÖK'ünde (GUI oraya yazar) — glossary/ altı değil
+        _cfg = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'translator_config.json')
         if os.path.exists(_cfg):
             tmdb_key = json.load(open(_cfg, encoding='utf-8')).get('tmdb_api_key', '')
     except Exception:

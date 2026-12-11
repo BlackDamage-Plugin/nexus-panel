@@ -62,6 +62,8 @@ def _get_canonical_anime_title(query: str, media_type: str = 'auto', verbose: bo
     if query_key in _CANONICAL_TITLE_CACHE:
         return _CANONICAL_TITLE_CACHE[query_key]
 
+    # FIX37: resolver ile döngüsel import var (resolver → cache) → fonksiyon içinde lazy import.
+    from glossary.resolver import resolve_media_details
     details = resolve_media_details(query_clean, media_type, verbose)
     canon = details['titles'][0] if details['titles'] else query_clean
     

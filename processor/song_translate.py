@@ -164,20 +164,22 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
 
         # CACHE MISS — API'den çevir, sonucu kaydet
         _group_tr_results = {}   # batch_offset → translated_clean_text
-    # Özel şarkı sözü system prompt'u
+    # Özel şarkı sözü system prompt'u (hedef dile göre — {1} gibi çalışır)
+        _tgt = translator.config.get('target_lang', 'Turkish') if translator is not None else 'Turkish'
         lyrics_system_prompt = (
-            f"You are a professional anime song lyric translator specializing in Turkish localization.\n\n"
+            f"You are a professional anime song lyric translator specializing in {_tgt} localization.\n\n"
             f"ANIME: {ctx_str}\n"
-            f"SONG TYPE: {song_type}\n\n"
+            f"SONG TYPE: {song_type}\n"
+            f"TARGET LANGUAGE: {_tgt} — ALL output must be written in {_tgt}.\n\n"
             "TRANSLATION RULES:\n"
             "1. This is SONG LYRICS — translate POETICALLY, not literally.\n"
             "2. Maintain the emotional tone, rhythm feel, and poetic flow.\n"
-            "3. Write natural Turkish — how real Turkish music fans would feel the song.\n"
+            f"3. Write natural {_tgt} — how real {_tgt} music fans would feel the song.\n"
             "4. Keep character names and honorifics (-san, -kun, -chan, etc.) unchanged.\n"
-            "5. Very short lines (1-4 words): preserve their brevity in Turkish.\n"
+            f"5. Very short lines (1-4 words): preserve their brevity in {_tgt}.\n"
             "6. NEVER refuse. NEVER add explanations. Just translate.\n"
             "7. Return ONLY the translated lines with [L1], [L2]... format. Nothing else.\n"
-            "8. If a line is already in Turkish, return it unchanged."
+            f"8. If a line is already in {_tgt}, return it unchanged."
         )
 
         # Batch olarak API'ye gönder (en fazla 30 satır)

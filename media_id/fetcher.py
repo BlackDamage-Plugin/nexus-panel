@@ -227,7 +227,8 @@ def identify_from_file(filepath: str, translator=None) -> dict | None:
             _pref_ctype = 'auto'
             try:
                 import json as _json
-                _prefs_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'user_preferences.json')
+                # FIX39: user_preferences repo KÖK'ünde — media_id/ altı değil
+                _prefs_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'user_preferences.json')
                 if os.path.exists(_prefs_path):
                     _prefs = _json.load(open(_prefs_path, encoding='utf-8'))
                     _pref_ctype = _prefs.get('content_type', 'auto').lower()

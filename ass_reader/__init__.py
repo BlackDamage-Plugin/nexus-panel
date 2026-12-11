@@ -1,29 +1,41 @@
 """
-_vendor/__init__.py
-===================
-Projeye gömülü (vendored) kütüphane paketi.
+ass_reader/__init__.py
+======================
+ASS okuma paketi public API.
 
-İçerik:
-  _vendor/pysubs2/         — pysubs2 v1.8.1  (tkarabela/pysubs2)
-  _vendor/pyonfx/          — PyonFX v0.11.0  (CoffeeStraw/PyonFX)
-  _vendor/ass_tag_parser/  — ass_tag_parser v2.4.1 (bubblesub/ass_tag_parser)
-
-Bu __init__.py import edilmeden ÖNCE _vendor dizini sys.path'e eklenir.
-Bunun için ass_vendor_setup.py'yi en başta import edin:
-
-    import ass_vendor_setup  # en üst satırda bir kez
-
-Veya doğrudan:
-    from _vendor import pysubs2, pyonfx, ass_tag_parser
+FIX29: Bu dosya yanlışlıkla _vendor/__init__.py içeriğiyle değiştirilmişti
+(vendor docstring'i) → `from ass_file_reader import build_structured_events_pysubs2`
+ImportError veriyordu → pipeline her dosyada gizlice LEGACY split(',',9)
+fallback'ine düşüyordu; pysubs2 yolu, KaraPre, validate_script_info ve
+write_language_header HİÇ ÇALIŞMIYORDU.
 """
-import sys
-import os
+import ass_vendor_setup  # noqa
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
-_PARENT = os.path.dirname(_HERE)
+from ass_reader.reader import (
+    ASSFileReader,
+    detect_line_type,
+    is_karaoke_line,
+    actor_line_hints,
+    get_plain_text,
+    _color_to_ass,
+)
+from ass_reader.pysubs_utils import (
+    build_structured_events_pysubs2,
+    pysubs2_event_to_parts,
+    pysubs2_save_from_structured,
+    load_ass,
+    quick_event_stats,
+    validate_script_info,
+    analyze_margin_positioning,
+    write_language_header,
+    analyze_fonts,
+)
 
-# _vendor dizinini path'e ekle (pip install olmaksızın erişmek için)
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
-if _PARENT not in sys.path:
-    sys.path.insert(0, _PARENT)
+__all__ = [
+    'ASSFileReader',
+    'detect_line_type', 'is_karaoke_line', 'actor_line_hints', 'get_plain_text',
+    'build_structured_events_pysubs2', 'pysubs2_event_to_parts',
+    'pysubs2_save_from_structured', 'load_ass', 'quick_event_stats',
+    'validate_script_info', 'analyze_margin_positioning',
+    'write_language_header', 'analyze_fonts',
+]
