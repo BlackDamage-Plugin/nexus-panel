@@ -23,6 +23,10 @@ TIMEOUT = (3, 7)
 class CatalogError(RuntimeError):
     """The catalog cannot currently establish which models are usable."""
 
+    def __init__(self, message: str, *, status: int | None = None):
+        super().__init__(message)
+        self.status = status  # numeric only; never include a response body
+
 
 @dataclass(frozen=True)
 class ModelCatalog:
@@ -158,7 +162,15 @@ def preparation_routes(prefs: dict, config: dict | None = None) -> tuple[str, ..
 def verify_choice(model: str, provider: str, config: dict,
                   keys_path: str | Path) -> None:
     """Fail before publishing if a selected provider no longer advertises it."""
-    catalog = fetch_catalog(provider, config, keys_path)
+    try:
+        catalog = fetch_catalog(provider, config, keys_path)
+    except CatalogError as exc:
+        if provider == 'antigravity' and exc.status is not None:
+            # A worker's /v1/models 403/429 is an actual proxy refusal, not
+            # a reason to retry with a different account or silently reroute.
+            from provider_guard import stop_for_status
+            stop_for_status(provider, exc.status, stage='translation')
+        raise
     if provider == "openrouter" and catalog.scope == "public":
         raise CatalogError("OpenRouter çevirisi için api_keys.txt dosyasına API key ekleyin")
     if model not in catalog.models:
@@ -168,9 +180,15 @@ def verify_choice(model: str, provider: str, config: dict,
 def auxiliary_model(provider: str, prefs: dict, config: dict,
                     keys_path: str | Path) -> str | None:
     """Select a live model for termbase/media helpers (or skip optional AI)."""
+    if provider == "antigravity":
+        from provider_guard import require_provider
+        require_provider(provider)
     try:
         catalog = fetch_catalog(provider, config, keys_path)
-    except CatalogError:
+    except CatalogError as exc:
+        if provider == "antigravity" and exc.status is not None:
+            from provider_guard import stop_for_status
+            stop_for_status(provider, exc.status, stage="other")
         return None
     if provider == "openrouter" and catalog.scope != "account":
         return None
@@ -303,7 +321,8 @@ def fetch_catalog(provider: str, config: dict, keys_path: str | Path = "api_keys
     try:
         response = requests.get(url, headers=headers, params=params, timeout=TIMEOUT)
         if response.status_code != 200:
-            raise CatalogError(f"{provider} model kataloğu: HTTP {response.status_code}")
+            raise CatalogError(f"{provider} model kataloğu: HTTP {response.status_code}",
+                               status=response.status_code)
         models = _parse_models(response.json(), provider)
     except (requests.RequestException, ValueError) as exc:
         # Exception text/response bodies could contain URLs, tokens or headers.

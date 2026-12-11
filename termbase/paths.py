@@ -6,6 +6,7 @@ Yol ve API yardımcıları.
 import os, re, json, time, threading
 from typing import Optional, List
 from nexus_diagnostics import record, record_provider_exception
+from provider_guard import ProviderHalt, provider_halted, provider_post
 
 """
 termbase_manager.py — Terim Tabanı Yöneticisi
@@ -207,7 +208,7 @@ def _make_keymanager():
         km = KeyManager()
         return km
     except Exception as e:
-        print(f'[Termbase] KeyManager import hatasi: {e}')
+        print(f'[Termbase] KeyManager import hatasi ({type(e).__name__}); ayrıntılar gizli')
         return None
 
 
@@ -256,7 +257,13 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
 
     # 3. API Çağrı Fonksiyonları
     def _try_antigravity():
-        ag_id = auxiliary_model('antigravity', _pref_data, _tcfg, keys_path)
+        if provider_halted('antigravity'):
+            return None
+        try:
+            ag_id = auxiliary_model('antigravity', _pref_data, _tcfg, keys_path)
+        except ProviderHalt as exc:
+            print(f'[Termbase] {exc}')
+            return None
         if not _ag_url or not ag_id:
             record("provider_unavailable", stage="termbase", provider="antigravity")
             print('[Termbase] Canlı AG proxy modeli bulunamadı.')
@@ -267,8 +274,8 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
             headers = {'Content-Type': 'application/json'}
             if _ag_key:
                 headers['Authorization'] = f'Bearer {_ag_key}'
-            r_ag = requests.post(
-                _ag_url,
+            r_ag = provider_post(
+                'antigravity', _ag_url, stage='termbase',
                 headers=headers,
                 json={
                     'model': ag_model_name,
@@ -288,9 +295,11 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
                 record("provider_http_error", stage="termbase", provider="antigravity",
                        status=r_ag.status_code)
             print(f'[Termbase] Antigravity HTTP {r_ag.status_code}')
+        except ProviderHalt as exc:
+            print(f'[Termbase] {exc}')  # Status only; guard journaled it once.
         except Exception as e:
             record_provider_exception(e, stage="termbase", provider="antigravity")
-            print(f'[Termbase] Antigravity baglanti hatasi: {e}')
+            print(f'[Termbase] Antigravity baglanti hatasi ({type(e).__name__}); ayrıntılar gizli')
         return None
 
     def _try_keymanager():
@@ -337,7 +346,7 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
             try:
                 if is_google:
                     url = f'https://generativelanguage.googleapis.com/v1beta/models/{model_gg}:generateContent?key={key}'
-                    r = requests.post(url,
+                    r = provider_post('google', url, stage='termbase',
                         headers={'Content-Type': 'application/json'},
                         json={
                             'contents': [{'parts': [{'text': prompt}]}],
@@ -389,10 +398,13 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
                     print(f'[Termbase] HTTP {sc} — key atlandi ({tries}/{max_tries}).')
                     if _key_switch_delay > 0 and tries < max_tries:
                         time.sleep(_key_switch_delay)
+            except ProviderHalt as exc:
+                print(f'[Termbase] {exc}')
+                return None  # Do not try another key after Google's denial.
             except Exception as e:
                 record_provider_exception(e, stage="termbase",
                                           provider="google" if is_google else "openrouter")
-                print(f'[Termbase] API hatası ({tries}/{max_tries}): {e}')
+                print(f'[Termbase] API hatası ({tries}/{max_tries}, {type(e).__name__}); ayrıntılar gizli')
                 if _key_switch_delay > 0 and tries < max_tries:
                     time.sleep(_key_switch_delay)
         return None
@@ -401,6 +413,8 @@ def _call_api_with_keymanager(prompt: str, km=None) -> Optional[str]:
     for route in routes:
         print(f'[Termbase] Yonlendirme: {route} deneniyor.')
         res = _try_antigravity() if route == 'antigravity' else _try_keymanager()
+        if route == 'antigravity' and provider_halted('antigravity'):
+            return None  # Explicit access/quota denial is not a fallback trigger.
         if res:
             return res
     if routes == ('antigravity',):

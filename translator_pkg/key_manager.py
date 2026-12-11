@@ -16,6 +16,7 @@ import requests
 import re
 from colorama import Fore, Style
 import settings
+from nexus_diagnostics import record
 
 # ASS Tag Referans — junk satir onleme (son savunma katmani)
 try:
@@ -166,7 +167,8 @@ class KeyManager:
                 print(f"{Fore.YELLOW}[!] api_keys.txt boş!{Style.RESET_ALL}")
                 
         except Exception as e:
-            print(f"{Fore.RED}[!] Key yükleme hatası: {e}{Style.RESET_ALL}")
+            record("worker_error", level="WARNING", stage="translation", exc=e)
+            print(f"{Fore.RED}[!] Key yükleme hatası ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
     def load_status(self):
         if os.path.exists(STATUS_FILE):
@@ -250,7 +252,7 @@ class KeyManager:
         Only call this for REAL credit exhaustion (401 invalid / confirmed no credit).
         For model daily limits, use rotate_key() instead.
         """
-        print(f"{Fore.YELLOW}   [!] Key kaldiriliyor [{reason}]: {key[:25]}...{Style.RESET_ALL}")
+        print(f"{Fore.YELLOW}   [!] Key kaldiriliyor [{reason}] (değeri gizli){Style.RESET_ALL}")
         
         # 1. Log to exhausted file
         try:
@@ -260,7 +262,8 @@ class KeyManager:
                 f.write(f"{key}\n")  # Sadece key (timestamp yorum satiri yapiyordu)
             print(f"{Fore.GREEN}   [OK] exhausted_api_keys.txt'ye eklendi{Style.RESET_ALL}")
         except Exception as e:
-            print(f"{Fore.RED}[!] Exhausted log yazılamadı: {e}{Style.RESET_ALL}")
+            record("worker_error", level="WARNING", stage="translation", exc=e)
+            print(f"{Fore.RED}[!] Exhausted log yazılamadı ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
         
         # 2. REMOVE from api_keys.txt
         try:
@@ -277,7 +280,8 @@ class KeyManager:
             self.keys = updated_keys
             
         except Exception as e:
-            print(f"{Fore.RED}[!] Key silinemedi: {e}{Style.RESET_ALL}")
+            record("worker_error", level="WARNING", stage="translation", exc=e)
+            print(f"{Fore.RED}[!] Key silinemedi ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
     def mark_rate_limited(self, key: str):
         """429 alan keyi gecici cooldown listesine ekle.

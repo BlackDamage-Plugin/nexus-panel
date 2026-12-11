@@ -5,6 +5,7 @@ consolidate, pre_translate vb.
 """
 import os, re, json, time, threading, datetime
 from typing import Optional, List
+from nexus_diagnostics import record
 from termbase.paths import (
     TERMBASE_DIR, TERMBASE_TTL, _CAT_LABELS, _CAT_SHORT,
     _split_title_season, _base_path, _chars_path, _build_prompt,
@@ -121,8 +122,9 @@ def consolidate_termbase_files(verbose: bool = True) -> None:
                 if verbose:
                     print(f"[Termbase Consolidation] Merged and deleted redundant base file: {fname}")
         except Exception as e:
+            record("worker_error", level="WARNING", stage="termbase", exc=e)
             if verbose:
-                print(f"[Termbase Consolidation] Error merging {fname}: {e}")
+                print(f"[Termbase Consolidation] Error merging ({type(e).__name__}); details hidden")
 
     # Process character files — hepsini franchise başına TEK _chars.json'a birleştir
     char_files = [f for f in os.listdir(TERMBASE_DIR) if f.endswith('_chars.json')]
@@ -189,8 +191,9 @@ def consolidate_termbase_files(verbose: bool = True) -> None:
                 if verbose:
                     print(f"[Termbase Consolidation] {added} karakter eklendi, redundant silindi: {fname}")
         except Exception as e:
+            record("worker_error", level="WARNING", stage="termbase", exc=e)
             if verbose:
-                print(f"[Termbase Consolidation] Chars merge hatası {fname}: {e}")
+                print(f"[Termbase Consolidation] Chars merge hatası ({type(e).__name__}); ayrıntılar gizli")
 
     # General cleanup: delete any json file in TERMBASE_DIR that has 0 terms or 0 characters
     for fname in os.listdir(TERMBASE_DIR):
@@ -302,8 +305,9 @@ def pre_translate_terms(
                     if all_terms.get(cat):
                         terms_by_cat[cat] = all_terms[cat]
         except Exception as e:
+            record("worker_error", level="WARNING", stage="termbase", exc=e)
             if verbose:
-                print(f'[Termbase] Fandom hatasi: {e}')
+                print(f'[Termbase] Fandom hatasi ({type(e).__name__}); ayrıntılar gizli')
             try:
                 from fandom_glossary import build_glossary
                 entry = build_glossary(anime_title, verbose=False, season_num=season_num, media_type=media_type)
@@ -378,8 +382,9 @@ def pre_translate_terms(
                 if verbose and ov_applied:
                     print(f'[Termbase] {ov_applied} manuel override uygulandı.')
             except Exception as e:
+                record("worker_error", level="WARNING", stage="termbase", exc=e)
                 if verbose:
-                    print(f'[Termbase] Override okuma hatası: {e}')
+                    print(f'[Termbase] Override okuma hatası ({type(e).__name__}); ayrıntılar gizli')
 
         # Base'i kaydet (Clean franchise title'ı meta.anime olarak kullan)
         try:
@@ -405,8 +410,9 @@ def pre_translate_terms(
                     if verbose:
                         print(f'[Termbase] Boş base dosyası silindi: {os.path.basename(base_path)}')
         except Exception as e:
+            record("worker_error", level="WARNING", stage="termbase", exc=e)
             if verbose:
-                print(f'[Termbase] Base kayit hatasi: {e}')
+                print(f'[Termbase] Base kayit hatasi ({type(e).__name__}); ayrıntılar gizli')
 
     # ── 2. KARAKTERLER — franchise başına TEK dosyaya merge ────────────────────
     # a) Mevcut karakter dosyasını oku
@@ -445,8 +451,9 @@ def pre_translate_terms(
                         print(f'[Termbase] Fandom cache: {len(new_chars_raw)} karakter')
                     break
     except Exception as e:
+        record("worker_error", level="WARNING", stage="termbase", exc=e)
         if verbose:
-            print(f'[Termbase] Karakter cekme hatasi: {e}')
+            print(f'[Termbase] Karakter cekme hatasi ({type(e).__name__}); ayrıntılar gizli')
 
     # c) Sadece EKSİK karakterleri mevcut listeye ekle
     added = 0
@@ -481,8 +488,9 @@ def pre_translate_terms(
             if verbose:
                 print(f'[Termbase] Karakter dosyası güncellendi: {len(chars_as_is)} → {os.path.basename(chars_path)}')
         except Exception as e:
+            record("worker_error", level="WARNING", stage="termbase", exc=e)
             if verbose:
-                print(f'[Termbase] Karakter kayit hatasi: {e}')
+                print(f'[Termbase] Karakter kayit hatasi ({type(e).__name__}); ayrıntılar gizli')
     else:
         try:
             if os.path.exists(chars_path):

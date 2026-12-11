@@ -11,6 +11,7 @@ from ng_config import (
     API_FILE, EX_FILE, PREFS_FILE, TRANS_CFG, PARENT_DIR, BASE_DIR
 )
 from pages.helpers import get_prefs, state, nbtn
+from nexus_diagnostics import record
 
 def build_settings():
     prefs = get_prefs()
@@ -231,7 +232,8 @@ def build_settings():
                             else:
                                 ui.notify("Tükenmiş anahtar yok", type="info")
                         except Exception as e:
-                            ui.notify(f"Hata: {e}", type="negative")
+                            record("worker_error", level="WARNING", stage="ui", exc=e)
+                            ui.notify("Anahtar işlemi başarısız (ayrıntılar gizli).", type="negative")
 
                     nbtn("➕ Ekle",                  click=add_key,         size="sm")
                     nbtn("🔄 Tükenmişleri Sıfırla", click=reset_exhausted, size="sm", variant="ghost")

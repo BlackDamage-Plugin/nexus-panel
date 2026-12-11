@@ -12,6 +12,7 @@ import re
 import tempfile
 
 from subtitle_safety import protect_inline
+from provider_guard import ProviderHalt, require_translator
 
 
 # Treat CRLF as one newline; never split a block at a *single* CRLF.
@@ -101,6 +102,7 @@ def translate_document(source_path: str, target_path: str, translator, *,
     """
     if max_lines < 1 or max_bytes < 1:
         raise ValueError('Batch limits must be positive')
+    require_translator(translator)
     source_ext = os.path.splitext(source_path)[1].lower()
     target_ext = os.path.splitext(target_path)[1].lower()
     if source_ext not in ('.srt', '.vtt') or source_ext != target_ext:
@@ -158,6 +160,8 @@ def translate_document(source_path: str, target_path: str, translator, *,
         rows = [row[3] for row in batch]
         try:
             translated = translator.translate_batch(rows)
+        except ProviderHalt:
+            raise  # A provider denial is not an incomplete cue response.
         except Exception:
             translated = None
         if isinstance(translated, list) and len(translated) == len(rows):
@@ -203,6 +207,9 @@ def translate_document(source_path: str, target_path: str, translator, *,
     if require_translation and pending and not stats['translated']:
         raise SubtitleDocumentError('No safe cue translation; fail-safe left the output untouched')
 
+    # A batch adapter might have swallowed a stop signal; protect the atomic
+    # publication boundary even when require_translation=False.
+    require_translator(translator)
     result_text = ''.join(''.join(lines) + blocks[idx][1] for idx, lines in enumerate(updated))
     try:
         result_bytes = bom + result_text.encode(encoding)

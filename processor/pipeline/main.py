@@ -13,8 +13,11 @@ from subtitle_safety import (protect_inline as _protect_inline,
                              same_control_spans as _same_control_spans,
                              control_spans as _control_spans,
                              visible_text as _visible_text)
-from subtitle_document import translate_document as _translate_document
+from subtitle_document import (SubtitleDocumentError,
+                               translate_document as _translate_document)
 from ass_lossless_writer import save_ass_keeping_source as _save_ass_keeping_source
+from provider_guard import ProviderHalt, require_translator
+from nexus_diagnostics import record
 
 # ── Processor alt modüllerini içe al ──────────────────────────────────────
 try:
@@ -115,6 +118,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         output_path = filepath
     
     try:
+        if prefs.get('translate', True):
+            require_translator(translator)
         _input_ext = os.path.splitext(filepath)[1].lower()
         if _input_ext not in ('.ass', '.ssa', '.srt', '.vtt'):
             return {'success': False, 'error':
@@ -224,11 +229,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 from ass_file_reader import validate_script_info as _vsinfo
                 _si_result = _vsinfo(_ass_reader)
                 if _si_result['errors']:
-                    for _err in _si_result['errors']:
-                        print(f"{Fore.RED}   [ScriptInfo] HATA: {_err}{Style.RESET_ALL}")
+                    print(f"{Fore.RED}   [ScriptInfo] {len(_si_result['errors'])} header hatası "
+                          f"(değerler gizli){Style.RESET_ALL}")
                 if _si_result['warnings']:
-                    for _wrn in _si_result['warnings']:
-                        print(f"{Fore.YELLOW}   [ScriptInfo] Uyari: {_wrn}{Style.RESET_ALL}")
+                    print(f"{Fore.YELLOW}   [ScriptInfo] {len(_si_result['warnings'])} header uyarısı "
+                          f"(değerler gizli){Style.RESET_ALL}")
                 # WrapStyle=2 → auto_split bu dosyada devre dışı bırakılmalı
                 _wrap = _si_result['info_snapshot'].get('WrapStyle', '')
                 if str(_wrap).strip() == '2':
@@ -244,8 +249,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
         except Exception as _pe:
             # Comma splitting cannot prove field/style/timing preservation.
-            # Fail closed rather than quietly using the lossy legacy parser.
-            return {'success': False, 'error': f'ASS/SSA parse failed; input untouched: {_pe}'}
+            # Fail closed without copying input-derived details into stdout.
+            record("worker_error", stage="translation", exc=_pe)
+            return {'success': False, 'error': 'ASS/SSA parse failed; input untouched'}
 
         # Check the parser against ALL source rows, their order and fixed-format
         # fields before creating a provider or sending any subtitle text. The
@@ -265,8 +271,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             )
             _source_signatures = _preflight['source_signatures']
         except Exception as _preflight_error:
+            record("worker_error", stage="translation", exc=_preflight_error)
             return {'success': False,
-                    'error': f'ASS/SSA structure preflight failed; no subtitle text sent: {_preflight_error}'}
+                    'error': 'ASS/SSA structure preflight failed; no subtitle text sent'}
 
         # A lossy split-on-comma fallback is deliberately not used.
         # Translator initialization
@@ -283,7 +290,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 print(f"{Fore.YELLOW}   [ZORLA ÇEVİR] Cache devre dışı - Her satır yeniden çevrilecek{Style.RESET_ALL}")
                 try:
                     from notif_bus import push_notif as _pn
-                    _pn('Zorla Cevir: cache devre disi - her satir yeniden cevriliyor', 'warning')
+                    _pn('force_translation', 'warning')
                 except Exception: pass
 
             # ── HStream İndirici Modu ─────────────────────────────────────────
@@ -295,7 +302,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     translator.set_hstream_mode(True)
                     print(f"{Fore.CYAN}   [HStream] Prompt optimizasyonu aktif — gereksiz bağlam verileri devre dışı{Style.RESET_ALL}")
                 except Exception as _hm_err:
-                    print(f"{Fore.YELLOW}   [HStream] set_hstream_mode hatası: {_hm_err}{Style.RESET_ALL}")
+                    record("worker_error", level="WARNING", stage="translation", exc=_hm_err)
+                    print(f"{Fore.YELLOW}   [HStream] set_hstream_mode hatası ({type(_hm_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
             # ─────────────────────────────────────────────────────────────────
 
         structured_events = []
@@ -505,7 +513,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     _credit_counts[_key] = _credit_counts.get(_key, 0) + 1
                     if _key not in _credit_seen:
                         _credit_seen.add(_key)
-                        print(f"Deleting Line (Credit): '{clean_text_no_tags[:80]}'")
+                        print("Deleting Line (Credit); içerik gizli")
                     _fn._credit_seen   = _credit_seen
                     _fn._credit_counts = _credit_counts
                     continue
@@ -567,7 +575,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 _bs_key  = f"BANNER:{style_name}"
                 if _bs_key not in _bs_seen:
                     _bs_seen.add(_bs_key)
-                    print(f"[Skip] Banner/Scroll efekti: credits satiri atlanıyor '{clean_text_no_tags[:40]}'")
+                    print("[Skip] Banner/Scroll efekti: credits satiri atlanıyor (içerik gizli)")
                 _fn._banner_seen = _bs_seen
                 structured_events.append({
                     "line": line, "parts": parts,
@@ -635,7 +643,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     _cpr_key = f"CPR:{_raw_no_tags_strip[:30]}"
                     if _cpr_key not in _cpr_seen:
                         _cpr_seen.add(_cpr_key)
-                        print(f"[Skip] Copyright/telif satiri atlandi: '{_raw_no_tags_strip[:50]}'")
+                        print("[Skip] Copyright/telif satiri atlandi (içerik gizli)")
                     _fn2._cpr_seen = _cpr_seen
 
             # Regex for "m X Y", "l X Y", "b X Y" sequences common in ASS drawings
@@ -856,7 +864,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         _rk = f"ROMAJI:{style_name}"
                         if _rk not in _seen:
                             _seen.add(_rk)
-                            print(f"[Skip] Romaji/şarkı satırı atlanıyor: '{clean_text_no_tags[:30]}'")
+                            print("[Skip] Romaji/şarkı satırı atlanıyor (içerik gizli)")
                         _fn._skip_seen = _seen
                 # Diyalog stili ve force_no_style=False → romaji kontrolü YOK → her zaman çeviri
 
@@ -929,7 +937,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         print(f"{Fore.CYAN}   [*] Toplam Satır: {len(structured_events)}, Çevrilecek: {total_dialogues}{Style.RESET_ALL}")
         try:
             from notif_bus import push_notif as _pn
-            _pn(f'Analiz tamam: {len(structured_events)} satir, {total_dialogues} cevirilecek', 'info')
+            _pn('analysis_done', 'info')
         except Exception: pass
 
         # Signs satırlarını raporla
@@ -938,7 +946,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             print(f"{Fore.CYAN}   [Signs] {_sign_count} ekran yazısı (Signs stili) tespit edildi → kısa/literal mod.{Style.RESET_ALL}")
             try:
                 from notif_bus import push_notif as _pn
-                _pn(f'Signs: {_sign_count} ekran yazisi tespit edildi - kisaltilmis cevirisi mod', 'info')
+                _pn('signs_found', 'info')
             except Exception: pass
 
         total_dialogues = len(structured_events)
@@ -995,13 +1003,13 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     _ev['skip_translation'] = False
                     _ev.pop('reason', None)
                     _collision_rescued += 1
-                    print(f"{Fore.CYAN}   [TimestampFix] Kurtarilan katman: '{_ev_raw[:55]}'{Style.RESET_ALL}")
+                    print(f"{Fore.CYAN}   [TimestampFix] Kurtarilan katman (içerik gizli){Style.RESET_ALL}")
 
         if _collision_rescued > 0:
             print(f"{Fore.GREEN}   [TimestampFix] {_collision_rescued} cift-katman EN satiri cevriye alindi.{Style.RESET_ALL}")
             try:
                 from notif_bus import push_notif as _pn
-                _pn(f'TimestampFix: {_collision_rescued} cift-katman EN satir kurtarildi', 'positive')
+                _pn('timestamp_fix', 'positive')
             except Exception: pass
         # ══════════════════════════════════════════════════════════════
 
@@ -1030,7 +1038,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         print(f"{Fore.CYAN}   [FuzzyCache] {len(_rfuzz_key_index)} key index yuklendi — fuzzy TM aktif{Style.RESET_ALL}")
                         try:
                             from notif_bus import push_notif as _pn
-                            _pn(f'FuzzyCache: {len(_rfuzz_key_index)} anahtar yuklendi - akilli onbellek aktif', 'info')
+                            _pn('fuzzy_cache', 'info')
                         except Exception: pass
                 except Exception:
                     _rfuzz_key_index = []
@@ -1150,7 +1158,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 print(f"{Fore.GREEN}   [Glossary] '{_gloss_title}' → {_term_count} terim (rapor){Style.RESET_ALL}")
                                 try:
                                     from notif_bus import push_notif as _pn
-                                    _pn(f'📚 {_gloss_title}: {_term_count} terim yüklendi', 'positive', 4000)
+                                    _pn('glossary_loaded', 'positive', 4000)
                                 except Exception: pass
 
                                 # Retry word set (mevcut mantık korunuyor)
@@ -1235,8 +1243,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                     print(f"{Fore.GREEN}   [PATF] {_n_active} aktif terim → "
                                           f"batch inject filtrelenecek{Style.RESET_ALL}")
                             except Exception as _patf_err:
-                                print(f"{Fore.YELLOW}   [PATF] Hata (fallback mevcut mantık): "
-                                      f"{_patf_err}{Style.RESET_ALL}")
+                                record("worker_error", level="WARNING", stage="termbase", exc=_patf_err)
+                                print(f"{Fore.YELLOW}   [PATF] Hata (fallback mevcut mantık, "
+                                      f"{type(_patf_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
                             # Guard'ı kapat → sonraki dosyalarda bu blok çalışmaz
                             prefs['_glossary_initialized'] = True
@@ -1256,8 +1265,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             print(f"{Fore.LIGHTBLACK_EX}   [Glossary] ⚡ Zaten yüklendi "
                                   f"({_n_active} aktif terim) — atlandı.{Style.RESET_ALL}")
 
+                except ProviderHalt:
+                    raise
                 except Exception as _tb_exc:
-                    print(f"{Fore.YELLOW}   [Termbase] Hata (fallback Fandom): {_tb_exc}{Style.RESET_ALL}")
+                    require_translator(translator)  # No optional fallback after 4xx.
+                    print(f"{Fore.YELLOW}   [Termbase] Hata (fallback Fandom, {type(_tb_exc).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
                     # Fallback: eski Fandom-only yöntemi (sadece bir kez)
                     if not prefs.get('_glossary_initialized'):
                         try:
@@ -1282,6 +1294,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
 
 
+
+            # Optional Termbase/Fandom calls can swallow a proxy denial while
+            # keeping the local data. Stop *before* any episode work or subtitle
+            # requests; the final publication guard remains the last defense.
+            require_translator(translator)
 
             # ── BÖLÜMLER ARASI BAĞLAM (Cross-Episode Context) ────────────────────
             # Önceki bölümün son çevrilen satırlarını sliding window'a yükle.
@@ -1350,7 +1367,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                       f"({len(_unique_events)} unique metin çevrilecek){Style.RESET_ALL}")
                 try:
                     from notif_bus import push_notif as _pn
-                    _pn(f'DEDUP: {_dedup_saved} tekrar atlandi, {len(_unique_events)} unique cevirilecek', 'info')
+                    _pn('dedup', 'info')
                 except Exception: pass
             _report.set_dedup_saved(_dedup_saved)
 
@@ -1365,7 +1382,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             print(f"{Fore.CYAN}   [*] Batch Modu: BYTE BAZLI (Max {max_bytes} byte / Max {_ui_batch_size} satır/batch){Style.RESET_ALL}")
             try:
                 from notif_bus import push_notif as _pn
-                _pn(f'Batch modu: max {max_bytes}B / {_ui_batch_size} satır — {len(to_process_events)} satir kuyrukta', 'info')
+                _pn('batch_started', 'info')
             except Exception: pass
 
             pbar = tqdm(total=len(to_process_events), unit="satır", desc="Çevriliyor")
@@ -1499,7 +1516,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         # Boş cache değerini geçerli sayarsak satır boş çıkıyor.
                         if not cached_val or len(cached_val.strip()) < 2:
                             found_in_cache = False
-                            print(f"{Fore.YELLOW}  -> Cache ignored (empty value): {clean_text_for_ai[:30]}...{Style.RESET_ALL}")
+                            print(f"{Fore.YELLOW}  -> Cache ignored (empty value; içerik gizli){Style.RESET_ALL}")
                         else:
                             # Normalize for comparison
                             s_norm = clean_text_for_ai.strip().lower().replace('\n', ' ')
@@ -1512,11 +1529,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             if similarity > 0.85 and not short_text:
                                 # Cache var ama çevrilmemiş gibi duruyor (>%85 benzerlik)
                                 found_in_cache = False
-                                print(f"{Fore.YELLOW}  -> Cache ignored (untranslated detected, sim={similarity:.2f}): {clean_text_for_ai[:30]}...{Style.RESET_ALL}")
+                                print(f"{Fore.YELLOW}  -> Cache ignored (untranslated, sim={similarity:.2f}; içerik gizli){Style.RESET_ALL}")
                             elif is_same and not short_text:
                                  # Fallback strict check
                                  found_in_cache = False
-                                 print(f"{Fore.YELLOW}  -> Cache ignored (exact match detected): {clean_text_for_ai[:30]}...{Style.RESET_ALL}")
+                                 print(f"{Fore.YELLOW}  -> Cache ignored (exact match; içerik gizli){Style.RESET_ALL}")
                             else:
                                 # Cache geçerli
                                 translated_text = cached_val
@@ -1571,7 +1588,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                         _rfuzz_key_index.append(_nck(clean_text_for_ai))
                                         # Normal cache akışına sokarak restore et
                                         cached_val = _fcached
-                                        print(f"{Fore.CYAN}   [FuzzyTM] {_fscore:.0f}% hit: '{clean_text_for_ai[:35]}'{Style.RESET_ALL}")
+                                        print(f"{Fore.CYAN}   [FuzzyTM] {_fscore:.0f}% hit; içerik gizli{Style.RESET_ALL}")
                                         _report.add_cache_hit()
                                         # Cache restore akışı— aynı restore path'i
                                         _fz_text = " ".join(cached_val.split())
@@ -1843,9 +1860,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                         _orig_add_ctx = getattr(translator, '_additional_context', '') or ''
                                         _hint_ctx = (_orig_add_ctx + "\n\n" + _hint).strip()
                                         translator.set_additional_context(_hint_ctx)
-                                        _sq = translator.translate_batch([original_text_ai])
-                                        # Hint'i kaldır — bir sonraki satırı etkilemesin
-                                        translator.set_additional_context(_orig_add_ctx)
+                                        try:
+                                            _sq = translator.translate_batch([original_text_ai])
+                                        finally:
+                                            # No prompt context must leak into a later cue.
+                                            translator.set_additional_context(_orig_add_ctx)
                                     else:
                                         _sq = translator.translate_batch([original_text_ai])
                                     if _sq and _sq[0].strip():
@@ -1858,10 +1877,12 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                                 print(f"{Fore.CYAN}     [Kalite] Retry terimi yine içeremedi → orijinal korundu{Style.RESET_ALL}")
                                             else:
                                                 res = _new_res
-                                                print(f"{Fore.GREEN}     [Kalite] Retry başarılı: {res[:40]}{Style.RESET_ALL}")
+                                                print(f"{Fore.GREEN}     [Kalite] Retry başarılı (içerik gizli){Style.RESET_ALL}")
                                         else:
                                             res = _new_res
-                                            print(f"{Fore.GREEN}     [Kalite] Retry başarılı: {res[:40]}{Style.RESET_ALL}")
+                                            print(f"{Fore.GREEN}     [Kalite] Retry başarılı (içerik gizli){Style.RESET_ALL}")
+                                except ProviderHalt:
+                                    raise
                                 except Exception:
                                     pass  # Retry başarısız → mevcut res ile devam
                             # ────────────────────────────────────────────────────────
@@ -1892,8 +1913,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                         _sim_fixed_flag = False  # retry sonrası güncellenecek
                                         print(f"{Fore.YELLOW}   [⚠ Tekrar] Çeviriler çok benzer "
                                               f"(TR={_tr_sim:.2f}, SRC={_src_sim:.2f}) → retry...{Style.RESET_ALL}")
-                                        print(f"     Önceki : '{_prev_tr[:55]}'")
-                                        print(f"     Şimdiki: '{res[:55]}'")
+                                        print("     Önceki / şimdiki çeviri gizli")
                                         try:
                                             _retry_r = translator.translate_batch([original_text_ai])
                                             if _retry_r and _retry_r[0].strip():
@@ -1905,9 +1925,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                                 if _r_sim2 < _tr_sim:
                                                     res = _retry_r[0]
                                                     _sim_fixed_flag = True
-                                                    print(f"{Fore.GREEN}     [Tekrar-Retry OK] {res[:55]}{Style.RESET_ALL}")
+                                                    print(f"{Fore.GREEN}     [Tekrar-Retry OK] İçerik gizli{Style.RESET_ALL}")
                                                 else:
                                                     print(f"{Fore.CYAN}     [Tekrar-Retry] Retry da benzer → mevcut korundu.{Style.RESET_ALL}")
+                                        except ProviderHalt:
+                                            raise
                                         except Exception:
                                             pass
                             # Ardışık benzerlik raporuna kaydet
@@ -1928,7 +1950,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             # Similarity kontrolüne bırak, "boş sonuç" sayma.
                             _res_is_original = (res and res.strip() == original_text_ai.strip())
                             if not res or len(res.strip()) < 2:
-                                print(f"{Fore.YELLOW}   [!] BOŞ SONUÇ (batch): idx={original_idx} '{original_text_ai[:45]}' → retry tetikleniyor...{Style.RESET_ALL}")
+                                print(f"{Fore.YELLOW}   [!] BOŞ SONUÇ (batch): idx={original_idx}; içerik gizli{Style.RESET_ALL}")
                                 _empty_result = True
                             elif _res_is_original:
                                 # 402 erken çıkış: orijinal döndü → similarity=1.0 olacak, normal retry yolu
@@ -1988,13 +2010,15 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             if _empty_result:
                                 should_retry = True
                                 _censored_result = False
-                                print(f"{Fore.YELLOW}     [!] Boş sonuç → retry tetikleniyor: '{original_text_ai[:40]}...'{Style.RESET_ALL}")
-                            # [NEW] Sansür tespiti: s*k, f**k, b*tch gibi kalıplar
+                                print(f"{Fore.YELLOW}     [!] Boş sonuç → retry tetikleniyor (içerik gizli){Style.RESET_ALL}")
+                            # A masked reply may reflect the source or a provider
+                            # restriction. Preserve it for user review, but never
+                            # rephrase, rotate keys, or retry solely to unmask it.
                             elif has_censored_content(res):
-                                should_retry = True
-                                _censored_result = True
+                                should_retry = False
+                                _censored_result = False
                                 _report.add_quality_flag("censored", original_text_ai, res[:60])
-                                print(f"{Fore.YELLOW}     [!] Sansürlü çeviri → retry: '{res[:50]}'{Style.RESET_ALL}")
+                                print(f"{Fore.YELLOW}     [!] Maskeli çıktı; otomatik tekrar denenmedi (içerik gizli){Style.RESET_ALL}")
                             # [MEVCUT] İngilizce kaldıysa retry
                             # _skip_due_to_placeholder: sadece tag+tek_kelime → AI doğru davrandı, atla
                             elif similarity > 0.85 and not _skip_due_to_placeholder:
@@ -2015,7 +2039,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 )
                                 if _is_short_onoma:
                                     should_retry = False
-                                    print(f"{Fore.CYAN}     [Info] Onomatope, retry atlanıyor: '{original_text_ai[:30]}{Style.RESET_ALL}")
+                                    print(f"{Fore.CYAN}     [Info] Onomatope, retry atlanıyor (içerik gizli){Style.RESET_ALL}")
                                 else:
                                     should_retry = True
                                 clean_s = re.sub(r'[^\w\s]', '', s_norm).strip()
@@ -2031,7 +2055,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 # Bunlari agresif retry'a sokma — AI zaten yapamiyor.
                                 elif word_count <= 4 and item.get('is_sign'):
                                     should_retry = False
-                                    print(f"{Fore.CYAN}     [Info] Kisa Signs satiri ({word_count}k), retry atlaniyor: '{clean_s[:30]}'{Style.RESET_ALL}")
+                                    print(f"{Fore.CYAN}     [Info] Kisa Signs satiri ({word_count}k), retry atlaniyor (içerik gizli){Style.RESET_ALL}")
                                 elif words_list:
                                     # TitleCase isim listesi kontrolü KALDIRILDI.
                                     # Yerine: Fandom Glossary kelime seti ile kontrol
@@ -2042,7 +2066,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                         _src_words = set(re.findall(r'[a-zA-ZÀ-ɏ]+', original_text_ai.lower()))
                                         if _src_words and _src_words.issubset(_fandom_set):
                                             should_retry = False
-                                            print(f"{Fore.CYAN}     [Info] Glossary özel isim satırı, retry atlanıyor: '{original_text_ai[:30]}'{Style.RESET_ALL}")
+                                            print(f"{Fore.CYAN}     [Info] Glossary özel isim satırı, retry atlanıyor (içerik gizli){Style.RESET_ALL}")
                                     # Diğer her durumda → retry yap (should_retry zaten True)
 
                                 # Romanize Japonca şarkı sözü tespiti:
@@ -2060,14 +2084,14 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                         _romaji_is_jp = is_romaji_text(_romaji_chk)
                                     if _romaji_chk and _romaji_is_jp:
                                         should_retry = False
-                                        print(f"{Fore.CYAN}     [Info] Romaji sarki/lyric -> retry atlaniyor: '{_romaji_chk[:40]}'{Style.RESET_ALL}")
+                                        print(f"{Fore.CYAN}     [Info] Romaji sarki/lyric -> retry atlaniyor (içerik gizli){Style.RESET_ALL}")
                             else:
                                 _censored_result = False
 
 
                             if should_retry:
                                 _retry_reason = 'Boş sonuç' if _empty_result else ('Sansürlü çeviri' if _censored_result else f'Sim={similarity:.2f}')
-                                print(f"{Fore.YELLOW}  -> Retry başlıyor ({_retry_reason}): '{original_text_ai[:30]}...'{Style.RESET_ALL}")
+                                print(f"{Fore.YELLOW}  -> Retry başlıyor ({_retry_reason}); içerik gizli{Style.RESET_ALL}")
                                 
                                 max_sub_retries = 3
                                 retry_succeeded = False
@@ -2092,7 +2116,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                                 break  # Tüm key'ler 402'de, devam etmenin anlamı yok
                                             
                                             if has_censored_content(retry_res):
-                                                print(f"{Fore.RED}     [Retry {attempt}] Yine sansürlü: '{retry_res[:40]}'{Style.RESET_ALL}")
+                                                print(f"{Fore.RED}     [Retry {attempt}] Maskeli yanıt; otomatik yeniden deneme durdu (içerik gizli){Style.RESET_ALL}")
                                                 break  # [FIX] continue → break: sadece retry döngüsünü kır
                                             
                                             r_retry_norm = _strip_for_sim(retry_res)
@@ -2122,7 +2146,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                                 retry_success = (retry_sim <= 0.85 or len(retry_words) <= 1)
                                             
                                             if retry_success:
-                                                print(f"{Fore.GREEN}     [Basarili!] Retry {attempt}: {retry_res[:40]}...{Style.RESET_ALL}")
+                                                print(f"{Fore.GREEN}     [Basarili!] Retry {attempt}; içerik gizli{Style.RESET_ALL}")
                                                 res = retry_res
                                                 translation_cache[_nck(original_text_ai)] = res
                                                 retry_succeeded = True
@@ -2133,14 +2157,16 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                                 if retry_sim < similarity:
                                                     res = retry_res
                                                     similarity = retry_sim
+                                    except ProviderHalt:
+                                        raise
                                     except Exception as retry_err:
-                                        print(f"{Fore.RED}     [Hata] Retry {attempt} başarısız: {retry_err}{Style.RESET_ALL}")
+                                        print(f"{Fore.RED}     [Hata] Retry {attempt} başarısız ({type(retry_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
                                 
                                 if not retry_succeeded:
                                     _report.add_retry(original_text_ai, _retry_reason, succeeded=False)
                                     # [FIX KRİTİK] Satır satır fallback modu
                                     # 3 retry da başarısız → satırı TEK BAŞINA gönder
-                                    print(f"{Fore.YELLOW}     [!] Tüm retry'lar başarısız → SATIR SATIR MOD deniyor: '{original_text_ai[:40]}'{Style.RESET_ALL}")
+                                    print(f"{Fore.YELLOW}     [!] Tüm retry'lar başarısız → SATIR SATIR MOD deniyor (içerik gizli){Style.RESET_ALL}")
                                     try:
                                         time.sleep(3)
                                         single_result = translator.translate_batch([original_text_ai])
@@ -2167,15 +2193,17 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                                 res = re.sub(r'(\\N){2,}', r'\\N', res)
                                                 translation_cache[_nck(original_text_ai)] = res
                                                 retry_succeeded = True
-                                                print(f"{Fore.GREEN}     [Satır Satır OK] {res[:40]}...{Style.RESET_ALL}")
+                                                print(f"{Fore.GREEN}     [Satır Satır OK] İçerik gizli{Style.RESET_ALL}")
                                             else:
                                                 print(f"{Fore.RED}     [Satır Satır] Hala İngilizce — API rotasyonu deneniyor...{Style.RESET_ALL}")
                                                 res = item.get('original_text', original_text_ai)
                                         else:
                                             print(f"{Fore.RED}     [Satır Satır] Boş/başarısız — API rotasyonu deneniyor...{Style.RESET_ALL}")
                                             res = item.get('original_text', original_text_ai)
+                                    except ProviderHalt:
+                                        raise
                                     except Exception as sf_err:
-                                        print(f"{Fore.RED}     [Satır Satır Hata]: {sf_err} — API rotasyonu deneniyor...{Style.RESET_ALL}")
+                                        print(f"{Fore.RED}     [Satır Satır Hata] ({type(sf_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
                                         res = item.get('original_text', original_text_ai)
 
                                     # ── [YENİ] API KEY ROTASYON FALLBACK ─────────────────────────────
@@ -2190,7 +2218,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                         _alt_key = _km.rotate_key()
                                         _tried_alt = _alt_key and _alt_key != _original_key
                                         if _tried_alt:
-                                            print(f"{Fore.CYAN}     [KEY ROT] Farklı key deneniyor: {_alt_key[:20]}...{Style.RESET_ALL}")
+                                            print(f"{Fore.CYAN}     [KEY ROT] Farklı key deneniyor (değeri gizli){Style.RESET_ALL}")
                                             try:
                                                 time.sleep(3)
                                                 # simple_mode'da selected_key'i geçici değiştir
@@ -2208,21 +2236,23 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                                         res = _rot_res
                                                         translation_cache[_nck(original_text_ai)] = res
                                                         retry_succeeded = True
-                                                        print(f"{Fore.GREEN}     [KEY ROT OK] Farklı key başardı: {res[:40]}...{Style.RESET_ALL}")
+                                                        print(f"{Fore.GREEN}     [KEY ROT OK] Farklı key başarılı; çeviri içeriği gizli{Style.RESET_ALL}")
                                                     else:
                                                         print(f"{Fore.RED}     [KEY ROT] Farklı key de başaramadı — orijinal korunuyor{Style.RESET_ALL}")
                                                         res = item.get('original_text', original_text_ai)
                                                 else:
                                                     print(f"{Fore.RED}     [KEY ROT] Boş sonuç — orijinal korunuyor{Style.RESET_ALL}")
                                                     res = item.get('original_text', original_text_ai)
+                                            except ProviderHalt:
+                                                raise
                                             except Exception as _rot_err:
-                                                print(f"{Fore.RED}     [KEY ROT Hata]: {_rot_err} — orijinal korunuyor{Style.RESET_ALL}")
+                                                print(f"{Fore.RED}     [KEY ROT Hata] ({type(_rot_err).__name__}); kaynak korunuyor{Style.RESET_ALL}")
                                                 res = item.get('original_text', original_text_ai)
                                             finally:
                                                 # ESKİ KEY'E GERİ DÖN (başarılı da olsa başarısız da olsa)
                                                 if translator.simple_mode and _original_key:
                                                     translator.selected_key = _original_key
-                                                    print(f"{Fore.CYAN}     [KEY ROT] Eski key'e geri dönüldü: {_original_key[:20]}...{Style.RESET_ALL}")
+                                                    print(f"{Fore.CYAN}     [KEY ROT] Önceki key'e dönüldü (değeri gizli){Style.RESET_ALL}")
                                         else:
                                             print(f"{Fore.YELLOW}     [KEY ROT] Başka key yok veya tek key kullanılıyor — orijinal korunuyor{Style.RESET_ALL}")
                                             res = item.get('original_text', original_text_ai)
@@ -2336,14 +2366,18 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                                         item["text"] = _sh_final
                                                         if _pysubs2_ev_ref is not None:
                                                             _pysubs2_ev_ref.text = _sh_final
-                                                        print(f"{Fore.GREEN}   [CPS] Kisaltildi: {_cps:.1f}->{_sh_cps:.1f} CPS | '{_sh_text[:50]}'{Style.RESET_ALL}")
+                                                        print(f"{Fore.GREEN}   [CPS] Kisaltildi: {_cps:.1f}->{_sh_cps:.1f} CPS; içerik gizli{Style.RESET_ALL}")
                                                         _report.add_quality_flag("cps_shortened", _plain[:60], f"{_cps:.1f}->{_sh_cps:.1f}")
                                                         item['_cps_shortened'] = True  # [STATS] GUI stats sayaci icin
 
                                                     else:
                                                         print(f"{Fore.CYAN}   [CPS] Kisaltma yetersiz ({_sh_cps:.1f} CPS) -- orijinal korunuyor{Style.RESET_ALL}")
+                                            except ProviderHalt:
+                                                raise
                                             except Exception:
                                                 pass  # Kisaltma basarisiz --> orijinal korunuyor
+                                except ProviderHalt:
+                                    raise
                                 except Exception:
                                     pass
                             # ───────────────────────────────────────────────────────────────────────
@@ -2372,9 +2406,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             missing = len(indices_to_translate) - len(results)
                             print(f"{Fore.RED}   [!] UYARI: {missing} satır batch sonucunda eksik! Bu satırlar orijinal haliyle kalacak.{Style.RESET_ALL}")
                             
+                    except ProviderHalt:
+                        raise  # A denial aborts the file; do not start another batch.
                     except Exception as e:
-                        print(f"Batch Error: {e}")
-                        traceback.print_exc()
+                        record("worker_error", level="WARNING", stage="translation", exc=e)
+                        print(f"Batch Error ({type(e).__name__}); ayrıntılar gizli")
                 
                 # 3. İlerleme ve Kayıt
                 # [SP1 FIX] Segment-mod satırları pbar.update(1) ile zaten sayıldı.
@@ -2399,7 +2435,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 print(f"{Fore.YELLOW}   [!] {missed} satır çevrilemedi veya orijinal haliyle kaydedildi.{Style.RESET_ALL}")
                 try:
                     from notif_bus import push_notif as _pn
-                    _pn(f'⚠️ {missed} satır çevrilemedi — orijinal metin korundu', 'warning', 6000)
+                    _pn('partial_failure', 'warning', 6000)
                 except Exception: pass
             save_translation_cache(translation_cache) # Son kayıt
 
@@ -2448,7 +2484,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     print(f"{Fore.GREEN}   [DEDUP] {_broadcast_count} kopya satira ceviri yayildi{Style.RESET_ALL}")
                     try:
                         from notif_bus import push_notif as _pn
-                        _pn(f'DEDUP Broadcast: {_broadcast_count} kopya satira ceviri yayildi', 'positive')
+                        _pn('dedup_broadcast', 'positive')
                     except Exception: pass
             # ============================================================
 
@@ -2632,7 +2668,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     print(f"{Fore.YELLOW}   [Rescue] {len(_rescue_candidates)} satir hala Ingilizce \u2192 kurtarma...{Style.RESET_ALL}")
                     try:
                         from notif_bus import push_notif as _pn
-                        _pn(f'Rescue Pass: {len(_rescue_candidates)} satir hala Ingilizce - kurtarma basliyor', 'warning')
+                        _pn('rescue_started', 'warning')
                     except Exception: pass
                     import time as _time_rescue
 
@@ -2686,7 +2722,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                     except Exception:
                                         pass
                                     _rescue_count += 1
-                                    print(f"{Fore.GREEN}     [Rescue OK] '{_cur_clean_r[:35]}' \u2192 '{_rres[:35]}'{Style.RESET_ALL}")
+                                    print(f"{Fore.GREEN}     [Rescue OK] İçerik gizli{Style.RESET_ALL}")
                                     # ── [FIX] Rescue DEDUP Broadcast: Kopyalara yay ──
                                     _rdk_key = _cur_clean_r.strip().lower()
                                     _rdup_group = _rescue_dedup.get(_rdk_key, [])
@@ -2706,18 +2742,20 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                         _rescue_count += _rbc
                                     # ─────────────────────────────────────────────────
                                 else:
-                                    print(f"{Fore.CYAN}     [Rescue] Hala EN: '{_cur_clean_r[:40]}'{Style.RESET_ALL}")
+                                    print(f"{Fore.CYAN}     [Rescue] Hala EN (içerik gizli){Style.RESET_ALL}")
                             else:
-                                print(f"{Fore.CYAN}     [Rescue] Degismedi: '{_cur_clean_r[:35]}'{Style.RESET_ALL}")
+                                print(f"{Fore.CYAN}     [Rescue] Degismedi (içerik gizli){Style.RESET_ALL}")
+                        except ProviderHalt:
+                            raise
                         except Exception as _re:
-                            print(f"{Fore.RED}     [Rescue] Hata: {_re}{Style.RESET_ALL}")
+                            print(f"{Fore.RED}     [Rescue] Hata ({type(_re).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
                         _time_rescue.sleep(1)
 
                     if _rescue_count > 0:
                         print(f"{Fore.GREEN}   [Rescue] {_rescue_count}/{len(_rescue_candidates)} satir kurtarildi!{Style.RESET_ALL}")
                         try:
                             from notif_bus import push_notif as _pn
-                            _pn(f'🚨 Rescue: {_rescue_count}/{len(_rescue_candidates)} satır kurtarildi!', 'positive', 5000)
+                            _pn('rescue_done', 'positive', 5000)
                         except Exception: pass
                 else:
                     print(f"{Fore.GREEN}   [Rescue] ✓ Tum satirlar cevrilmis — kurtarmaya gerek yok.{Style.RESET_ALL}")
@@ -2742,7 +2780,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             print(f"{Fore.CYAN}   [♫ SongPass] Şarkı sözü geçişi başlıyor...{Style.RESET_ALL}")
             try:
                 from notif_bus import push_notif as _pn
-                _pn('♫ OP/ED şarkı sözü geçişi başlıyor...', 'info', 3000)
+                _pn('song_started', 'info', 3000)
             except Exception: pass
             # SongPass historically strips {...} and reattaches only some
             # leading tags; never let it see a styled, timed or unknown-code
@@ -2788,13 +2826,13 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 print(f"{Fore.MAGENTA}   [♫ SongPass] {_song_count} şarkı sözü satırı işlendi{Style.RESET_ALL}")
                 try:
                     from notif_bus import push_notif as _pn
-                    _pn(f'♫ {_song_count} şarkı sözü satırı çevrildi ✅', 'positive', 5000)
+                    _pn('song_done', 'positive', 5000)
                 except Exception: pass
             else:
                 print(f"{Fore.BLUE}   [♫ SongPass] Şarkı sözü event'i bulunamadı (Romaji/JP satırları veya şarkı stili yok){Style.RESET_ALL}")
                 try:
                     from notif_bus import push_notif as _pn
-                    _pn('♫ Şarkı sözü bulunamadı (Romaji/JP stil)', 'warning', 4000)
+                    _pn('song_missing', 'warning', 4000)
                 except Exception: pass
         elif not prefs.get('use_song_lyrics_pass', True):
             print(f"{Fore.YELLOW}   [♫ Motor] Şarkı sözü geçişi KAPALI — normal çeviri kullanıldı{Style.RESET_ALL}")
@@ -2972,12 +3010,12 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                               f"{_qa_res.get('remaining',0)} hâlâ İngilizce{Style.RESET_ALL}")
                         try:
                             from notif_bus import push_notif as _pn
-                            _rem = _qa_res.get('remaining', 0)
-                            _pn(f'🚨 QA-Rescue: {_qa_res["rescued"]} satır kurtarıldı'
-                                + (f' — {_rem} hala İng.' if _rem else ' ✔️'), 'positive', 6000)
+                            _pn('qa_rescue', 'positive', 6000)
                         except Exception: pass
+            except ProviderHalt:
+                raise
             except Exception as _qa_err:
-                print(f"{Fore.YELLOW}   [QA-Rescue] Atlandı: {_qa_err}{Style.RESET_ALL}")
+                print(f"{Fore.YELLOW}   [QA-Rescue] Atlandı ({type(_qa_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
         _qa_rejected = 0
         for _ev in _ass_reader._subs:
             _was_text, _was_type = _before_qa[id(_ev)]
@@ -3020,17 +3058,22 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             if (prefs.get('fail_safe_translation', False) and
                     _to_translate_count and not stats_translated):
                 _err_msg = (
-                    f'[FAIL-SAFE] Altyazı çevirisi tamamen başarısız! '
-                    f'{_to_translate_count} satır çevrilmesi gerekiyordu, '
-                    f'hiçbiri çevrilmedi. Dosya: {os.path.basename(filepath)}'
+                    f'[FAIL-SAFE] Altyazı çevirisi tamamen başarısız: '
+                    f'{_to_translate_count} uygun satırdan hiçbiri çevrilmedi. '
+                    'Önceki çıktı korundu.'
                 )
                 print(f'{Fore.RED}   {_err_msg}{Style.RESET_ALL}')
                 try:
                     from notif_bus import push_notif as _pn
-                    _pn(_err_msg, 'error')
+                    _pn('fail_safe', 'negative')
                 except Exception:
                     pass
                 raise SubtitleTranslationError(_err_msg)
+
+        # Helper/QA paths may catch exceptions while retaining source text.
+        # Never publish an apparently successful ASS after a provider's 4xx.
+        if prefs.get('translate', True):
+            require_translator(translator)
 
         # Final structural check and the ONE atomic publication. If any event
         # was reordered, a field changed, or a save fails, the output remains
@@ -3049,7 +3092,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         print(f"{Fore.GREEN}   [OK] Altyazı kaydedildi: {os.path.basename(output_path)}{Style.RESET_ALL}")
         try:
             from notif_bus import push_notif as _pn
-            _pn(f'✅ Kaydedildi: {os.path.basename(output_path)}', 'positive', 4000)
+            _pn('file_saved', 'positive', 4000)
         except Exception:
             pass
         # ─────────────────────────────────────────────────────────────────────
@@ -3215,7 +3258,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         try:
             _learner_save()
         except Exception as _le:
-            print(f"   [Learner] Pattern kaydetme hatası (kritik değil): {_le}")
+            record("worker_error", level="WARNING", stage="translation", exc=_le)
+            print(f"   [Learner] Pattern kaydetme hatası (kritik değil, {type(_le).__name__}); ayrıntılar gizli")
         # ─────────────────────────────────────────────────────────────────────
 
         # Başarılı
@@ -3226,15 +3270,28 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         }
             
     except SubtitleTranslationError:
-        raise  # Fail-safe hatasını yukarıya aktar — suppress etme!
+        raise  # Fail-safe has a fixed message/count, never user file content.
+    except SubtitleDocumentError as exc:
+        # Do not print an arbitrary exception message even from a document
+        # adapter; only this exact, app-authored fail-safe text is public.
+        record("worker_error", stage="translation", exc=exc)
+        safe_error = ("No safe cue translation; fail-safe left the output untouched"
+                      if str(exc) == "No safe cue translation; fail-safe left the output untouched"
+                      else "Subtitle preflight failed; previous output untouched.")
+        print(f"{Fore.RED}   [!] {safe_error}{Style.RESET_ALL}")
+        return {"success": False, "error": safe_error}
+    except ProviderHalt as exc:
+        # Numeric status and fixed guidance only: no account/body/prompt/URL.
+        print(f"{Fore.RED}   [!] {exc}{Style.RESET_ALL}")
+        return {"success": False, "error": str(exc)}
     except Exception as e:
-        full_trace = traceback.format_exc()
-        print(f"{Fore.RED}   [!] İşlem hatası: {e}{Style.RESET_ALL}")
-        print(f"{Fore.RED}{full_trace}{Style.RESET_ALL}")
-        return {
-            "success": False,
-            "error": str(e)
-        }
+        # HTTP exceptions can include ?key=... URLs, provider bodies or local
+        # paths. The private journal retains only a closed-schema event/type and
+        # app-owned frame; the live UI receives no exception text or traceback.
+        record("worker_error", stage="translation", exc=e)
+        safe_error = "İşlem hatası; ayrıntılar Tanılama Günlüğü'nde (özel içerik gösterilmez)."
+        print(f"{Fore.RED}   [!] {safe_error}{Style.RESET_ALL}")
+        return {"success": False, "error": safe_error}
 
 # -------------------------------------------------------------------------
 # SOCIAL MEDIA HELPER FUNCTIONS (Subtitle Slicing & Censorship)
@@ -3452,6 +3509,7 @@ def extract_segment_subtitle(source_path, start_sec, end_sec, output_path, targe
         return found_count > 0
         
     except Exception as e:
-        print(f"Sub Slice Error: {e}")
+        record("worker_error", level="WARNING", stage="translation", exc=e)
+        print(f"Sub Slice Error ({type(e).__name__}); ayrıntılar gizli")
         return False
 

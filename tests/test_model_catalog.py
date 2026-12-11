@@ -34,6 +34,20 @@ class _Response:
 
 
 class CatalogTests(unittest.TestCase):
+    def test_translate_page_has_no_raw_proxy_log_fetch_or_saved_key_echo(self):
+        # The provider's /api/logs can include account/session identifiers,
+        # prompts and responses even when Authorization itself is masked.
+        # Reintroducing its old browser viewer (including a DELETE control)
+        # would bypass the closed-schema diagnostic journal entirely.
+        source = (UI_DIR / 'pages' / 'translate.py').read_text(encoding='utf-8')
+        for forbidden in ('/api/logs', 'ag_detail_trigger', '_ag_logs_state',
+                          '_fetch_ag_logs', '_clear_ag_logs', '_show_log_detail',
+                          '/health', 'value=_ag_key', '[CRITICAL ERROR] {_ex}',
+                          '[READER2 ERR] {ex}', 'traceback.format_exc()'):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, source)
+        self.assertIn('Tanılama Günlüğü', source)
+
     def test_openrouter_account_catalog_filters_closed_nonchat_and_duplicates(self):
         payload = {"data": [
             {"id": "google/gemini-current", "architecture": {
@@ -196,7 +210,7 @@ class CatalogTests(unittest.TestCase):
                  mock.patch.object(module, "KeyManager", FakeKeyManager), \
                  mock.patch.object(module, "_HTTPX_AVAILABLE", False), \
                  mock.patch.object(module.settings, "load_translation_cache", side_effect=lambda: {}), \
-                 mock.patch.object(module.SubtitleTranslator, "_ensure_antigravity_running"):
+                 mock.patch.object(module.requests, "get", side_effect=AssertionError("no root probe")):
                 or_translator = module.SubtitleTranslator("google/gemini-current", simple_mode=False)
                 self.assertFalse(or_translator._is_google_api)
                 self.assertEqual(or_translator.key_manager.keys, ["sk-or-fake-openrouter"])
@@ -590,7 +604,8 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
         container = ui.element("div")
         old_prefs, old_glossary = state["prefs"], state["glossary"]
         state["prefs"] = {"ai_model": "google/gemini-current", "ai_provider": "openrouter",
-                          "translate": True}
+                          "translate": True, "account_rpm_limit": 47,
+                          "batch_delay_seconds": 7.5}
         state["glossary"] = {}
 
         async def scenario():
@@ -626,6 +641,14 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 self.assertEqual(selector.value, "AG:claude-current")
                 self.assertTrue(all(m.startswith("AG:") for m in selector.options))
                 self.assertEqual(state["prefs"]["ai_provider"], "antigravity")
+                self.assertEqual(state["prefs"]["account_rpm_limit"], 47)
+                self.assertEqual(state["prefs"]["batch_delay_seconds"], 7.5)
+                html_text = ' '.join(e.content for e in container.descendants() if isinstance(e, Html))
+                self.assertNotIn('Ban Önleme', html_text)
+                self.assertNotIn('burner/test', html_text)
+                self.assertNotIn('User-Agent Override', html_text)
+                self.assertNotIn('Güvenli AG ayarları', html_text)
+                self.assertIn('Sağlayıcı kuralları ve kota', html_text)
 
                 # The live AG chips select the same namespaced models.
                 chip = next(e for e in container.descendants() if isinstance(e, Html)
@@ -778,6 +801,42 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 self.assertEqual(state["prefs"]["ai_provider"], "openrouter")
                 self.assertEqual(state["prefs"]["ai_model"], "vendor/live")
 
+        try:
+            asyncio.run(scenario())
+        finally:
+            state["prefs"], state["glossary"] = previous
+
+    def test_saved_ag_key_is_not_rendered_and_status_has_no_extra_probe(self):
+        from nicegui import ui
+        from nicegui.elements.html import Html
+        from nicegui.elements.input import Input
+        from pages import translate
+        from pages.helpers import state
+
+        previous = state["prefs"], state["glossary"]
+        state["prefs"] = {"ai_model": "AG:proxy-live", "ai_provider": "antigravity"}
+        state["glossary"] = {}
+        secret = "PRIVATE-PROXY-KEY-DO-NOT-RENDER"
+        config = {"antigravity_url": "http://localhost:8045",
+                  "antigravity_api_key": secret}
+        container = ui.element("div")
+        timers = []
+        async def scenario():
+            with mock.patch.object(translate.ui, "timer", side_effect=lambda *a, **kw: timers.append(a[1])), \
+                 mock.patch.object(translate, "load_trans_cfg", return_value=config), \
+                 mock.patch("ng_config.load_trans_cfg", return_value=config), \
+                 mock.patch.object(translate, "save_prefs"):
+                with container:
+                    translate.build_translate()
+            text = ' '.join(
+                e.content for e in container.descendants() if isinstance(e, Html)
+            ) + ' '.join(
+                str(e.value or '') for e in container.descendants() if isinstance(e, Input)
+            )
+            self.assertNotIn(secret, text)
+            self.assertNotIn(secret[:8], text)
+            self.assertNotIn(secret[-6:], text)
+            self.assertNotIn("_check_ag_status", [t.__name__ for t in timers])
         try:
             asyncio.run(scenario())
         finally:

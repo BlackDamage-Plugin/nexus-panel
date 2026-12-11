@@ -5,7 +5,7 @@ pages/translate.py
 """
 import os, json, asyncio, subprocess, threading
 from datetime import datetime
-from nicegui import ui, app
+from nicegui import ui
 from ng_config import (
     C, SCRIPT_TRANSLATOR, SCRIPT_QA, SCRIPT_GLOSSARY,
     GLOSSARY_FILE, PREFS_FILE, PARENT_DIR, BASE_DIR,
@@ -16,11 +16,16 @@ from ng_config import (
 from pages.helpers import get_prefs, get_glossary, state, nbtn
 from model_catalog import (CatalogError, fetch_catalog, provider_for_model,
                            preferred_model, remember_model)
-from nexus_diagnostics import WorkerStream, new_run_id, record
+from nexus_diagnostics import (WorkerStream, new_run_id, record,
+                               public_worker_status_line, public_page_status_line)
 
 def build_translate():
     prefs  = get_prefs()
     log_box = [None]
+    # Navigation can restore old, content-bearing log entries from this UI
+    # process. Keep only known safe status shapes before rendering history.
+    state["log_lines"] = [safe for line in state.get("log_lines", [])[-800:]
+                          if (safe := public_page_status_line(line))]
 
     # log_q: thread-safe queue, her zaman hazir
     import queue as _q_mod
@@ -87,8 +92,8 @@ def build_translate():
                         state["path"] = p; path_inp.set_value(p)
                         from ng_config import save_prefs as _sp2
                         prefs["last_path"] = p; _sp2(prefs)
-                        if state.get("log_q"): state["log_q"].put(f"[KLASÖR] {p}")
-                        ui.notify(f"Klasör: ...{p[-35:]}", type="positive")
+                        if state.get("log_q"): state["log_q"].put("[KLASÖR] Klasör seçildi (yol gizli)")
+                        ui.notify("Klasör seçildi (yol gizli)", type="positive")
                 def pick_file_t():
                     import tkinter as tk; from tkinter import filedialog
                     r = tk.Tk(); r.withdraw(); r.attributes("-topmost", True)
@@ -102,8 +107,7 @@ def build_translate():
                         from ng_config import save_prefs as _sp2
                         prefs["last_path"] = joined; _sp2(prefs)
                         if state.get("log_q"):
-                            state["log_q"].put(f"[DOSYA] {len(p)} dosya seçildi:")
-                            for fp in p: state["log_q"].put(f"  → {fp}")
+                            state["log_q"].put(f"[DOSYA] {len(p)} dosya seçildi (adlar gizli)")
                         ui.notify(f"{len(p)} dosya seçildi", type="positive")
                 nbtn("📁 KLASÖR", click=pick_folder_t)
                 nbtn("📄 DOSYA / VIDEO", click=pick_file_t, variant="ghost")
@@ -172,7 +176,7 @@ def build_translate():
             if active == "antigravity":
                 _prov_badge[0].set_content(
                     f'<span style="font-size:10px;color:{_ag_magenta_t};font-weight:700">'
-                    f'⚡ Aktif: Antigravity Tools — RPM=8, Delay=2.5sn otomatik</span>'
+                    f'⚡ Aktif: Antigravity Tools — erişim/kota proxy ve sağlayıcıya bağlı</span>'
                 )
             else:
                 _prov_badge[0].set_content(
@@ -194,7 +198,19 @@ def build_translate():
             _render_prov_html(_active_prov[0])
 
             def _show_catalog(provider):
-                """Render only this provider's verified IDs; never retain a stale value."""
+                """Render verified IDs and reachability from ONE catalog GET."""
+                if provider == "antigravity":
+                    checked = provider in _catalog_scope
+                    loading = provider in _catalog_loading
+                    color = "#9ca3af" if loading else "#10b981" if checked else "#ef4444"
+                    status_text = ("Model kataloğu kontrol ediliyor…" if loading else
+                                   "Kataloğa erişildi; sohbet yetkisi doğrulanmadı" if checked else
+                                   "Model kataloğu erişilemiyor — proxy/key kontrol edin")
+                    _ag_status_dot[0].set_content(
+                        f'<span id="ag-dot" style="width:9px;height:9px;border-radius:50%;'
+                        f'background:{color};display:inline-block"></span>')
+                    _ag_status_lbl[0].set_text(status_text)
+                    _ag_status_lbl[0].style(f"font-size:10px;color:{color};font-weight:600")
                 if provider != _active_prov[0]:
                     return
                 choices = _catalogs[provider]
@@ -264,17 +280,11 @@ def build_translate():
                     if provider == "antigravity" and _active_prov[0] != provider:
                         _render_ag_chips()
 
-            def _apply_provider_limits(provider):
-                # Mevcut toggle davranışı: AG proxy için düşük RPM ve advanced mod.
-                ag = provider == "antigravity"
-                prefs["simple_mode"] = not ag
-                prefs["account_rpm_limit"] = 8 if ag else 20
-                prefs["batch_delay_seconds"] = 2.5 if ag else 3.0
+            def _apply_provider_mode(provider):
+                # Switching providers must not overwrite the user's pacing
+                # preferences or imply that an OpenRouter RPM caps the AG proxy.
+                prefs["simple_mode"] = provider != "antigravity"
                 save_prefs(prefs)
-                rpm_lbl.set_text(str(prefs["account_rpm_limit"]))
-                rpm_sl.set_value(prefs["account_rpm_limit"])
-                bdel_lbl.set_text(str(prefs["batch_delay_seconds"]))
-                bdel_sl.set_value(prefs["batch_delay_seconds"])
 
             async def _switch_provider(provider):
                 _active_prov[0] = provider
@@ -287,8 +297,8 @@ def build_translate():
                 if _active_prov[0] != provider:
                     return  # A slower request must not override a newer click.
                 if model_sel.value:
-                    _apply_provider_limits(provider)
-                    ui.notify(f"{'⚡ Antigravity' if provider == 'antigravity' else '🌐 OpenRouter'} aktif: {model_sel.value}",
+                    _apply_provider_mode(provider)
+                    ui.notify(f"{'⚡ Antigravity' if provider == 'antigravity' else '🌐 OpenRouter'} aktif (model adı gizli)",
                               type="positive", timeout=3000)
                 else:
                     ui.notify("Model listesi boş/erişilemiyor; bağlantıyı kontrol edip yenileyin.",
@@ -424,9 +434,8 @@ def build_translate():
                     with ui.element("div").style("display:flex;justify-content:space-between;align-items:center;margin-bottom:2px"):
                         ui.html(
                             '<span style="font-size:10px;font-weight:700;color:#f97316">🔄 BATCH GECİKMESİ (sn)</span>'
-                            '<span title="Her BATCH tamamlandıktan sonra bir sonraki batch başlamadan önce beklenen süre. '
-                            'API rate-limit (429) hatalarını önlemek için kullanılır. '
-                            'Önerilen: 3-5 sn (yüksek RPM limitinde 0 yapılabilir)" '
+                            '<span title="Yalnızca çok parçalı çeviri batch isteklerinden önceki yerel bekleme. '
+                            'Tek satır, MediaID, QA ve diğer işlemleri ya da sağlayıcı kotasını sınırlamaz." '
                             'style="font-size:11px;color:#888;cursor:help;margin-left:4px">ⓘ</span>'
                         )
                         bdel_lbl = ui.label(f'{prefs.get("batch_delay_seconds", 3):.1f}').style("font-size:13px;font-weight:800;color:#f97316")
@@ -438,7 +447,7 @@ def build_translate():
                     bdel_sl.on("update:model-value", on_bdel_change)
                 with ui.element("div"):
                     with ui.element("div").style("display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"):
-                        ui.html(f'<span style="font-size:10px;font-weight:700;color:#ef4444">🔴 API LİMİT (RPM)</span>')
+                        ui.html(f'<span style="font-size:10px;font-weight:700;color:#ef4444">🔴 YEREL KEYMANAGER HEDEFİ (RPM)</span>')
                         rpm_lbl = ui.label(str(prefs.get("account_rpm_limit", 20))).style("font-size:13px;font-weight:800;color:#ef4444")
                     rpm_sl = ui.slider(min=1, max=200, step=1, value=prefs.get("account_rpm_limit", 20)).style("width:100%")
                     def on_rpm_change(e):
@@ -446,11 +455,10 @@ def build_translate():
                         v = int(e.args); rpm_lbl.set_text(str(v))
                         prefs["account_rpm_limit"] = v; _sp(prefs)
                     rpm_sl.on("update:model-value", on_rpm_change)
-                    ui.html('<span style="font-size:9px;color:#888;margin-top:2px;display:block">OpenRouter global RPM (tüm keyler toplam)</span>')
+                    ui.html('<span style="font-size:9px;color:#888;margin-top:2px;display:block">Yalnızca NEXUS KeyManager doğrudan API istekleri; AG proxy/hesapları için geçerli değil. Sağlayıcı kotası garantisi vermez.</span>')
 
 
         # ── ANTİGRAVİTY PANEL ────────────────────────────────────────────────────
-        import requests as _req_ag
         _ag_magenta   = "#d946ef"
         _ag_magenta_d = "rgba(217,70,239,0.15)"
 
@@ -462,7 +470,6 @@ def build_translate():
             # ── Başlık + Durum ─────────────────────────────────────────────────
             _ag_status_dot  = [None]
             _ag_status_lbl  = [None]
-            _ag_acct_lbl    = [None]
 
             with ui.element("div").style("display:flex;align-items:center;gap:10px;margin-bottom:12px"):
                 ui.html(
@@ -478,49 +485,6 @@ def build_translate():
                 _ag_status_lbl[0] = ui.label("Kontrol ediliyor...").style(
                     f"font-size:10px;color:#9ca3af;font-weight:600"
                 )
-                _ag_acct_lbl[0] = ui.label("").style(
-                    f"font-size:10px;color:{_ag_magenta};font-weight:700;margin-left:auto"
-                )
-
-            # ── AG Durum Kontrolü ───────────────────────────────────────────
-            async def _check_ag_status():
-                from model_catalog import ag_models_url
-
-                def probe():
-                    cfg = load_trans_cfg()
-                    try:
-                        url = ag_models_url(cfg.get("antigravity_url", ""))
-                        key = cfg.get("antigravity_api_key", "")
-                        headers = {"Authorization": f"Bearer {key}"} if key else {}
-                        response = _req_ag.get(url, timeout=3, headers=headers)
-                        if response.status_code != 200:
-                            return False, None
-                        # /health is optional; show account count only if supplied.
-                        health = url.rsplit("/v1/models", 1)[0] + "/health"
-                        try:
-                            data = _req_ag.get(health, timeout=2).json()
-                            count = data.get("accounts", data.get("count")) if isinstance(data, dict) else None
-                            if isinstance(count, (list, dict)):
-                                count = len(count)
-                            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
-                                count = None  # Never render proxy account details in the UI.
-                        except Exception:
-                            count = None
-                        return True, count
-                    except Exception:
-                        return False, None
-
-                online, accounts = await asyncio.to_thread(probe)
-                color = "#10b981" if online else "#ef4444"
-                _ag_status_dot[0].set_content(
-                    f'<span id="ag-dot" style="width:9px;height:9px;border-radius:50%;'
-                    f'background:{color};display:inline-block"></span>')
-                _ag_status_lbl[0].set_text(
-                    "Çalışıyor ✓" if online else "Model kataloğu erişilemiyor — proxy/key kontrol edin")
-                _ag_status_lbl[0].style(f"font-size:10px;color:{color};font-weight:600")
-                _ag_acct_lbl[0].set_text(f"🔑 {accounts} hesap aktif" if accounts else "")
-
-            ui.timer(0.2, _check_ag_status, once=True)
 
             # ── API Ayarları (2 sütun) ─────────────────────────────────────
             with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px"):
@@ -536,25 +500,32 @@ def build_translate():
                         v = ag_url_inp.value.strip()
                         if v:
                             _cfg = _ltc_ag(); _cfg["antigravity_url"] = v; _stc_ag(_cfg)
-                            await asyncio.gather(_refresh_catalog("antigravity", force=True),
-                                                 _check_ag_status())
+                            await _refresh_catalog("antigravity", force=True)
                     ag_url_inp.on("blur", on_ag_url_change)
 
                 with ui.element("div"):
                     ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:4px;letter-spacing:1px">🔑 API KEY</div>')
-                    _ag_cur_key = _ltc_ag().get("antigravity_api_key", "")
-                    _ag_key_display = (_ag_cur_key[:8] + "..." + _ag_cur_key[-6:]) if len(_ag_cur_key) > 16 else _ag_cur_key
-                    ag_key_inp = ui.input(value=_ag_key_display, password=False).style(
+                    # Never put the saved key (not even a prefix/suffix) in
+                    # NiceGUI's client-side input value or visible page text.
+                    ag_key_inp = ui.input(
+                        value="", password=True,
+                        placeholder="Yeni key girin (mevcut değer gösterilmez)"
+                    ).style(
                         f"width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;"
                         f"border:1px solid {_ag_magenta}44;border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace"
                     )
                     async def on_ag_key_change(e):
                         v = ag_key_inp.value.strip()
-                        if "..." not in v:  # Maskelenmiş değer değilse kaydet; boşaltmak da mümkün.
+                        if v:  # An empty focus/blur must not erase a saved key.
                             _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = v; _stc_ag(_cfg)
-                            await asyncio.gather(_refresh_catalog("antigravity", force=True),
-                                                 _check_ag_status())
+                            ag_key_inp.set_value("")
+                            await _refresh_catalog("antigravity", force=True)
                     ag_key_inp.on("blur", on_ag_key_change)
+                    async def clear_ag_key():
+                        _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = ""; _stc_ag(_cfg)
+                        ag_key_inp.set_value("")
+                        await _refresh_catalog("antigravity", force=True)
+                    nbtn("Key'i kaldır", click=clear_ag_key, variant="ghost", size="sm")
 
             # ── AG Model Hızlı Seç (yalnızca canlı proxy kataloğundan) ───
             ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:6px;letter-spacing:1px">🤖 AG MODEL HIZLI SEÇ</div>')
@@ -616,45 +587,24 @@ def build_translate():
 
             ui.timer(0.1, _load_initial_catalogs, once=True)
 
-            # ── Ban Önleme Bilgi Kutusu ────────────────────────────────────
+            # ── Sağlayıcı erişimi / kota bilgisi (garanti veya kaçınma önerisi değil) ──
             ui.html(
                 f'<div style="background:rgba(217,70,239,0.08);border:1px solid {_ag_magenta}33;'
                 f'border-radius:8px;padding:8px 12px;font-size:10px;color:#d1d5db;line-height:1.7">'
-                f'<b style="color:{_ag_magenta}">🛡 Ban Önleme:</b> '
-                f'Gerçek hesap ve model erişimi yerel proxy tarafından belirlenir. '
-                f'Model seçince <b>RPM=8, Delay=2.5sn</b> otomatik uygulanır. '
-                f'<b>Ana Gmail hesabını bağlama</b> — sadece burner/test hesaplar kullan! '
-                f'<br><span style="color:#f59e0b">⚠ User-Agent Override: Antigravity Manager arayüzünde aktif et.</span>'
+                f'<b style="color:{_ag_magenta}">Sağlayıcı kuralları ve kota:</b> '
+                f'Yalnızca kullanmaya yetkili olduğunuz, doğrulanmış hesabı ve modeli kullanın. '
+                f'Proxy kataloğunun açılması, sohbet erişiminin onaylandığı anlamına gelmez. '
+                f'401/403 erişim, 404 model/yol veya 429 kota yanıtında bu işlem durur; '
+                f'başka hesap/kimlikle sınırı aşmaya çalışmayın. '
+                f'Sağlayıcının doğrulama, şartlar ve Retry-After yönergelerini izleyin. '
+                f'Yerel batch gecikmesi veya KeyManager RPM ayarı AG/Google kotası garantisi değildir.'
                 f'</div>'
             )
 
-            # ── Güvenli AG Ayarları Butonu ─────────────────────────────────
-            with ui.element("div").style("display:flex;justify-content:space-between;align-items:center;margin-top:8px"):
-                def _apply_safe_ag_settings():
-                    from ng_config import save_prefs as _sp4, save_trans_cfg as _stc4, load_trans_cfg as _ltc4
-                    # Güvenli RPM + Delay
-                    prefs["account_rpm_limit"]   = 8
-                    prefs["batch_delay_seconds"] = 2.5
-                    prefs["simple_mode"]         = False  # AG kendi yönetir
-                    _sp4(prefs)
-                    _tc4 = _ltc4()
-                    _tc4["batch_delay_seconds"] = 2.5
-                    _stc4(_tc4)
-                    # Slider'ları güncelle
-                    rpm_lbl.set_text("8")
-                    rpm_sl.set_value(8)
-                    bdel_lbl.set_text("2.5")
-                    bdel_sl.set_value(2.5)
-                    ui.notify("🛡 Güvenli AG ayarları uygulandı: RPM=8, Delay=2.5sn", type="positive", timeout=4000)
-
-                nbtn("🛡 Güvenli Ayarları Uygula", click=_apply_safe_ag_settings,
-                     variant="ghost", size="sm")
+            with ui.element("div").style("display:flex;justify-content:flex-end;align-items:center;margin-top:8px"):
                 async def _refresh_ag():
-                    _ag_status_lbl[0].set_text("Kontrol ediliyor...")
-                    _ag_status_lbl[0].style("font-size:10px;color:#9ca3af;font-weight:600")
-                    await asyncio.gather(_check_ag_status(),
-                                         _refresh_catalog("antigravity", force=True))
-                nbtn("🔄 Durumu Yenile", click=_refresh_ag, variant="ghost", size="sm")
+                    await _refresh_catalog("antigravity", force=True)
+                nbtn("🔄 Kataloğu Yenile", click=_refresh_ag, variant="ghost", size="sm")
 
         _sub = C["SUB"]
 
@@ -855,7 +805,7 @@ def build_translate():
             f'<span style="width:10px;height:10px;border-radius:50%;background:#ef4444;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#10b981;flex-shrink:0"></span>'
-            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 ceviri motoru — canlı log</span>'
+            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 iş durumu — güvenli özet (ham çıktı gizli)</span>'
             f'<span style="font-size:10px;color:#374151;margin-left:auto">(metin seç → CTRL+C)</span>'
             f'<button id="nx-autoscroll-btn" '
             f'title="Otomatik kaydırmayı aç/kapat" '
@@ -874,7 +824,7 @@ def build_translate():
 
         class _LogProxy:
             def push(self, msg):
-                _m = str(msg).replace("\x0c","").replace("\r","").strip()
+                _m = public_page_status_line(msg)
                 if _m:
                     ll = state.setdefault("log_lines", [])
                     ll.append(_m)
@@ -923,7 +873,6 @@ def build_translate():
             )
         ui.timer(0.4, _define_log_js, once=True)
 
-        _log_ansi = __import__("re").compile(r"\x1b\[[0-9;]*[mGKHF]")
         def _page_log_poll():
             import json as _j
             q = state.get("log_q")
@@ -932,9 +881,7 @@ def build_translate():
             try:
                 for _ in range(200):
                     raw = q.get_nowait()
-                    if raw is None: continue
-                    line = _log_ansi.sub("", str(raw)).strip()
-                    line = line.replace("\x0c","").replace("\r","").strip()
+                    line = public_page_status_line(raw)
                     if line: batch.append(line)
             except Exception: pass
             if batch:
@@ -976,19 +923,8 @@ def build_translate():
                 if _sound_js:
                     ui.run_javascript(f"if(window.NexusSound){{ {_sound_js} }}")
 
-                # ── Glossary log izleyici — bildirim ────────────────────────
-                # "[Glossary] 'X' → 420 terim Gemini'ye gönderildi" gibi satırlar
-                for _ln in batch:
-                    _lu = _ln.upper()
-                    if "[GLOSSARY]" in _lu and ("TERİM" in _lu or "TERIM" in _lu or "WIKI" in _lu):
-                        # Çok kısa/hatalı satırlar geç
-                        if len(_ln.strip()) > 15:
-                            ui.notify(
-                                f"📚 {_ln.strip()[:100]}",
-                                type="positive", timeout=5000, position="top-right"
-                            )
-                            break  # Bir batch'te max 1 bildirim
-                # ────────────────────────────────────────────────────────────
+                # Never show substring-matched worker output in a notification:
+                # glossary titles, response text and account IDs can occur there.
 
         def _proc_done_watcher():
             if state.get("_proc_done"):
@@ -996,13 +932,14 @@ def build_translate():
                 rc = state.pop("_worker_exit_code", None)
                 if rc != 0:
                     # A failed worker is not a successful translation or a user stop.
-                    # Keep its preceding traceback in the log for diagnosis.
+                    # Check its numeric status and private journal; avoid asking
+                    # users to expose a traceback or provider/account data.
                     state["_pending_paths"] = []
                     prog_lbl.set_text(f"Başarısız — kod {rc if rc is not None else '?'}")
                     start_btn.props(remove="disabled")
                     start_btn.style("opacity:1;cursor:pointer")
                     ui.notify(f"İşlem başarısız (kod {rc if rc is not None else '?'}). "
-                              "Nedeni için üstteki hata/traceback satırlarını inceleyin.",
+                              "Aynı koşunun Tanılama Günlüğü olaylarını ve güvenli durum satırlarını inceleyin.",
                               type="negative", timeout=7000)
                     return
                 pending = state.get("_pending_paths", [])
@@ -1011,7 +948,7 @@ def build_translate():
                     next_path = pending.pop(0)
                     state["_pending_paths"] = pending
                     _lq("=" * 56)
-                    _lq(f"[SIRADAKI] {os.path.basename(next_path)} başlatılıyor...")
+                    _lq("[SIRADAKI] Sonraki dosya başlatılıyor (ad gizli)...")
                     _lq("=" * 56)
                     env = prepare_worker_env(os.environ.copy())
                     run_id = new_run_id()
@@ -1053,16 +990,20 @@ def build_translate():
                                     ls = _ansi2.sub(b"", lb).decode("utf-8", errors="replace").strip()
                                     if ls:
                                         stream2.feed(ls)
-                                        state["log_q"].put(ls)
+                                        status = public_worker_status_line(ls, "manual")
+                                        if status:
+                                            state["log_q"].put(status)
                             if buf:
                                 ls = _ansi2.sub(b"", buf).decode("utf-8", errors="replace").strip()
                                 if ls:
                                     stream2.feed(ls)
-                                    state["log_q"].put(ls)
+                                    status = public_worker_status_line(ls, "manual")
+                                    if status:
+                                        state["log_q"].put(status)
                         except Exception as ex:
                             record("worker_reader_failed", worker="manual", stage="translation",
                                    run_id=run_id, exc=ex)
-                            state["log_q"].put(f"[READER2 ERR] {ex}")
+                            state["log_q"].put("[READER2 ERR] İşçi günlüğü okunamadı; ayrıntılar Tanılama Günlüğü'nde.")
                         finally:
                             stream2.finish()
                             try:
@@ -1094,14 +1035,13 @@ def build_translate():
                         _copied = collect_html_reports(_src)
                         if _copied:
                             _lq(f"[RAPORLAR] {len(_copied)} HTML rapor 'reports/' klasörüne kopyalandı")
-                            for _c in _copied:
-                                _lq(f"  ✔ {os.path.basename(_c)}")
                             ui.notify(
                                 f"📄 {len(_copied)} HTML rapor 'reports/' klasörüne kopyalandı",
                                 type="info", timeout=5000
                             )
                     except Exception as _ce:
-                        _lq(f"[UYARI] Rapor kopyalama hatası: {_ce}")
+                        record("worker_error", level="WARNING", worker="manual", stage="reports", exc=_ce)
+                        _lq("[UYARI] Rapor kopyalama hatası; ayrıntılar Tanılama Günlüğü'nde.")
         ui.timer(0.5, _proc_done_watcher)
         ui.timer(0.2, _page_log_poll)
 
@@ -1183,11 +1123,9 @@ def build_translate():
                 state["_worker_exit_code"] = None
                 _lq("=" * 56)
                 if len(paths) > 1:
-                    _lq(f"[BASLATILIYOR] {len(paths)} dosya sırayla işlenecek")
-                    for i, p in enumerate(paths):
-                        _lq(f"  [{i+1}] {p}")
+                    _lq(f"[BASLATILIYOR] {len(paths)} dosya işlenecek (adlar gizli)")
                 else:
-                    _lq(f"[BASLATILIYOR] {path}")
+                    _lq("[BASLATILIYOR] Dosya/klasör işlenecek (yol gizli)")
                 _lq("=" * 56)
 
                 env = prepare_worker_env(os.environ.copy())
@@ -1207,20 +1145,17 @@ def build_translate():
                     cmd_args  = worker_command("manual", [path_arg])
                     state["_pending_paths"] = []
                     if os.path.isdir(path_arg):
-                        _lq(f"[KLASÖR] {path_arg}")
-                        _lq("  → Tüm alt dosyalar taranacak, bağlam korunacak")
+                        _lq("[KLASÖR] Alt dosyalar taranacak (yol gizli)")
                     else:
-                        _lq(f"[DOSYA] {os.path.basename(path_arg)}")
+                        _lq("[DOSYA] Dosya seçildi (ad gizli)")
                 else:
                     # Çoklu dosya → --files modu: TEK process, TAM bağlam!
                     cmd_args = worker_command("manual", ["--files", *paths])
                     state["_pending_paths"] = []   # queue artık gerekli değil
-                    _lq(f"[TOPLU ÇALIŞMA] {len(paths)} dosya — TEK process, bağlam/context KORUNUYOR")
-                    for i, p in enumerate(paths, 1):
-                        _lq(f"  [{i:02d}] {os.path.basename(p)}")
+                    _lq(f"[TOPLU ÇALIŞMA] {len(paths)} dosya — tek işçi (adlar gizli)")
                     _lq("─" * 40)
 
-                _lq(f"[DEBUG] CMD: {' '.join(cmd_args[:4])} ...")
+                # Worker argv can include private input paths; never echo it.
 
                 proc = subprocess.Popen(
                     cmd_args,
@@ -1258,16 +1193,20 @@ def build_translate():
                                 line_s = line_s.replace("\x0c", "").replace("\r", "")
                                 if line_s:
                                     stream.feed(line_s)
-                                    state["log_q"].put(line_s)
+                                    status = public_worker_status_line(line_s, "manual")
+                                    if status:
+                                        state["log_q"].put(status)
                         if buf:
                             line_s = _ansi.sub(b"", buf).decode("utf-8", errors="replace").strip()
                             if line_s:
                                 stream.feed(line_s)
-                                state["log_q"].put(line_s)
+                                status = public_worker_status_line(line_s, "manual")
+                                if status:
+                                    state["log_q"].put(status)
                     except Exception as ex:
                         record("worker_reader_failed", worker="manual", stage="translation",
                                run_id=run_id, exc=ex)
-                        state["log_q"].put(f"[READER ERR] {ex}")
+                        state["log_q"].put("[READER ERR] İşçi günlüğü okunamadı; ayrıntılar Tanılama Günlüğü'nde.")
                     finally:
                         stream.finish()
                         try:
@@ -1293,14 +1232,14 @@ def build_translate():
                 threading.Thread(target=_reader, daemon=True).start()
 
             except Exception as _ex:
-                import traceback
                 record("worker_error" if worker_started else "worker_launch_failed",
                        worker="manual", stage="translation", run_id=run_id, exc=_ex)
                 if worker_started and state.get("proc") is not None:
                     try: state["proc"].terminate()
                     except Exception: pass
-                _lq(f"[CRITICAL ERROR] {_ex}")
-                _lq(traceback.format_exc()[:500])
+                # A subprocess launch exception can contain user paths/URLs;
+                # the private journal stores only type and known app frames.
+                _lq("[CRITICAL ERROR] İşçi başlatılamadı veya beklenmedik biçimde kapandı; Tanılama Günlüğü'ne bakın.")
                 state["running"] = False
                 state["proc"]    = None
                 state["_diagnostic_run"] = None
@@ -1326,7 +1265,6 @@ def build_translate():
             state["_diagnostic_run"] = None
             _stop_msg = "■ Durduruldu — Tekrar başlatabilirsiniz"
             log_el.push(_stop_msg)
-            state.setdefault("log_lines", []).append(_stop_msg)
             prog.set_value(0)
             # Start butonunu geri aç
             start_btn.props(remove="disabled")
@@ -1335,9 +1273,8 @@ def build_translate():
             ui.notify("Durduruldu", type="info")
 
         def do_qa():
-            import re as _re, queue as _queue, threading, subprocess
+            import queue as _queue, threading, subprocess
             from nexus_reports import copy_qa_report
-            _ansi = _re.compile(r'\x1b\[[0-9;]*[mGKHF]')
             # Stuck state auto-fix
             if state["running"] and state.get("proc") is None:
                 state["running"] = False
@@ -1349,9 +1286,8 @@ def build_translate():
             state["running"] = True
             state["_proc_done"] = False
             state["_worker_exit_code"] = None
-            for _ql in ["=" * 56, f"QA KONTROL: {path}", "=" * 56]:
+            for _ql in ["=" * 56, "QA KONTROL: Dosya seçildi (yol gizli)", "=" * 56]:
                 log_el.push(_ql)
-                state.setdefault("log_lines", []).append(_ql)
             _q  = _queue.Queue()
             env = prepare_worker_env(os.environ.copy())
             env["PYTHONUNBUFFERED"] = "1"
@@ -1373,7 +1309,7 @@ def build_translate():
             except Exception as exc:
                 record("worker_launch_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
                 state["running"] = False
-                ui.notify(f"QA başlatılamadı: {exc}", type="negative")
+                ui.notify("QA başlatılamadı; Tanılama Günlüğü'nü inceleyin.", type="negative")
                 return
             state["proc"] = proc
             state["_diagnostic_run"] = run_id; state["_diagnostic_worker"] = "qa"
@@ -1383,7 +1319,9 @@ def build_translate():
                 try:
                     for raw in proc.stdout:
                         stream.feed(raw)
-                        _q.put(raw.rstrip())
+                        status = public_worker_status_line(raw, "qa")
+                        if status:
+                            _q.put(status)
                 except Exception as exc:
                     record("worker_reader_failed", worker="qa", stage="qa", run_id=run_id, exc=exc)
                 finally:
@@ -1414,22 +1352,21 @@ def build_translate():
                                     copied = None
                                 if not copied:
                                     record("qa_report_missing", worker="qa", stage="reports", run_id=run_id)
-                                _done_msg = (f"[OK] QA bitti — rapor: {copied}" if copied
+                                _done_msg = ("[OK] QA bitti — rapor kaydedildi (yol gizli)" if copied
                                              else "[UYARI] QA bitti ama rapor kopyalanamadı")
                             else:
                                 _done_msg = f"[HATA] QA başarısız — kod {rc}"
                             log_el.push(_done_msg)
-                            state.setdefault("log_lines", []).append(_done_msg)
                             state["running"] = False; state["proc"] = None
                             state["_worker_exit_code"] = rc
                             state["_proc_done"] = True
                             state["_diagnostic_run"] = None
                             if _timer[0]: _timer[0].cancel()
                             return
-                        line = _ansi.sub("", item)
-                        if line:
-                            log_el.push(line)
-                            state.setdefault("log_lines", []).append(line)
+                        # The reader already reconstructed this from the exact
+                        # QA counter shape; no raw worker text crosses to UI.
+                        if item:
+                            log_el.push(item)
                 except _queue.Empty:
                     pass
                 except Exception as exc:
@@ -1476,440 +1413,9 @@ def build_translate():
         reset_btn.on("click", do_reset)
         qa_btn.on("click",    do_qa)
 
-        # ── ANTİGRAVİTY CANLI API İZLEME ──────────────────────────────────────
-        _ag_logs_state = {
-            "logs": [], 
-            "paused": False, 
-            "filter": "", 
-            "filter_type": "Tümü", 
-            "account_filter": "Tüm Hesaplar",
-            "loading": False
-        }
-
-        # NiceGUI dialog for details
-        with ui.dialog() as _ag_detail_dialog, ui.card().style("width:700px; max-width:90vw; background:#0d1117; color:#c9d1d9; border:1px solid #30363d"):
-            _detail_title = ui.html("").style("font-size:16px; font-weight:bold; border-bottom:1px solid #30363d; padding-bottom:8px; width:100%")
-            _detail_content = ui.html("").style("width:100%; display:flex; flex-direction:column; gap:12px")
-            with ui.row().style("justify-content: flex-end; width:100%"):
-                ui.button("Kapat", on_click=_ag_detail_dialog.close).props("flat").style("color:#58a6ff")
-
-        def _show_log_detail(log_id):
-            """İlgili log id'sine sahip kaydın detayını modalda açar."""
-            _target = None
-            for _l in _ag_logs_state["logs"]:
-                if _l.get("id") == log_id:
-                    _target = _l
-                    break
-            if not _target:
-                return
-            
-            _st = _target.get("status", 0)
-            _ok = 200 <= _st < 400
-            _sc = "background:#00b074;color:#fff" if _ok else "background:#ea3838;color:#fff"
-            _method = _target.get("method", "POST")
-            _mdl = _target.get("model") or "-"
-            _map = _target.get("mapped_model") or ""
-            _mdl_str = f"{_mdl} =&gt; {_map}" if _map and _map != _mdl else _mdl
-            _path = _target.get("url") or "-"
-            _acc = _target.get("account_email") or "-"
-            _dur = _target.get("duration") or 0
-            
-            # Detaylı request/response body çekimi için config'den url belirle
-            import urllib.request as _ur, json as _jj, os as _os2
-            _req_body = "Mevcut değil"
-            _res_body = "Mevcut değil"
-            try:
-                cfg_path = _os2.path.expanduser(r"~\.antigravity_tools\gui_config.json")
-                if _os2.path.exists(cfg_path):
-                    with open(cfg_path, encoding="utf-8") as _f:
-                        _cfg = _jj.load(_f)
-                    _key = _cfg.get("proxy", {}).get("api_key", "")
-                    _port = _cfg.get("proxy", {}).get("port", 8045)
-                    if _key:
-                        _det_url = f"http://localhost:{_port}/api/logs" # Bazı durumlarda tüm veri log içinde zaten gelir
-                        # Gelen log nesnesinde request_body/response_body var mı kontrol et
-                        if "request_body" in _target and _target["request_body"]:
-                            _req_body = _target["request_body"]
-                        if "response_body" in _target and _target["response_body"]:
-                            _res_body = _target["response_body"]
-            except Exception:
-                pass
-
-            # JSON formatlama
-            def _pretty_json(txt):
-                if not txt:
-                    return "Boş"
-                try:
-                    return _jj.dumps(_jj.loads(txt), indent=2, ensure_ascii=False)
-                except Exception:
-                    return str(txt)
-
-            _detail_title.set_content(f"""
-                <div style="display:flex; align-items:center; gap:8px">
-                    <span style="padding:2px 8px; border-radius:12px; font-size:12px; {_sc}">{_st}</span>
-                    <span style="font-weight:bold">{_method}</span>
-                    <span style="font-size:13px; color:#8b949e">{_path}</span>
-                </div>
-            """)
-            
-            _detail_content.set_content(f"""
-                <div style="font-size:12px; line-height:1.6">
-                    <div style="margin-bottom:8px"><b>Model:</b> <span style="color:#58a6ff">{_mdl_str}</span></div>
-                    <div style="margin-bottom:8px"><b>Hesap:</b> {_acc}</div>
-                    <div style="margin-bottom:8px"><b>Süre:</b> {_dur}ms</div>
-                    <div style="margin-bottom:12px"><b>Protokol:</b> {_target.get("protocol","").upper()}</div>
-                    
-                    <div style="margin-top:12px">
-                        <b style="color:#8b949e">Request Payload:</b>
-                        <pre style="background:#161b22; padding:10px; border-radius:6px; border:1px solid #30363d; overflow:auto; max-height:150px; font-family:Consolas,monospace; font-size:11px">{_pretty_json(_req_body)}</pre>
-                    </div>
-                    
-                    <div style="margin-top:12px">
-                        <b style="color:#8b949e">Response Payload:</b>
-                        <pre style="background:#161b22; padding:10px; border-radius:6px; border:1px solid #30363d; overflow:auto; max-height:150px; font-family:Consolas,monospace; font-size:11px">{_pretty_json(_res_body)}</pre>
-                    </div>
-                </div>
-            """)
-            
-            _ag_detail_dialog.open()
-
-        # NiceGUI global ref to dynamically populate detailed rows clicking
-        app.native.settings.setdefault("api_log_click", _show_log_detail) if hasattr(app, "native") else None
-        
-        def _format_tokens(val):
-            if val is None:
-                return "-"
-            if val >= 1000:
-                return f"{val/1000:.1f}k"
-            return str(val)
-
-        # Sync worker for fetching logs in background thread
-        def _fetch_ag_logs_sync_worker():
-            import urllib.request as _ur, json as _jj, os as _os2
-            try:
-                cfg_path = _os2.path.expanduser(r"~\.antigravity_tools\gui_config.json")
-                if not _os2.path.exists(cfg_path):
-                    return None
-                with open(cfg_path, encoding="utf-8") as _f:
-                    _cfg = _jj.load(_f)
-                _key  = _cfg.get("proxy", {}).get("api_key", "")
-                _port = _cfg.get("proxy", {}).get("port", 8045)
-                if not _key:
-                    return None
-                _url = f"http://localhost:{_port}/api/logs?limit=50&offset=0"
-                _req = _ur.Request(_url, headers={"Authorization": f"Bearer {_key}"})
-                _resp = _ur.urlopen(_req, timeout=2)
-                return _jj.loads(_resp.read())
-            except Exception:
-                return None
-
-        async def _fetch_ag_logs():
-            if _ag_logs_state["paused"]:
-                return
-            if _ag_logs_state.get("loading"):
-                return
-            _ag_logs_state["loading"] = True
-            _render_ag_logs()
-            
-            import asyncio
-            _data = await asyncio.to_thread(_fetch_ag_logs_sync_worker)
-            
-            _ag_logs_state["loading"] = False
-            if isinstance(_data, list):
-                _ag_logs_state["logs"] = _data
-                # Hesap dropdown listesini güncelle
-                _emails = set()
-                for _l in _data:
-                    _em = _l.get("account_email")
-                    if _em:
-                        _emails.add(_em)
-                _opt = ["Tüm Hesaplar"] + sorted(list(_emails))
-                _acc_select.options = _opt
-                _acc_select.update()
-            
-            _render_ag_logs()
-
-        def _trigger_fetch_ag_logs():
-            import asyncio
-            asyncio.create_task(_fetch_ag_logs())
-
-        def _clear_ag_logs():
-            """Antigravity proxy loglarını temizler."""
-            import urllib.request as _ur, json as _jj, os as _os2
-            try:
-                cfg_path = _os2.path.expanduser(r"~\.antigravity_tools\gui_config.json")
-                if not _os2.path.exists(cfg_path):
-                    return
-                with open(cfg_path, encoding="utf-8") as _f:
-                    _cfg = _jj.load(_f)
-                _key  = _cfg.get("proxy", {}).get("api_key", "")
-                _port = _cfg.get("proxy", {}).get("port", 8045)
-                if not _key:
-                    return
-                _req = _ur.Request(
-                    f"http://localhost:{_port}/api/logs/clear", 
-                    headers={"Authorization": f"Bearer {_key}"},
-                    method="POST"
-                )
-                _ur.urlopen(_req, timeout=2)
-                ui.notify("Proxy logları temizlendi", type="positive")
-                _ag_logs_state["logs"] = []
-                _render_ag_logs()
-            except Exception as _e:
-                ui.notify(f"Loglar silinemedi: {_e}", type="negative")
-
-        def _render_ag_logs():
-            _logs = _ag_logs_state["logs"]
-            _rows = []
-            
-            # Filtreleme
-            _txt_filter = _ag_logs_state["filter"].lower().strip()
-            _type_filter = _ag_logs_state["filter_type"]
-            _acc_filter = _ag_logs_state["account_filter"]
-            
-            _filtered = []
-            for _l in _logs:
-                _st = str(_l.get("status", 0))
-                _mdl = (_l.get("model") or "").lower()
-                _map = (_l.get("mapped_model") or "").lower()
-                _path = (_l.get("url") or "").lower()
-                _prot = (_l.get("protocol") or "").lower()
-                _acc = (_l.get("account_email") or "")
-                
-                # Arama filtresi
-                if _txt_filter and not any(_txt_filter in x for x in (_st, _mdl, _map, _path)):
-                    continue
-                
-                # Hesap filtresi
-                if _acc_filter != "Tüm Hesaplar" and _acc != _acc_filter:
-                    continue
-                
-                # Hızlı filtre türleri
-                if _type_filter == "Hata" and not (400 <= int(_st) < 600):
-                    continue
-                elif _type_filter == "Sohbet" and "completions" not in _path:
-                    continue
-                elif _type_filter == "Gemini" and "gemini" not in _mdl and "gemini" not in _prot:
-                    continue
-                elif _type_filter == "Claude" and "claude" not in _mdl and "anthropic" not in _prot:
-                    continue
-                elif _type_filter == "Görseller" and "images" in _path:
-                    continue
-                
-                _filtered.append(_l)
-
-            for _l in _filtered[:20]:
-                _id  = _l.get("id", "")
-                _st  = _l.get("status", 0)
-                _ok  = 200 <= _st < 400
-                _sc  = "background:#00b074;color:#fff" if _ok else "background:#ea3838;color:#fff"
-                _method = _l.get("method", "POST")
-                _mdl = _l.get("model") or "-"
-                _map = _l.get("mapped_model") or ""
-                _mdl_str = f"{_mdl} =&gt; {_map}" if _map and _map != _mdl else _mdl
-                _acc = _l.get("account_email") or "-"
-                _acc_display = _acc[:3] + "***" + _acc[_acc.find("@"):] if "@" in _acc else _acc
-                _path = _l.get("url") or "-"
-                _dur = _l.get("duration") or 0
-                
-                # Token formatting
-                _inp = _l.get("input_tokens")
-                _out = _l.get("output_tokens")
-                _tok_str = f"Giriş: {_format_tokens(_inp)}<br>Çıkış: {_format_tokens(_out)}" if _inp is not None else "-"
-                
-                # Protocol Badge
-                _prot = (_l.get("protocol") or "").upper()
-                _prot_col = {"OPENAI": "background:#198754", "ANTHROPIC": "background:#d97706", "GEMINI": "background:#0d6efd"}.get(_prot, "background:#6c757d")
-                _prot_label = "Claude" if _prot == "ANTHROPIC" else ("OpenAI" if _prot == "OPENAI" else ("Gemini" if _prot == "GEMINI" else _prot))
-                
-                import datetime as _dt
-                try:
-                    _ts = _dt.datetime.fromtimestamp(_l.get("timestamp", 0) / 1000).strftime("%H:%M:%S")
-                except Exception:
-                    _ts = "-"
-                
-                # Satıra tıklanınca pop-up açacak şekilde onClick ekledik
-                _rows.append(f"""
-                <tr style="border-bottom:1px solid #21262d;transition:background .15s;cursor:pointer"
-                    onmouseover="this.style.background='#161b22'"
-                    onmouseout="this.style.background='transparent'"
-                    onclick="window.agShowDetail('{_id}')">
-                  <td style="padding:10px 8px;vertical-align:middle">
-                    <span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;
-                                 font-weight:700;{_sc}">{_st}</span>
-                  </td>
-                  <td style="padding:10px 8px;font-size:11px;color:#8b949e;font-weight:bold;vertical-align:middle">{_method}</td>
-                  <td style="padding:10px 8px;font-size:11px;color:#58a6ff;font-family:Consolas,monospace;
-                             max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle" title="{_mdl_str}">{_mdl_str}</td>
-                  <td style="padding:10px 8px;vertical-align:middle">
-                    <span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:10px;
-                                 font-weight:700;color:#fff;{_prot_col}">{_prot_label}</span>
-                  </td>
-                  <td style="padding:10px 8px;font-size:11px;color:#8b949e;max-width:140px;
-                             overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle" title="{_acc}">{_acc_display}</td>
-                  <td style="padding:10px 8px;font-size:11px;color:#8b949e;font-family:Consolas,monospace;
-                             max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle" title="{_path}">{_path}</td>
-                  <td style="padding:10px 8px;font-size:10px;color:#c9d1d9;line-height:1.3;vertical-align:middle">{_tok_str}</td>
-                  <td style="padding:10px 8px;font-size:11px;color:#c9d1d9;text-align:right;vertical-align:middle">{_dur}ms</td>
-                  <td style="padding:10px 8px;font-size:11px;color:#8b949e;font-family:Consolas,monospace;text-align:right;vertical-align:middle">{_ts}</td>
-                </tr>""")
-            
-            if _ag_logs_state.get("loading"):
-                _html = (
-                    '<tr><td colspan="9" style="padding:30px;text-align:center;color:#58a6ff;font-size:12px">'
-                    '<div style="display:inline-block; width:12px; height:12px; border:2px solid #58a6ff; '
-                    'border-top-color:transparent; border-radius:50%; animation:spin-loader 0.8s linear infinite; '
-                    'margin-right:8px; vertical-align:middle"></div>'
-                    '<style>@keyframes spin-loader { to { transform: rotate(360deg); } }</style>'
-                    'Loglar yükleniyor...</td></tr>'
-                )
-            else:
-                _html = "".join(_rows) if _rows else '<tr><td colspan="9" style="padding:30px;text-align:center;color:#8b949e;font-size:12px">Eşleşen log bulunamadı...</td></tr>'
-            _ag_table.set_content(f"""
-            <table style="width:100%;border-collapse:collapse;color:#c9d1d9">
-              <thead>
-                <tr style="border-bottom:1px solid #30363d;text-align:left">
-                  <th style="padding:8px;font-size:11px;font-weight:600;color:#8b949e;width:65px">Durum</th>
-                  <th style="padding:8px;font-size:11px;font-weight:600;color:#8b949e;width:60px">Metot</th>
-                  <th style="padding:8px;font-size:11px;font-weight:600;color:#8b949e;width:240px">Model</th>
-                  <th style="padding:8px;font-size:11px;font-weight:600;color:#8b949e;width:80px">Protokol</th>
-                  <th style="padding:8px;font-size:11px;font-weight:600;color:#8b949e;width:140px">Hesap</th>
-                  <th style="padding:8px;font-size:11px;font-weight:600;color:#8b949e;width:180px">Yol</th>
-                  <th style="padding:8px;font-size:11px;font-weight:600;color:#8b949e;width:100px">Token'lar</th>
-                  <th style="padding:8px;font-size:11px;font-weight:600;color:#8b949e;text-align:right;width:90px">Süre</th>
-                  <th style="padding:8px;font-size:11px;font-weight:600;color:#8b949e;text-align:right;width:85px">Zaman</th>
-                </tr>
-              </thead>
-              <tbody>{_html}</tbody>
-            </table>""")
-
-        # JS callback bridge to call show detail modal
-        ui.add_head_html("""
-        <script>
-            window.agShowDetail = function(logId) {
-                // NiceGUI run_method triggers python logic
-                console.log("Log clicked:", logId);
-                // Call back to Python custom handler
-                var el = document.getElementById("ag_detail_trigger");
-                if (el) {
-                    el.value = logId;
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                }
-            }
-        </script>
-        """)
-
-        # Hidden input for JS-to-Python bridge
-        _dialog_trigger = ui.input().style("display:none; width:0; height:0").classes("ag_detail_trigger")
-        _dialog_trigger.props('id="ag_detail_trigger"')
-        _dialog_trigger.on("input", lambda e: _show_log_detail(e.value) if e.value else None)
-
-        # Widget container (Tıpkı resimdeki gibi koyu tonlar)
-        with ui.element("div").style(
-            "margin-top:20px;border-radius:12px;overflow:hidden;"
-            "border:1px solid #30363d;background:#0d1117;padding:16px"
-        ):
-            # Toolbar
-            with ui.element("div").style("display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap"):
-                # "Kaydediliyor" Pulse Badge
-                ui.html("""
-                <div style="display:flex;align-items:center;gap:8px;background:#ea3838;color:#fff;
-                             padding:6px 14px;border-radius:6px;font-size:12px;font-weight:bold;letter-spacing:0.5px">
-                  <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;
-                               animation:pulse 1.2s infinite"></span>
-                  Kaydediliyor
-                </div>
-                <style>
-                  @keyframes pulse {
-                    0% { opacity: 0.3; }
-                    50% { opacity: 1; }
-                    100% { opacity: 0.3; }
-                  }
-                </style>
-                """)
-                
-                # Search input
-                _search_inp = ui.input(
-                    placeholder="Model, yol veya duruma göre filtrele...",
-                    on_change=lambda e: (exec('_ag_logs_state["filter"] = e.value'), _render_ag_logs())
-                ).style(
-                    "flex:1;min-width:200px;background:#161b22;color:#c9d1d9;"
-                    "border:1px solid #30363d;border-radius:6px;padding:4px 12px;font-size:12px"
-                )
-
-                # Account Selector Dropdown (Resimdeki "Tüm Hesaplar" dropdown'ı)
-                _acc_select = ui.select(
-                    options=["Tüm Hesaplar"], 
-                    value="Tüm Hesaplar",
-                    on_change=lambda e: (exec('_ag_logs_state["account_filter"] = e.value'), _render_ag_logs())
-                ).style(
-                    "background:#161b22; color:#c9d1d9; border:1px solid #30363d; border-radius:6px;"
-                    "padding:4px 8px; font-size:12px; min-width:140px"
-                )
-                
-                # Pause button
-                _pause_lbl = [None]
-                def _toggle_ag_pause():
-                    _ag_logs_state["paused"] = not _ag_logs_state["paused"]
-                    lbl = "▶ Devam" if _ag_logs_state["paused"] else "⏸ Duraklat"
-                    if _pause_lbl[0]:
-                        _pause_lbl[0].set_content(lbl)
-                _pbtn = ui.element("button").style(
-                    "padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;"
-                    "background:#21262d;border:1px solid #30363d;color:#c9d1d9;cursor:pointer"
-                ).on("click", _toggle_ag_pause)
-                with _pbtn:
-                    _pause_lbl[0] = ui.html("⏸ Duraklat")
-
-                # Refresh button (circular icon style)
-                _ref_btn = ui.element("button").style(
-                    "padding:6px 10px;border-radius:6px;font-size:14px;font-weight:600;"
-                    "background:#21262d;border:1px solid #30363d;color:#c9d1d9;cursor:pointer"
-                ).on("click", _fetch_ag_logs)
-                with _ref_btn:
-                    ui.html("🔄")
-
-                # Clear button (trash bin icon style)
-                _clr_btn = ui.element("button").style(
-                    "padding:6px 10px;border-radius:6px;font-size:14px;font-weight:600;"
-                    "background:#ea3838;border:1px solid #30363d;color:#fff;cursor:pointer"
-                ).on("click", _clear_ag_logs)
-                with _clr_btn:
-                    ui.html("🗑️")
-
-            # Hızlı Filtre Barı (Tıpkı resimdeki gibi)
-            with ui.element("div").style("display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:11px;color:#8b949e"):
-                ui.html('<span style="font-weight:bold;text-transform:uppercase;letter-spacing:0.5px">HIZLI FİLTRELER:</span>')
-                _filter_btns = {}
-                
-                def _set_type_filter(val):
-                    _ag_logs_state["filter_type"] = val
-                    for k, btn in _filter_btns.items():
-                        if k == val:
-                            btn.style("background:#005cc5;color:#fff;border-color:#0366d6")
-                        else:
-                            btn.style("background:#21262d;color:#c9d1d9;border-color:#30363d")
-                    _render_ag_logs()
-
-                for f_name in ["Tümü", "Hata", "Sohbet", "Gemini", "Claude", "Görseller"]:
-                    _btn = ui.element("button").style(
-                        "padding:2px 10px;border-radius:10px;font-size:11px;cursor:pointer;border:1px solid #30363d;"
-                        + ("background:#005cc5;color:#fff;border-color:#0366d6" if f_name == "Tümü" else "background:#21262d;color:#c9d1d9")
-                    ).on("click", lambda e, name=f_name: _set_type_filter(name))
-                    with _btn:
-                        ui.html(f_name)
-                    _filter_btns[f_name] = _btn
-
-            # Log table container
-            _ag_table = ui.html("").style(
-                "display:block;max-height:350px;overflow-y:auto;overflow-x:auto;"
-                "border-top:1px solid #30363d;padding-top:10px"
-            )
-
-        # Başlangıçta veriyi çek, sonra 5 saniyede bir güncelle
-        _trigger_fetch_ag_logs()
-        ui.timer(5.0, _trigger_fetch_ag_logs)
-
+        # Raw proxy logs may include account IDs, prompts and responses. Do not
+        # fetch, render, poll or clear them in the browser. Use the local,
+        # closed-schema Tanılama Günlüğü page for numeric failure codes.
 
 
 # ── GLOSSARY sayfası ─────────────────────────────────────────────────────────

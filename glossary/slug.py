@@ -403,12 +403,13 @@ def _verify_wiki_relevance(slug: str, anime_title: str, verbose: bool = True) ->
             pass
 
         if verbose:
-            print(f"[Glossary] Relevance check failed for slug '{slug}' (keywords: {keywords}, matching: {matching_keywords})")
+            print("[Glossary] Relevance check failed (slug/keywords hidden)")
         return False
 
     except Exception as e:
+        record("worker_error", level="WARNING", stage="glossary", exc=e)
         if verbose:
-            print(f"[Glossary] Error during relevance check for slug '{slug}': {e}")
+            print(f"[Glossary] Relevance check error ({type(e).__name__}); details hidden")
         return False
 
 
@@ -421,6 +422,7 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
     global _WIKI_AI_KEY_CURSOR
 
     from model_catalog import auxiliary_model, preparation_routes
+    from provider_guard import provider_halted
     data_dir = _wiki_ai_data_dir()
 
     def load_dict(filename):
@@ -433,9 +435,12 @@ def _ai_find_wiki_slug(anime_title: str, verbose: bool = True) -> Optional[str]:
 
     config = load_dict('translator_config.json')
     prefs = load_dict('user_preferences.json')
-    # This AI helper only speaks OpenRouter. Keep the deterministic Fandom/wiki
-    # discovery available, but never fetch its catalog or keys on AG-only runs.
-    if 'openrouter' not in preparation_routes(prefs, config):
+    # This AI helper only speaks OpenRouter. Keep deterministic wiki discovery,
+    # but never route around a provider's explicit denial, even with opt-in.
+    routes = preparation_routes(prefs, config)
+    if routes and routes[0] == 'antigravity' and provider_halted('antigravity'):
+        return None
+    if 'openrouter' not in routes:
         if verbose:
             print('[Glossary] OpenRouter hazirlik yedegi kapali; AI wiki slug adimi atlandi.')
         return None

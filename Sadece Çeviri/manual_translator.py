@@ -28,10 +28,28 @@ def load_translator_config() -> dict:
         return {}
 
 
+def probe_ag_catalog_once(base_url, key=""):
+    """Read the proxy's model catalog once; never retry without its saved key.
+
+    A GET /v1/models only shows available IDs. It does not prove that a chat
+    request is authorized or exempt from the underlying provider's policies.
+    """
+    from model_catalog import CatalogError, ag_chat_url, fetch_catalog
+    try:
+        catalog = fetch_catalog('antigravity', {
+            'antigravity_url': ag_chat_url(base_url),
+            'antigravity_api_key': key,
+        }, API_FILE)
+        return True, key, list(catalog.models), None, ""
+    except CatalogError as exc:
+        return False, key, [], exc.status, str(exc)
+
+
 if _APP_ROOT not in sys.path:
     sys.path.insert(0, _APP_ROOT)
 
 from nexus_diagnostics import configure_diagnostics, record
+from provider_guard import ProviderHalt, provider_halted
 if __name__ == "__main__":
     configure_diagnostics("manual")
 
@@ -44,7 +62,7 @@ try:
 except ImportError as e:
     record("worker_error", worker="manual", stage="startup", exc=e)
     print(f"{Fore.RED}HATA: Modül yükleme hatası!{Style.RESET_ALL}")
-    print(f"{Fore.RED}Detay: {e}{Style.RESET_ALL}")
+    print(f"{Fore.RED}Ayrıntılar yalnız Tanılama Günlüğü'nde (özel içerik gösterilmez).{Style.RESET_ALL}")
     print(f"{Fore.YELLOW}Lütfen 'subtitle_processor.py' ve 'translator.py' dosyalarının üst klasörde olduğundan emin olun.{Style.RESET_ALL}")
     try:
         input("Çıkmak için ENTER...")
@@ -224,7 +242,8 @@ def save_prefs(prefs):
             json.dump(prefs, f, indent=4)
         print(f"{Fore.GREEN}Ayarlar kaydedildi.{Style.RESET_ALL}")
     except Exception as e:
-        print(f"{Fore.RED}Ayarlar kaydedilemedi: {e}{Style.RESET_ALL}")
+        record("worker_error", level="WARNING", worker="manual", stage="startup", exc=e)
+        print(f"{Fore.RED}Ayarlar kaydedilemedi ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
 # ----------------- KLASÖR TARAMA -----------------
 
@@ -380,7 +399,8 @@ def get_best_subtitle_stream(video_path):
         return None
 
     except Exception as e:
-        print(f"{Fore.RED}   [!] FFprobe hatası: {e}{Style.RESET_ALL}")
+        record("worker_error", level="WARNING", worker="manual", stage="translation", exc=e)
+        print(f"{Fore.RED}   [!] FFprobe hatası ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
         return None
 
 
@@ -439,7 +459,8 @@ def extract_subtitles_from_video(video_path, output_dir):
             return None
             
     except Exception as e:
-        print(f"{Fore.RED}   [!] Altyazı çıkarma hatası ({video_path}): {e}{Style.RESET_ALL}")
+        record("worker_error", level="WARNING", worker="manual", stage="translation", exc=e)
+        print(f"{Fore.RED}   [!] Altyazı çıkarma hatası ({type(e).__name__}); yol/ayrıntılar gizli{Style.RESET_ALL}")
         return None
 
 
@@ -689,7 +710,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             os.makedirs(output_dir)
             print(f"{Fore.GREEN}[+] 'Çevrilenler' klasörü oluşturuldu.{Style.RESET_ALL}")
         except Exception as e:
-            print(f"{Fore.RED}[!] Klasör oluşturma hatası: {e}{Style.RESET_ALL}")
+            record("worker_error", level="WARNING", worker="manual", stage="translation", exc=e)
+            print(f"{Fore.RED}[!] Klasör oluşturma hatası ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
             output_dir = source_dir  # Hata olursa kaynağa kaydet
 
     # ── Sağlayıcı/model çözümleme: kullanıcının seçimini asla sessizce değiştirme ──
@@ -705,16 +727,13 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
     prefs['ai_model']    = model
     prefs['simple_mode'] = simple_mode
 
-    # AG routing seçildiyse güvenli ayarları otomatik uygula
-    if 'ANTIGRAVITY' in _routing_info:
-        # Sağlayıcıya ait sınırlı RPM ve kısa bekleme; hesap sayısını varsayma.
-        if prefs.get('account_rpm_limit', 20) > 8:
-            prefs['account_rpm_limit'] = 8
-        if prefs.get('batch_delay_seconds', 3) < 2.0:
-            prefs['batch_delay_seconds'] = 2.5
-
-    # Advanced mod AG proxy'yi gerekirse başlatır; ardından gerçek katalogda
-    # seçim hâlâ var mı doğrula. Simple modda ilk çeviri isteğinden önce doğrula.
+    # An arbitrary local delay/RPM is not a guarantee of proxy/account access.
+    # Verify the provider's actual model list *before* creating a translator;
+    # do not launch third-party executables or probe an unsupported GET / route.
+    if prefs.get('translate', True) and _provider in ('openrouter', 'antigravity'):
+        verify_choice(model, _provider, _tcfg, API_FILE)
+    _response_route = (_provider if _provider in ('antigravity', 'google', 'openrouter') else
+                       'google' if not _provider and model.startswith('gemini-') else '')
     translator = None
     if not simple_mode and prefs.get('translate', True):
         translator = SubtitleTranslator(
@@ -722,11 +741,11 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             nsfw_enabled=prefs.get('nsfw_mode', False),
             simple_mode=False
         )
-    if prefs.get('translate', True) and _provider in ('openrouter', 'antigravity'):
-        verify_choice(model, _provider, _tcfg, API_FILE)
 
     print(f"\n{Fore.CYAN}{'='*60}{Style.RESET_ALL}")
-    if simple_mode:
+    if _provider == 'antigravity':
+        print(f"{Fore.MAGENTA}[AG] Hesap/kota yerel proxy ve sağlayıcı tarafından yönetilir; NEXUS key rotasyonu yapmaz.{Style.RESET_ALL}")
+    elif simple_mode:
         print(f"{Fore.GREEN}[SIMPLE MODE] Basit ve stabil mod - Her dosya yeni oturum{Style.RESET_ALL}")
         print(f"{Fore.YELLOW}[SIMPLE MODE] 15 saniye dosya arasi bekleme{Style.RESET_ALL}")
     else:
@@ -818,6 +837,9 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
 
 
     for i, filepath in enumerate(targets):
+        if _response_route and provider_halted(_response_route):
+            print(f"{Fore.RED}[Provider] İşlem durduruldu; kalan dosyalar işlenmedi.{Style.RESET_ALL}")
+            break
         filename = os.path.basename(filepath)
         _t_file_start = time.time()  # Dosya sure olcumu (rapor icin)
         # Progress bar guncelle (rich aktifse)
@@ -889,7 +911,13 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                 pass
             except Exception as _mid_err:
                 record("worker_error", level="WARNING", worker="manual", stage="media_id", exc=_mid_err)
-                print(f"{Fore.YELLOW}   [Bağlam] Medya tespiti hatası: {_mid_err}{Style.RESET_ALL}")
+                print(f"{Fore.YELLOW}   [Bağlam] Medya tespiti hatası ({type(_mid_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+            # A preparation request can hit the same proxy's 403/429 before
+            # subtitles are sent. Do not keep preparing or silently fall back.
+            if _response_route and provider_halted(_response_route):
+                fail_count += 1
+                print(f"{Fore.RED}[Provider] Erişim/kota reddedildi; dosya ve kalan işlem durduruldu.{Style.RESET_ALL}")
+                break
             # ────────────────────────────────────────────────────────────────
 
             # ── ViBEO: ÇOK TRACK Lİ AKIŞ ────────────────────────────────────────
@@ -973,7 +1001,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                     filename = os.path.basename(filepath)
                 except Exception as _te:
                     record("worker_error", worker="manual", stage="translation", exc=_te)
-                    print(f"{Fore.RED}   [!] Track analiz hatası: {_te}{Style.RESET_ALL}")
+                    print(f"{Fore.RED}   [!] Track analiz hatası ({type(_te).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
                     fail_count += 1
                     continue
             # ─────────────────────────────────────────
@@ -1069,7 +1097,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
 
                 except Exception as _ctx_err:
                     record("worker_error", level="WARNING", worker="manual", stage="translation", exc=_ctx_err)
-                    print(f"{Fore.YELLOW}   [Bagiam] Context uygulanamadi: {_ctx_err}{Style.RESET_ALL}")
+                    print(f"{Fore.YELLOW}   [Bağlam] Context uygulanamadi ({type(_ctx_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
 
             # -- ANA CEVIRI CAGRISI --
@@ -1167,7 +1195,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                             print(f"{Fore.GREEN}   [Sidecar] Video yanına kopyalandı: {os.path.basename(_sidecar)}{Style.RESET_ALL}")
                         except Exception as _se:
                             record("worker_error", level="WARNING", worker="manual", stage="translation", exc=_se)
-                            print(f"{Fore.YELLOW}   [Sidecar] Kopyalama hatası: {_se}{Style.RESET_ALL}")
+                            print(f"{Fore.YELLOW}   [Sidecar] Kopyalama hatası ({type(_se).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
                     # ────────────────────────────────────────────────────────────────
 
                 elif result.get("error"):
@@ -1196,43 +1224,42 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                         print(f"{Fore.GREEN}   [Sidecar] Video yanına kopyalandı: {os.path.basename(_sidecar)}{Style.RESET_ALL}")
                     except Exception as _se:
                         record("worker_error", level="WARNING", worker="manual", stage="translation", exc=_se)
-                        print(f"{Fore.YELLOW}   [Sidecar] Kopyalama hatası: {_se}{Style.RESET_ALL}")
+                        print(f"{Fore.YELLOW}   [Sidecar] Kopyalama hatası ({type(_se).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
                 # ────────────────────────────────────────────────────────────────
 
             else:
                 record("worker_error", worker="manual", stage="translation")
                 fail_count += 1
             
-            # Dosya arası bekleme (API koruması)
+            # No new file, preparation call, or artificial delay after a
+            # terminal provider status; remaining files were not attempted.
+            if _response_route and provider_halted(_response_route):
+                print(f"{Fore.RED}[Provider] Kalan {len(targets)-i-1} dosya işlenmedi; erişimi/kotayı sağlayıcı üzerinden düzeltin.{Style.RESET_ALL}")
+                break
+
+            # Dosya arası bekleme (yerel aralık; sağlayıcı kota garantisi değil)
             if i < len(targets) - 1:  # Son dosyadan sonra bekleme yok
                 delay = prefs.get('per_file_delay', 15)
                 if delay > 0:
-                    print(f"\n{Fore.YELLOW}[API Koruması] {delay} saniye bekleniyor...{Style.RESET_ALL}")
+                    print(f"\n{Fore.YELLOW}[Yerel dosya aralığı] {delay} saniye bekleniyor (sağlayıcı kota garantisi değil)...{Style.RESET_ALL}")
                     for remaining in range(delay, 0, -1):
                         print(f"   {remaining} saniye kaldı...", end='\r')
                         time.sleep(1)
                     print(f"   ✓ Bekleme tamamlandı!{' '*30}")
                 
+        except ProviderHalt as e:
+            # Optional preparation and song/QA helpers may raise directly.
+            # The guard already recorded the numeric denial once.
+            print(f"{Fore.RED}[Provider] {e}{Style.RESET_ALL}")
+            fail_count += 1
+            break
         except Exception as e:
-            import traceback
             record("worker_error", worker="manual", stage="translation", exc=e)
-            print(f"{Fore.RED}Dosya hatası: {e}{Style.RESET_ALL}")
-            print(f"{Fore.YELLOW}--- HATA DETAYI ---{Style.RESET_ALL}")
-            traceback.print_exc()
-            print(f"{Fore.YELLOW}--- HATA DETAYI SONU ---{Style.RESET_ALL}")
+            print(f"{Fore.RED}Dosya hatası; ayrıntılar Tanılama Günlüğü'nde (özel içerik gösterilmez).{Style.RESET_ALL}")
             fail_count += 1
             _play_tone('error')  # Beklenmedik hata sesi
-            # ── Hata sonrası bozuk çıktı dosyasını temizle ──────────────────
-            # Exception fırlatıldığında yarım yazılmış .tr.ass kalabilir
-            try:
-                if 'out_path' in dir() and out_path and os.path.exists(out_path):
-                    # Dosya boyutu 0 veya çok küçük ise bozuk kabul et
-                    if os.path.getsize(out_path) < 512:
-                        os.remove(out_path)
-                        print(f"{Fore.YELLOW}   [Temizlik] Bozuk/eksik çıktı dosyası silindi: "
-                              f"{os.path.basename(out_path)}{Style.RESET_ALL}")
-            except Exception:
-                pass  # Temizlik basarisiz olursa sessizce devam
+            # Never delete an existing output based on size: a prior valid
+            # short subtitle may be <512 bytes. Publication is atomic upstream.
 
         finally:
             # [P2] Memory leak korumasi: her dosyadan sonra translator temizle
@@ -1264,9 +1291,12 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
         except Exception:
             pass
 
-    print(f"\n{Fore.GREEN}Tamamlandi!{Style.RESET_ALL}")
+    if fail_count:
+        print(f"\n{Fore.RED}İşlem başarısız veya kısmi; tüm dosyalar çevrilmedi.{Style.RESET_ALL}")
+    else:
+        print(f"\n{Fore.GREEN}Tamamlandi!{Style.RESET_ALL}")
+        _play_tone('all_done')  # Only a successful run gets the fanfare.
     print(f"Basarili Dosya: {success_count}, Hatali: {fail_count}, Atlanan (Zaten Var): {skipped_file_count}")
-    _play_tone('all_done')  # Tüm işlem bitti — fanfar
     if total_protected_lines > 0:
         print(f"{Fore.YELLOW}Toplam Korunan Satır (Romaji/Efekt): {total_protected_lines}{Style.RESET_ALL}")
     
@@ -1537,7 +1567,8 @@ def check_ollama_status(base_url="http://localhost:11434"):
         print(f"{Fore.YELLOW}Çözüm: Ollama uygulamasının açık olduğundan emin olun.{Style.RESET_ALL}")
         return None
     except Exception as e:
-        print(f"{Fore.RED}[!] Beklenmedik Hata: {e}{Style.RESET_ALL}")
+        record("worker_error", level="WARNING", worker="manual", stage="startup", exc=e)
+        print(f"{Fore.RED}[!] Beklenmedik hata ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
         return None
 
 def manual_test_mode(prefs):
@@ -1573,7 +1604,8 @@ def manual_test_mode(prefs):
         translator = SubtitleTranslator(model_name=model)
         print(f"{Fore.GREEN}Translator Hazır.{Style.RESET_ALL}")
     except Exception as e:
-        print(f"{Fore.RED}Translator başlatılamadı: {e}{Style.RESET_ALL}")
+        record("worker_error", worker="manual", stage="startup", exc=e)
+        print(f"{Fore.RED}Translator başlatılamadı ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
         return
 
     print("Çıkmak için 'q' veya 'exit' yazın.")
@@ -1588,7 +1620,8 @@ def manual_test_mode(prefs):
             elapsed = time.time() - start_t
             print(f"{Fore.GREEN}TR ({elapsed:.2f}s): {Style.RESET_ALL}{res}")
         except Exception as e:
-            print(f"{Fore.RED}HATA: {e}{Style.RESET_ALL}")
+            record("worker_error", worker="manual", stage="translation", exc=e)
+            print(f"{Fore.RED}HATA ({type(e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
 def get_api_stats():
     # Basit istatistik okuma (utils veya translator dosyasından da çekilebilirdi ama manuel okuyalım)
@@ -1648,23 +1681,6 @@ def configure_ai_api(prefs):
                     print(f"{Fore.RED}Kayıt hatası: {e}{Style.RESET_ALL}")
                     return False
 
-            def ag_auto_connect(base_url, key=""):
-                """Only a successful /v1/models response can supply AG choices."""
-                from model_catalog import CatalogError, ag_chat_url, fetch_catalog
-                last_error = ""
-                # Respect the saved key first, then try unauthenticated proxies.
-                for candidate in ([key, ""] if key else [""]):
-                    try:
-                        cfg_try = {
-                            "antigravity_url": ag_chat_url(base_url),
-                            "antigravity_api_key": candidate,
-                        }
-                        catalog = fetch_catalog('antigravity', cfg_try, API_FILE)
-                        return True, candidate, list(catalog.models), ""
-                    except CatalogError as exc:
-                        last_error = str(exc)
-                return False, "", [], last_error
-
             def ag_update_models_in_config(cfg, models, base_url):
                 """Save connection settings, never a snapshot that will go stale."""
                 from model_catalog import ag_chat_url
@@ -1691,7 +1707,8 @@ def configure_ai_api(prefs):
 
                 # Mevcut ayarlar
                 print(f"  URL    : {Fore.CYAN}{base_url}{Style.RESET_ALL}")
-                key_disp = (current_key[:8] + '...' + current_key[-4:]) if len(current_key) > 12 else (current_key or f"{Fore.LIGHTBLACK_EX}Yok (otomatik denenir){Style.RESET_ALL}")
+                key_disp = ("Ayarlı (değeri gizli)" if current_key else
+                            f"{Fore.LIGHTBLACK_EX}Yok (proxy key gerektirebilir){Style.RESET_ALL}")
                 print(f"  Key    : {Fore.YELLOW}{key_disp}{Style.RESET_ALL}")
                 print("  Modeller: Bağlantı kurulduğunda canlı proxy kataloğundan alınır")
                 print()
@@ -1735,7 +1752,7 @@ def configure_ai_api(prefs):
 
                     print()
                     print(f"{Fore.CYAN}Bağlanılıyor: {new_base} ...{Style.RESET_ALL}")
-                    ok, found_key, models, err = ag_auto_connect(new_base, current_key)
+                    ok, found_key, models, status, err = probe_ag_catalog_once(new_base, current_key)
 
                     if ok:
                         print(f"{Fore.GREEN}✓ Bağlandı! {len(models)} model bulundu.{Style.RESET_ALL}")
@@ -1749,24 +1766,12 @@ def configure_ai_api(prefs):
                             ag_cfg['antigravity_api_key'] = found_key
                         if ag_save(ag_cfg):
                             print(f"{Fore.GREEN}✓ Bağlantı kaydedildi; {len(models)} model canlı listede.{Style.RESET_ALL}")
-                    elif "401" in err or "Key gerekli" in err:
-                        print(f"{Fore.YELLOW}⚠ Bağlantı var ama API Key gerekli!{Style.RESET_ALL}")
-                        print(f"{Fore.CYAN}Antigravity Manager → API Proxy sekmesi → 'API Key' alanını kopyalayın:{Style.RESET_ALL}")
-                        api_key_input = input("API Key: ").strip()
-                        if api_key_input:
-                            ok2, _, models2, err2 = ag_auto_connect(new_base, api_key_input)
-                            if ok2:
-                                ag_cfg = ag_load()
-                                ag_cfg = ag_update_models_in_config(ag_cfg, models2, new_base)
-                                ag_cfg['antigravity_api_key'] = api_key_input
-                                ag_save(ag_cfg)
-                                print(f"{Fore.GREEN}✓ Bağlantı kaydedildi; {len(models2)} model canlı listede.{Style.RESET_ALL}")
-                            else:
-                                print(f"{Fore.RED}✗ Hata: {err2}{Style.RESET_ALL}")
                     else:
                         print(f"{Fore.RED}✗ Bağlantı başarısız: {err}{Style.RESET_ALL}")
-                        print(f"{Fore.YELLOW}• Antigravity Manager'ın açık olduğundan emin olun")
-                        print(f"• Farklı PC ise aynı ağda olduğunuzdan emin olun{Style.RESET_ALL}")
+                        if status in (401, 403, 429):
+                            print(f"{Fore.YELLOW}• Erişim/doğrulama veya kota: sağlayıcı talimatlarını ve Retry-After sınırını izleyin. Aynı işlemde key/hesap değiştirilerek tekrar denenmez.{Style.RESET_ALL}")
+                        else:
+                            print(f"{Fore.YELLOW}• Proxy'nin açık ve model kataloğu yolunun doğru olduğundan emin olun.{Style.RESET_ALL}")
 
                     input(f"\n{Fore.LIGHTBLACK_EX}Devam için ENTER...{Style.RESET_ALL}")
 
@@ -2053,3 +2058,13 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         _play_tone('interrupt')  # Ctrl+C ile durduruldu
         print(f"\n{Fore.YELLOW}[!] İşlem kullanıcı tarafından durduruldu.{Style.RESET_ALL}")
+    except ProviderHalt as exc:
+        # A catalog/preparation denial can precede the per-file try block.
+        # Never print the upstream body or a Python traceback to the live UI.
+        print(f"{Fore.RED}[Provider] {exc}{Style.RESET_ALL}")
+        sys.exit(1)
+    except Exception as exc:
+        record("worker_error", worker="manual", stage="startup", exc=exc)
+        print(f"{Fore.RED}İşçi başlatılamadı veya işlem başarısız; "
+              f"ayrıntılar Tanılama Günlüğü'nde (özel içerik gösterilmez).{Style.RESET_ALL}")
+        sys.exit(1)

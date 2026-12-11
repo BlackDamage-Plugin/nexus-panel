@@ -19,6 +19,7 @@ from typing import Optional, List, Dict, Tuple
 # ── Base dir ──────────────────────────────────────────────────────────────────
 _HERE = os.path.dirname(os.path.abspath(__file__))
 from nexus_diagnostics import configure_diagnostics, record
+from provider_guard import ProviderHalt
 if __name__ == "__main__":
     configure_diagnostics("qa")
 
@@ -577,16 +578,18 @@ def run_qa_rescue_pass(
             if _subtitle_line is None:
                 _subtitle_line = translator.translate_single_line
             translated = _subtitle_line(raw_text, retries=3)
+        except ProviderHalt:
+            raise  # Never resend a denied subtitle or keep rescuing other cues.
         except Exception as ex:
             if verbose:
-                print(f"{Fore.RED}     [QA-Rescue] HATA '{raw_text[:30]}': {ex}{Style.RESET_ALL}")
+                print(f"{Fore.RED}     [QA-Rescue] HATA ({type(ex).__name__}); içerik gizli{Style.RESET_ALL}")
             still_en += len(group)
             time.sleep(0.5)
             continue
 
         if not translated or translated.strip().lower() == raw_text.strip().lower():
             if verbose:
-                print(f"{Fore.CYAN}     [QA-Rescue] Değişmedi: '{raw_text[:40]}'{Style.RESET_ALL}")
+                print(f"{Fore.CYAN}     [QA-Rescue] Değişmedi (içerik gizli){Style.RESET_ALL}")
             still_en += len(group)
             time.sleep(0.5)
             continue
@@ -594,7 +597,7 @@ def run_qa_rescue_pass(
         # AI meta/refuse cevabi filtrele
         if _is_ai_refuse(translated):
             if verbose:
-                print(f"{Fore.YELLOW}     [QA-Rescue] AI refuse \u2192 orijinal korunuyor: '{raw_text[:35]}'{Style.RESET_ALL}")
+                print(f"{Fore.YELLOW}     [QA-Rescue] Yanıt kullanılamadı → kaynak korundu (içerik gizli){Style.RESET_ALL}")
             still_en += len(group)
             time.sleep(0.5)
             continue
@@ -610,7 +613,7 @@ def run_qa_rescue_pass(
         # Ceviri gecerlilik kontrolu: ASS tag, 3x uzunluk, cok satir
         if not _is_valid_translation(raw_text, translated):
             if verbose:
-                print(f"{Fore.RED}     [QA-Rescue] GECERSIZ ceviri (tag/uzunluk) → red: '{raw_text[:30]}' → '{translated[:40]}'{Style.RESET_ALL}")
+                print(f"{Fore.RED}     [QA-Rescue] GECERSIZ ceviri (tag/uzunluk) → kaynak korundu (içerik gizli){Style.RESET_ALL}")
             still_en += len(group)
             time.sleep(0.5)
             continue
@@ -621,8 +624,7 @@ def run_qa_rescue_pass(
 
         rescued += len(group)
         if verbose:
-            print(f"{Fore.GREEN}     [QA-Rescue OK] '{raw_text[:35]}' → '{translated[:35]}'"
-                  f" (+{len(group)-1} kopya){Style.RESET_ALL}")
+            print(f"{Fore.GREEN}     [QA-Rescue OK] İçerik gizli (+{len(group)-1} kopya){Style.RESET_ALL}")
         time.sleep(0.8)  # Rate limit koruması
 
     # Publication is owned by the pipeline after its source-event validation.
@@ -725,7 +727,8 @@ def _inject_qa_html(report_path: str, report) -> None:
 
 
     except Exception as ex:
-        print(f"   [QA-Rapor] HTML enjeksiyon hatası: {ex}")
+        record("worker_error", level="WARNING", worker="qa", stage="reports", exc=ex)
+        print(f"   [QA-Rapor] HTML enjeksiyon hatası ({type(ex).__name__}); ayrıntılar gizli")
 
 
 # ── Standalone çalışma (C:\tmp_ass_compare.py ile aynı işlev) ────────────────

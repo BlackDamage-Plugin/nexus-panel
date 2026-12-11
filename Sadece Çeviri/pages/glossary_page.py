@@ -3,7 +3,7 @@ pages/glossary_page.py
 ======================
 Sözlük sayfası.
 """
-import os, json, asyncio, subprocess, threading
+import os, json, asyncio, subprocess, threading, html, hashlib
 from datetime import datetime
 from nicegui import ui, app
 from ng_config import (
@@ -15,6 +15,12 @@ from ng_config import (
 )
 from pages.helpers import get_prefs, get_glossary, state, nbtn
 from nexus_diagnostics import WorkerStream, new_run_id, record
+
+
+def _dom_token(value: str) -> str:
+    """An ASCII-only DOM identifier, independent of user/wiki title syntax."""
+    return hashlib.sha256(value.encode('utf-8')).hexdigest()[:20]
+
 
 def build_glossary():
     glossary = get_glossary()
@@ -170,7 +176,7 @@ def build_glossary():
             # ── Satır 5: Wiki işlem butonları ────────────────────────────────
             with ui.element("div").style("display:flex;gap:10px;align-items:center;flex-wrap:wrap"):
 
-                async def _run_wiki_cmd(wname: str, extra_flags: list, notify_msg: str):
+                async def _run_wiki_cmd(wname: str, extra_flags: list):
                     run_id = new_run_id()
                     worker_started = False
                     try:
@@ -201,15 +207,16 @@ def build_glossary():
                         ui.notify("Sözlük işçisi çalıştırılamadı; Tanılama kaydını inceleyin.", type="negative")
                         return
                     state["glossary"] = None
-                    if _out:
-                        for _ln in _out.decode("utf-8", errors="replace").splitlines():
-                            if _ln.strip():
-                                state.setdefault("log_lines", []).append(_ln.strip())
+                    # The glossary worker can print titles, prompts and API
+                    # errors. Its stdout feeds only the closed-schema journal.
+                    state.setdefault("log_lines", []).append(
+                        "[Sözlük] İşçi tamamlandı (ham çıktı ve adlar gizli)" if proc.returncode == 0
+                        else "[Sözlük] İşçi başarısız (ham çıktı gizli)")
                     if proc.returncode != 0:
                         ui.notify(f"Sözlük işlemi başarısız (kod {proc.returncode}); Tanılama kaydını inceleyin.",
                                   type="negative", timeout=7000)
                         return
-                    ui.notify(notify_msg, type="positive", timeout=4000)
+                    ui.notify("Sözlük işlemi tamamlandı (wiki adı gizli).", type="positive", timeout=4000)
                     # Sayfayı başa atmak yerine sadece listeyi yenile
                     state["glossary"] = None
                     nonlocal glossary
@@ -228,20 +235,19 @@ def build_glossary():
                     if already:
                         _e = g_cur[already[0]]
                         _tot = sum(len(v) for v in _e.get("terms", {}).values())
-                        ui.notify(f"'{wname}' mevcut ({_tot} terim) — Merge ile güncelleniyor...",
+                        ui.notify(f"Wiki mevcut ({_tot} terim) — birleştiriliyor (ad gizli)...",
                                   type="info", timeout=4000)
-                        await _run_wiki_cmd(wname, ["--merge"],
-                                            f"'{wname}' guncellendi! Yeni terimler eklendi.")
+                        await _run_wiki_cmd(wname, ["--merge"])
                     else:
-                        ui.notify(f"'{wname}' cekiliyor...", type="info")
-                        await _run_wiki_cmd(wname, [], f"'{wname}' eklendi!")
+                        ui.notify("Wiki çekiliyor (ad gizli)...", type="info")
+                        await _run_wiki_cmd(wname, [])
 
                 async def force_update_wiki():
                     wname = wiki_inp.value.strip().lower().replace(" ", "")
                     if not wname:
                         ui.notify("Wiki slug girin!", type="warning"); return
-                    ui.notify(f"'{wname}' sifirdan cekiliyor...", type="info")
-                    await _run_wiki_cmd(wname, ["--force"], f"'{wname}' tamamen yenilendi!")
+                    ui.notify("Wiki sıfırdan çekiliyor (ad gizli)...", type="info")
+                    await _run_wiki_cmd(wname, ["--force"])
 
                 async def dedupe_glossary():
                     g = get_glossary()
@@ -472,8 +478,7 @@ def build_glossary():
                         _has_tb    = False
                         _tb_lookup = {}
 
-                    _open       = [False]
-                    _sname_safe = sname.replace(" ","_").replace("|","_").replace(".","_")
+                    _open = [False]
 
                     with rows_container:
                         with ui.element("div").classes("card").style("overflow:hidden;padding:0"):
@@ -487,18 +492,19 @@ def build_glossary():
                                 expand_icon = ui.html('<span style="font-size:14px;transition:transform 0.2s">▶</span>')
 
                                 with ui.element("div").style("flex:1;min-width:0"):
-                                    ui.html(f'<div data-nx-series="{sname}" style="font-size:14px;font-weight:700;color:{C["TEXT"]}">{sname}</div>')
+                                    safe_name = html.escape(sname, quote=True)
+                                    ui.html(f'<div data-nx-series="{safe_name}" style="font-size:14px;font-weight:700;color:{C["TEXT"]}">{safe_name}</div>')
                                     ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};margin-top:2px">'
-                                            f'wiki: <span style="color:{C["CYAN"]}">{wiki}</span>'
-                                            f' &nbsp;·&nbsp; {fetched}</div>')
+                                            f'wiki: <span style="color:{C["CYAN"]}">{html.escape(str(wiki))}</span>'
+                                            f' &nbsp;·&nbsp; {html.escape(str(fetched))}</div>')
 
                                 ui.html(f'<span class="chip chip-purple">{count} terim</span>')
 
                                 async def _merge_this(w=wiki):
                                     if not w or w == "—":
                                         ui.notify("Bu serinin wiki slug'u yok!", type="warning"); return
-                                    ui.notify(f"'{w}' merge ile guncelleniyor...", type="info")
-                                    await _run_wiki_cmd(w, ["--merge"], f"'{w}' guncellendi!")
+                                    ui.notify("Wiki birleştirilerek güncelleniyor (ad gizli)...", type="info")
+                                    await _run_wiki_cmd(w, ["--merge"])
                                 nbtn("🔄 Güncelle", click=_merge_this, variant="ghost", size="sm")
 
                                 _tb_label = "📖 Termbase" if _has_tb else "📝 Termbase Oluştur"
@@ -509,18 +515,19 @@ def build_glossary():
                                         _s2.path.insert(0, _py_dir2)
                                         from termbase_manager import pre_translate_terms, _split_title_season
                                         _clean_s, _sn2 = _split_title_season(s)
-                                        ui.notify(f"'{_clean_s}' termbase oluşturuluyor...", type="info", timeout=4000)
+                                        ui.notify("Termbase oluşturuluyor (başlık gizli)...", type="info", timeout=4000)
                                         loop = _aio.get_running_loop()
                                         await loop.run_in_executor(
                                             None,
                                             lambda: pre_translate_terms(_clean_s, season_num=_sn2, verbose=True, force_refresh=True)
                                         )
-                                        ui.notify(f"'{_clean_s}' termbase hazır!", type="positive")
+                                        ui.notify("Termbase hazır (başlık gizli)!", type="positive")
                                         if _refresh_cb[0]:
                                             _sr = _search_ref[0]
                                             _refresh_cb[0](_sr.value.strip() if _sr else "")
                                     except Exception as _e:
-                                        ui.notify(f"Termbase hata: {_e}", type="negative")
+                                        record("worker_error", level="WARNING", stage="termbase", exc=_e)
+                                        ui.notify("Termbase hatası (ayrıntılar gizli).", type="negative")
                                 nbtn(_tb_label, click=_build_tb, variant="ghost", size="sm")
 
                                 async def _del_this(s=sname):
@@ -598,8 +605,8 @@ def build_glossary():
                                                     _deleted_tb.append(_fn)
                                                 except Exception:
                                                     pass
-                                    _tb_info = f" + {len(_deleted_tb)} termbase" if _deleted_tb else ""
-                                    ui.notify(f"'{s}' silindi{_tb_info}", type="warning")
+                                    ui.notify(f"Sözlük kaydı silindi (ad gizli); {len(_deleted_tb)} termbase dosyası temizlendi.",
+                                              type="warning")
                                     glossary.pop(s, None)
                                     if _refresh_cb[0]:
                                         _sr = _search_ref[0]
@@ -607,7 +614,7 @@ def build_glossary():
                                 nbtn("🗑 Sil", click=_del_this, variant="danger", size="sm")
 
                             # Lazy detail panel
-                            _sname_safe2 = sname.replace(" ","_").replace("|","_").replace(".","_")
+                            _sname_safe2 = _dom_token(sname)
                             detail_div = ui.element("div").classes("nx-detail-div").style("display:none;padding:16px 18px;gap:12px;flex-direction:column")
                             _detail_rendered = [False]
 
@@ -628,7 +635,7 @@ def build_glossary():
                                         for _idx, (_jcat, _jcls, _jlbl, _jico) in enumerate(cat_order):
                                             _jclr     = _am.get(_jcls, "#a78bfa")
                                             _jcnt     = len(trms.get(_jcat, []))
-                                            _cat_safe = _jcat.replace(" ","_").replace("|","_")
+                                            _cat_safe = _dom_token(_jcat)
                                             _is_first = _idx == 0
                                             _pfc = 0
                                             if tbl:
@@ -640,7 +647,7 @@ def build_glossary():
                                             tab_html += (
                                                 f'<button data-nxtab-chip-prefix="{snfs}" data-nxtab-cat="{_cat_safe}" data-color="{_jclr}"{_data_active} '
                                                 f'style="display:inline-flex;align-items:center;gap:4px;padding:4px 11px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;outline:none;transition:all .18s cubic-bezier(.4,0,.2,1);color:{_jclr};border:1px solid;{_active_bg}">'
-                                                f'{_jico} {_jlbl}<span style="opacity:.7;font-size:10px">({_jcnt})</span>'
+                                                f'{_jico} {html.escape(_jlbl)}<span style="opacity:.7;font-size:10px">({_jcnt})</span>'
                                                 + (f'<span style="background:{_jclr}33;color:{_jclr};padding:0 4px;border-radius:6px;font-size:9px;font-weight:700">%{_pfc}</span>' if htb and _pfc > 0 else '')
                                                 + '</button>'
                                             )
@@ -669,7 +676,7 @@ def build_glossary():
                                         _tr_count = sum(1 for it in items if tbl.get(it.lower(), '').lower() not in ('', it.lower())) if tbl else 0
                                         _pct = round(_tr_count / len(items) * 100) if items else 0
                                         _pct_color = "#4ade80" if _pct >= 80 else "#facc15" if _pct >= 40 else "#ef4444"
-                                        _cat_safe    = cat.replace(" ","_").replace("|","_")
+                                        _cat_safe    = _dom_token(cat)
                                         _card_id     = f"nxcat_{snfs}_{_cat_safe}"
                                         _card_display = "block" if _cat_idx == 0 else "none"
                                         cats_html += (
@@ -677,7 +684,7 @@ def build_glossary():
                                             f' style="display:{_card_display};border-radius:10px;overflow:hidden;border:1px solid {_accent}22;margin-bottom:8px;margin-top:6px">'
                                             f'<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:linear-gradient(135deg,{_accent}18,{_accent}08);border-bottom:1px solid {_accent}22">'
                                             f'<span style="font-size:15px">{icon}</span>'
-                                            f'<span style="font-size:13px;font-weight:700;color:{_accent}">{label}</span>'
+                                            f'<span style="font-size:13px;font-weight:700;color:{_accent}">{html.escape(label)}</span>'
                                             f'<span style="margin-left:auto;display:flex;align-items:center;gap:6px">'
                                             f'<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:{_accent}22;color:{_accent}">{len(items)}</span>'
                                             + (f'<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:{_pct_color}22;color:{_pct_color};font-weight:700">%{_pct}</span>' if htb else '')
@@ -698,24 +705,26 @@ def build_glossary():
                                             _tr = tbl.get(item.lower(), '') if tbl else ''
                                             _translated = _tr and _tr.lower() != item.lower()
                                             _bg = "rgba(255,255,255,.02)" if i % 2 == 0 else "transparent"
+                                            safe_item = html.escape(item, quote=True)
                                             if htb:
                                                 _tr_d = _tr if _tr else item
+                                                safe_tr = html.escape(_tr_d, quote=True)
                                                 _trc  = "#7fffb0" if _translated else C["MUTED"]
                                                 _trs  = "font-weight:600" if _translated else "opacity:.5"
                                                 cats_html += (
-                                                    f'<div class="nx-term-row" data-term="{item.lower()} {_tr_d.lower()}"'
+                                                    f'<div class="nx-term-row" data-term="{html.escape(item.lower() + " " + _tr_d.lower(), quote=True)}"'
                                                     f' style="display:grid;grid-template-columns:1fr 1fr;gap:0;padding:5px 8px;border-radius:6px;background:{_bg};transition:background .1s"'
                                                     f' onmouseover="this.style.background=\'rgba(255,255,255,.05)\'" onmouseout="this.style.background=\'{_bg}\'">'
-                                                    f'<span onclick="{_copy_js_base}" title="Kopyala" style="font-size:12px;color:{C["TEXT"]};padding-right:8px;border-right:1px solid {_accent}20;cursor:pointer;position:relative" onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">{item}</span>'
-                                                    f'<span onclick="{_copy_js_base}" title="Kopyala" style="font-size:12px;color:{_trc};{_trs};padding-left:8px;cursor:pointer;position:relative" onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">{_tr_d}</span>'
+                                                    f'<span onclick="{_copy_js_base}" title="Kopyala" style="font-size:12px;color:{C["TEXT"]};padding-right:8px;border-right:1px solid {_accent}20;cursor:pointer;position:relative" onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">{safe_item}</span>'
+                                                    f'<span onclick="{_copy_js_base}" title="Kopyala" style="font-size:12px;color:{_trc};{_trs};padding-left:8px;cursor:pointer;position:relative" onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">{safe_tr}</span>'
                                                     f'</div>'
                                                 )
                                             else:
                                                 cats_html += (
-                                                    f'<div class="nx-term-row" data-term="{item.lower()}"'
+                                                    f'<div class="nx-term-row" data-term="{html.escape(item.lower(), quote=True)}"'
                                                     f' onclick="{_copy_js_base}" title="Kopyala"'
                                                     f' style="padding:5px 8px;border-radius:6px;background:{_bg};font-size:12px;color:{C["TEXT"]};cursor:pointer"'
-                                                    f' onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">{item}</div>'
+                                                    f' onmouseover="this.style.textDecoration=\'underline\'" onmouseout="this.style.textDecoration=\'none\'">{safe_item}</div>'
                                                 )
                                         cats_html += '</div></div></div>'
                                     ui.html(cats_html)
@@ -916,9 +925,9 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
                 break
             line = _ansi.sub("", line.rstrip())
             if line:
+                # The glossary worker may print private titles or responses.
+                # Feed the bounded diagnostic parser, never a browser log.
                 stream.feed(line)
-                if log_el:
-                    log_el.push(line)
 
         proc.wait()
         rc = proc.returncode
@@ -929,7 +938,7 @@ async def _run_proc(cmd, log_el, btn, btn_reset_text):
     except Exception as e:
         record("worker_error" if proc else "worker_launch_failed", worker="glossary",
                stage="glossary", run_id=run_id, exc=e)
-        _append_log(log_el, f"❌ _run_proc Hata: {e}")
+        _append_log(log_el, "❌ Sözlük işçisi başarısız; ayrıntılar gizli (Tanılama Günlüğü)")
     finally:
         stream.finish()
         state["running"] = False
@@ -957,9 +966,8 @@ def _select_series(series_name, detail_panel, glossary):
         # Başlık satırı
         with ui.element("div").style("display:flex;align-items:center;justify-content:space-between;margin-bottom:20px"):
             with ui.element("div"):
-                ui.html(f'<div style="font-size:18px;font-weight:800;color:var(--accent1)">{series_name}</div>')
-                ui.html(f'<div style="font-size:12px;color:{data["C"]["SUB"] if "C" in data else "#888"};margin-top:3px">Wiki: {wiki} · Son güncelleme: {fetched}</div>' if False else
-                        f'<div style="font-size:12px;color:#888;margin-top:3px">Wiki: {wiki} · Son güncelleme: {fetched}</div>')
+                ui.html(f'<div style="font-size:18px;font-weight:800;color:var(--accent1)">{html.escape(series_name)}</div>')
+                ui.html(f'<div style="font-size:12px;color:#888;margin-top:3px">Wiki: {html.escape(str(wiki))} · Son güncelleme: {html.escape(str(fetched))}</div>')
             ui.html(f'<span style="font-size:28px;font-weight:800;color:var(--accent2)">{total}</span><span style="font-size:11px;color:#888;display:block;text-align:center">TERIM</span>')
 
         # Kategori kartları grid
@@ -970,12 +978,12 @@ def _select_series(series_name, detail_panel, glossary):
                     ui.html(
                         f'<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'
                         f'<span style="font-size:18px">{icon}</span>'
-                        f'<span style="font-size:13px;font-weight:700;color:var(--text)">{label}</span>'
+                        f'<span style="font-size:13px;font-weight:700;color:var(--text)">{html.escape(label)}</span>'
                         f'<span class="chip {chip_cls}" style="margin-left:auto">{len(items)}</span>'
                         f'</div>'
                     )
                     with ui.element("div").style("display:flex;flex-wrap:wrap;gap:4px;max-height:120px;overflow-y:auto"):
                         for item in items[:30]:
-                            ui.html(f'<span class="chip {chip_cls}" style="font-size:10px">{item}</span>')
+                            ui.html(f'<span class="chip {chip_cls}" style="font-size:10px">{html.escape(item)}</span>')
                         if len(items) > 30:
                             ui.html(f'<span class="chip chip-purple" style="font-size:10px">+{len(items)-30} daha</span>')

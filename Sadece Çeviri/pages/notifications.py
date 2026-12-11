@@ -6,6 +6,7 @@ Bildirimler sayfası.
 import html
 from nicegui import ui
 from nexus_notifications import export_history
+from nexus_diagnostics import record
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
     api_counts, REPORT_DIR, REPORTS_CENTRAL_DIR, collect_html_reports,
@@ -140,10 +141,11 @@ def build_notifications():
                     if not hist:
                         ui.notify("Geçmiş boş", type="info"); return
                     try:
-                        out = export_history(hist, fmt)
+                        export_history(hist, fmt)
                     except (OSError, ValueError) as exc:
-                        ui.notify(f"Dışa aktarma başarısız: {exc}", type="negative"); return
-                    ui.notify(f"Dışa aktarıldı: {out}", type="positive", timeout=8000)
+                        record("worker_error", level="WARNING", stage="ui", exc=exc)
+                        ui.notify("Dışa aktarma başarısız (ayrıntılar gizli).", type="negative"); return
+                    ui.notify("Bildirim geçmişi dışa aktarıldı (yerel yol gizli).", type="positive", timeout=8000)
 
                 def _export_json(): _export("json")
                 def _export_txt(): _export("txt")

@@ -6,7 +6,8 @@ pages/reports.py
 import os, json, sys, html
 from nicegui import ui
 from nexus_reports import copy_qa_report
-from nexus_diagnostics import WorkerStream, new_run_id, record
+from nexus_diagnostics import (WorkerStream, new_run_id, record,
+                               public_worker_status_line, qa_counts_line)
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
     api_counts, REPORT_DIR, REPORTS_CENTRAL_DIR, collect_html_reports,
@@ -139,7 +140,8 @@ def build_reports():
                         if chosen:
                             qa_path_inp.value = chosen
                     except Exception as e:
-                        ui.notify(f"Hata: {e}", type="negative")
+                        record("worker_error", level="WARNING", worker="qa", stage="ui", exc=e)
+                        ui.notify("Dosya seçimi başarısız; ayrıntılar gizli.", type="negative")
 
                 nbtn("📁", click=browse_ass, variant="icon", size="sm")
 
@@ -148,6 +150,14 @@ def build_reports():
                 qa_warn_lbl = ui.html(f'<span class="chip chip-yellow">⚠️ —</span>')
                 qa_err_lbl  = ui.html(f'<span class="chip chip-red">❌ —</span>')
                 qa_tag_lbl  = ui.html(f'<span class="chip" style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.4);color:#a78bfa">🔠 —</span>')
+
+            def _set_qa_counts(counts):
+                ok, warn, err, tag = (map(str, counts) if counts is not None
+                                      else ("—",) * 4)
+                qa_ok_lbl.set_content(f'<span class="chip chip-green">✅ {ok}</span>')
+                qa_warn_lbl.set_content(f'<span class="chip chip-yellow">⚠️ {warn}</span>')
+                qa_err_lbl.set_content(f'<span class="chip chip-red">❌ {err}</span>')
+                qa_tag_lbl.set_content(f'<span class="chip" style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.4);color:#a78bfa">🔠 {tag}</span>')
 
             # Progress log kutusu
             qa_log = ui.element("div").style(
@@ -170,9 +180,10 @@ def build_reports():
                     ui.notify("QA zaten çalışıyor...", type="info"); return
 
                 _qa_state["running"] = True
+                _set_qa_counts(None)  # Never carry a prior success into a new/failed run.
                 qa_log.clear()
                 with qa_log:
-                    ui.html(f'<span style="color:{C["CYAN"]}">QA başlatılıyor: {html.escape(os.path.basename(fpath))}...</span>')
+                    ui.html(f'<span style="color:{C["CYAN"]}">QA başlatılıyor (dosya adı gizli)...</span>')
 
                 run_id = new_run_id()
                 worker_started = False
@@ -193,28 +204,30 @@ def build_reports():
                     stdout, _ = await proc.communicate()
                     output = stdout.decode("utf-8", errors="replace") if stdout else ""
                     stream = WorkerStream("qa", run_id)
+                    safe_lines = []
+                    counts = None
                     for line in output.splitlines():
                         stream.feed(line)
+                        safe = public_worker_status_line(line, "qa")
+                        if safe:
+                            safe_lines.append(safe)
+                            counts = qa_counts_line(line)
                     stream.finish()
                     record("worker_finished" if proc.returncode == 0 else "worker_failed",
                            worker="qa", stage="qa", run_id=run_id, returncode=proc.returncode)
+                    if proc.returncode != 0:
+                        counts = None
+                        safe_lines = []  # Never show success counters from a failed worker.
 
-                    # Log'u güncelle
+                    # The worker's stdout can include subtitle text, paths and
+                    # account metadata. Show only rebuilt counters, not output.
                     qa_log.clear()
                     with qa_log:
-                        ui.html(html.escape(output).replace("\n", "<br>").replace(" ", "&nbsp;"))
-
-                    # İstatistikleri parse et
-                    import re as _re
-                    def _find(field):
-                        m = _re.search(rf'\bQA_{field}=(\d+)\b', output)
-                        return m.group(1) if m else "—"
-                    ok, warn, err, tag = (_find(field) for field in ('OK', 'WARN', 'ERR', 'TAG'))
-
-                    qa_ok_lbl.set_content(f'<span class="chip chip-green">✅ {ok}</span>')
-                    qa_warn_lbl.set_content(f'<span class="chip chip-yellow">⚠️ {warn}</span>')
-                    qa_err_lbl.set_content(f'<span class="chip chip-red">❌ {err}</span>')
-                    qa_tag_lbl.set_content(f'<span class="chip" style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.4);color:#a78bfa">🔠 {tag}</span>')
+                        summary = "\n".join(safe_lines[-3:]) if safe_lines else (
+                            "QA işçisi tamamlandı; ham çıktı gizli." if proc.returncode == 0 else
+                            "QA işçisi başarısız; ham çıktı gizli. Tanılama Günlüğü'nü inceleyin.")
+                        ui.html(html.escape(summary).replace("\n", "<br>"))
+                    _set_qa_counts(counts)
 
                     if proc.returncode == 0:
                         copied = copy_qa_report(fpath, REPORTS_CENTRAL_DIR)
@@ -224,15 +237,17 @@ def build_reports():
                                   else "QA tamamlandı; rapor bulunamadı.",
                                   type="positive" if copied else "warning", timeout=7000)
                     else:
-                        ui.notify("QA başarısız; yukarıdaki günlükteki hatayı inceleyin.", type="negative")
+                        ui.notify("QA başarısız; Tanılama Günlüğü'ndeki aynı koşu olaylarını inceleyin.",
+                                  type="negative")
 
                 except Exception as e:
                     record("worker_error" if worker_started else "worker_launch_failed",
                            worker="qa", stage="qa", run_id=run_id, exc=e)
+                    _set_qa_counts(None)
                     qa_log.clear()
                     with qa_log:
-                        ui.html(f'<span style="color:{C["RED"]}">Hata: {html.escape(str(e))}</span>')
-                    ui.notify(f"QA hatası: {e}", type="negative")
+                        ui.html(f'<span style="color:{C["RED"]}">QA çalıştırılamadı; ayrıntılar gizli.</span>')
+                    ui.notify("QA hatası; Tanılama Günlüğü'nü inceleyin.", type="negative")
                 finally:
                     _qa_state["running"] = False
 
@@ -298,7 +313,7 @@ def build_reports():
                                     f"var ifr=document.getElementById('report-iframe');"
                                     f"if(ifr) ifr.src='/api/serve_report?path={encoded_p}&t='+Date.now();"
                                 )
-                                ui.notify(f"Rapor: {os.path.basename(p)}", type="info", timeout=1200)
+                                ui.notify("Rapor seçildi (dosya adı gizli)", type="info", timeout=1200)
 
                             row_div.props(f'id="rpt-{id(row_div)}"').classes("rpt-row")
                             row_div.on("click", select_report)
@@ -351,7 +366,8 @@ def build_reports():
                                     "if(ifr) ifr.src='about:blank';"
                                 )
                             except Exception as e:
-                                ui.notify(f"Silinemedi: {e}", type="negative")
+                                record("worker_error", level="WARNING", worker="qa", stage="reports", exc=e)
+                                ui.notify("Rapor silinemedi (ayrıntılar gizli).", type="negative")
 
                     nbtn("🌐 Tarayıcıda Aç", click=open_in_browser, size="sm", variant="ghost")
                     nbtn("📁 Klasörü Aç",   click=open_folder,     size="sm", variant="ghost")

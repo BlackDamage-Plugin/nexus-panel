@@ -15,6 +15,8 @@ import re
 import unicodedata
 from typing import Optional, Sequence
 
+from provider_guard import ProviderHalt
+
 
 _PLACEHOLDER = re.compile(r'__(?:[A-Za-z][A-Za-z0-9_]*|T\s*\d+)__|⟦SEP⟧|§§\d+§§|\[(?:SIGN|SONG|SPOILER|CONTEXT)\]')
 _ENTITY = re.compile(r'&(?:#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9_-]*);')
@@ -255,6 +257,8 @@ def translate_cues(translate_batch, sources: Sequence[str], *, dialect: str = 'a
             return
         try:
             reply = translate_batch([chunk for _, _, chunk in batch])
+        except ProviderHalt:
+            raise  # Do not keep submitting chunks after an authorization/quota stop.
         except Exception:
             reply = None
         if isinstance(reply, list) and len(reply) == len(batch):

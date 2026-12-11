@@ -216,6 +216,17 @@ def identify_from_file(filepath: str, translator=None) -> dict | None:
       dict  → Metadata (title, genres, characters, synopsis, season, episode...)
       None  → Belirlenemedi (çeviri bağlamlı değil ama devam eder)
     """
+    # An episode number plus an episode title does NOT identify a series.
+    # A cache hit for an episode-only stem can attach a different film/show's
+    # glossary to thousands of cues. Skip optional identification without
+    # downloading databases or querying AI; include the series in the name or
+    # supply confirmed metadata to obtain context. Translation still proceeds.
+    stem = os.path.splitext(os.path.basename(filepath))[0]
+    if re.match(r'^(?:(?:S\d{1,2}[. _-]?)?E\d{1,3}|EP(?:ISODE)?[. _-]?\d{1,3})(?:\b|[. _-])',
+                stem, re.I):
+        print(f"{Fore.YELLOW}   [MediaID] Yalnızca bölüm kodu/başlığı seri kimliğini doğrulamaz; otomatik bağlam atlandı.{Style.RESET_ALL}")
+        return None
+
     # -- Offline DB güncellemesi (TTL dolmuşsa arka planda, ilk çalıştırmada senkron) --
     # Media type'a gore gereksiz DB'ler indirilmez:
     #   anime/dizi → TMDB Film (850k) indirilmez, sadece TMDB TV indirilir

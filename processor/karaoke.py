@@ -8,6 +8,8 @@ import re
 import json
 import time
 
+from provider_guard import ProviderHalt
+
 try:
     from processor.imports import (
         _rom_style_is_jp, _rom_style_is_eng,
@@ -167,7 +169,7 @@ def _preprocess_collapse_karaoke(subs):
                 ev.type = 'Comment'
 
             total_collapsed += 1
-            print(f"   [KaraMODC] '{merged[:40]}' — {len(grp)} hece birlestirildi ({style})")
+            print(f"   [KaraMODC] {len(grp)} hece birlestirildi (içerik gizli)")
     # ══════════════════════════════════════════════════════════════════
 
 
@@ -418,7 +420,7 @@ def _collapse_and_translate_karaoke(structured_events, translator,
             is_full = avg_ev_len > 12
             _group_is_fullsentence.append(is_full)
             if is_full:
-                print(f"{Fore.CYAN}   [KaraCollapse] ATLANDI (tam cumle song pass isledi): {merged[:50]!r}{Style.RESET_ALL}")
+                print(f"{Fore.CYAN}   [KaraCollapse] ATLANDI (song pass işledi; içerik gizli){Style.RESET_ALL}")
             lines_to_translate.append(merged)
 
         valid_indices = [
@@ -449,9 +451,12 @@ def _collapse_and_translate_karaoke(structured_events, translator,
                 translations = {i: str(r).strip() for i, r in enumerate(response) if r and str(r).strip()}
             else:
                 translations = {}
+        except ProviderHalt:
+            translator.config['system_prompt'] = _orig_prompt
+            raise
         except Exception as _e:
             translator.config['system_prompt'] = _orig_prompt
-            print(f"{Fore.RED}   [KaraCollapse] Ceviri hatasi: {_e}{Style.RESET_ALL}")
+            print(f"{Fore.RED}   [KaraCollapse] Ceviri hatasi ({type(_e).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
             continue
 
         # 5. Her gruba uygula
@@ -497,7 +502,7 @@ def _collapse_and_translate_karaoke(structured_events, translator,
                 if _pev2 is not None:
                     _pev2.text = ''
 
-            print(f"     [{style}] {repr(src_text[:35])} → {repr(translated[:35])}")
+            print("     [KaraCollapse] Çeviri uygulandı (içerik gizli)")
             collapsed += 1
             _time_mod.sleep(0.2)
 

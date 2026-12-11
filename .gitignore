@@ -63,3 +63,5 @@ desktop.ini
 # Runtime notification bus artifacts
 _notif_history.jsonl
 _notif_queue.jsonl
+_notif_export.json
+_notif_export.txt

@@ -296,7 +296,9 @@ class ReportAndNotificationTests(unittest.TestCase):
             installation = home / "Installed NEXUS"
             installation.mkdir()
             data = home / "Local AppData" / "NEXUS"
-            history = [{"ts": 0, "type": "info", "msg": "Merhaba <b>"}]
+            # A pre-upgrade/raw notification must not be re-exported, even if
+            # callers bypass notif_bus.get_history's read-time redaction.
+            history = [{"ts": 0, "type": "info", "msg": "PRIVATE-SUBTITLE-TEXT <b>"}]
             with mock.patch.object(sys, "frozen", True, create=True), \
                  mock.patch.object(sys, "executable", str(installation / "NEXUS.exe")), \
                  mock.patch.dict(os.environ, {"LOCALAPPDATA": str(data.parent), "NEXUS_USER_DIR": ""}):
@@ -304,8 +306,12 @@ class ReportAndNotificationTests(unittest.TestCase):
                 exported_txt = export_history(history, "txt")
             self.assertEqual(exported_json.parent, data)
             self.assertEqual(exported_txt.parent, data)
-            self.assertEqual(json.loads(exported_json.read_text(encoding="utf-8")), history)
-            self.assertIn("Merhaba <b>", exported_txt.read_text(encoding="utf-8"))
+            exported = json.loads(exported_json.read_text(encoding="utf-8"))
+            self.assertEqual(exported[0]["code"], "redacted")
+            self.assertIn("ayrıntılar gizli", exported[0]["msg"])
+            self.assertEqual(exported[0]["type"], "info")
+            self.assertNotIn("PRIVATE-SUBTITLE-TEXT", exported_txt.read_text(encoding="utf-8"))
+            self.assertNotIn("PRIVATE-SUBTITLE-TEXT", exported_json.read_text(encoding="utf-8"))
             self.assertFalse((installation / "_notif_export.json").exists())
             with self.assertRaises(ValueError):
                 export_history(history, "html", data)

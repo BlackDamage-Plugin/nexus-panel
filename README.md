@@ -17,7 +17,7 @@
 - **ASS zekâsı:** etiket koruma (`{\i1}` vb.), çizim/karaoke/sign/JP satırlarını otomatik atlar
 - **Kalite güvencesi:** çeviri doğrulama motoru, CPS/CPL kontrolü, renk koruma, otomatik "QA rescue"
 - **Sözlük & terim:** fandom/wiki sözlükleri, diziye özel terim tabanları, deyim tarayıcı
-- **Çok katmanlı AI:** hStream/Gemini uyumlu, anahtar rotasyonu, 429/5xx dayanıklılık
+- **Çok katmanlı AI:** hStream/Gemini uyumlu; AG/Google 4xx reddinde durdurma, geçici 5xx için sınırlı tekrar
 - **Raporlama:** her çeviri için HTML raporu (retry, kalite bayrakları, QA özeti)
 
 ## 🇬🇧 Features
@@ -26,10 +26,15 @@
 - **ASS awareness:** preserves formatting tags (`{\i1}` etc.), skips drawing/karaoke/sign/JP lines
 - **Quality assurance:** translation verifier, CPS/CPL checks, color preservation, automatic "QA rescue"
 - **Glossary & terms:** fandom/wiki glossaries, per-series term bases, idiom scanner
-- **Multi-layer AI:** hStream/Gemini-compatible, key rotation, 429/5xx resilience
+- **Multi-layer AI:** hStream/Gemini-compatible; stop on AG/Google 4xx refusals, bounded transient 5xx retries
 - **Reporting:** HTML report per run (retries, quality flags, QA summary)
 
 ## 🪟 Windows kurulum / Windows installation
+
+**🇹🇷** Yayımlanmış kurulum **beta.4**'tür. Bu daldaki beta.5 koruma değişiklikleri
+henüz yayımlanmamış bir adaydır; beta.4'te mevcut olduklarını varsaymayın.
+**🇬🇧** The published installer is **beta.4**. This branch's beta.5 protections
+are an unpublished candidate, **not** features of the beta.4 download.
 
 **🇹🇷** [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases) sayfasından
 `NEXUS-Setup-v0.1.0-beta.4.exe` dosyasını indirin. **Setup.exe gerçek kurulumdur**;
@@ -141,27 +146,35 @@ python -m pytest tests/ -q
   bakiye yine her istekte sağlayıcı tarafından belirlenir.
 - **AG ile OpenRouter hazırlık yedeğini aç/kapat:** **Çeviri → Aktif Çeviri API’si** kartının
   hemen altındaki **“AG hazırlığında OpenRouter yedeği”** anahtarını kullanın. **Varsayılan
-  kapalıdır** (önceki kurulumlarda da): AG isteği başarısızsa MediaID dosya adı sınıflandırması
-  regex/açık veri kaynaklarıyla devam eder; Termbase'in AI terim çevirisi başarısızsa mevcut
-  terimler korunur; Fandom wiki için yalnızca OpenRouter kullanan AI slug adımı atlanır ama
-  deterministik wiki araması sürer. Açıkken AG hazırlık isteği başarısız olursa canlı OpenRouter
-  modeli ve key varsa yedek olarak denenir. Altyazı çevirisi **AG olarak kalır**. OpenRouter
+  kapalıdır** (önceki kurulumlarda da): AG geçici bağlantı/5xx hatasında MediaID dosya adı
+  sınıflandırması regex/açık veri kaynaklarıyla devam eder; Termbase'in AI terim çevirisi
+  başarısızsa mevcut terimler korunur. Açıkken geçici AG hazırlık hatasında, canlı OpenRouter
+  modeli ve key varsa yedek denenebilir. **AG/Google 400/401/402/403/404/429 reddinde veya
+  kullanılabilir çeviri içeriği olmayan HTTP 200'de otomatik yedek/yeniden deneme yoktur.**
+  Altyazı çevirisi **AG olarak kalır**. OpenRouter
   çeviri modeli seçiliyse bu anahtar onu kapatmaz; OpenRouter doğrudan ana sağlayıcıdır.
   **Veri Kaynakları → Medya AI Tespiti** bu anahtar değildir: medya AI aşamasının kendisini
   açıp kapatır. AG seçiliyken hazırlıkta OpenRouter'a varsayılan otomatik geçiş yapan
   `v0.1.0-beta.2` sürümünde bu yeni anahtar **henüz yoktur**.
-- Worker günlüğündeki `returncode=1` başarısız çıkışı gösterir; MediaID'nin opsiyonel AI
-  isteğinin yedek sağlayıcı bulamaması **tek başına** bu çıkışın nedeni değildir. Önceki
-  traceback/hata satırlarını (API key ve özel altyazı içeriğini gizleyerek) inceleyin.
+- `returncode=1` işçi başarısızlığını gösterir; opsiyonel MediaID yedeğinin yokluğu **tek
+  başına** nedeni değildir. Kaynak/dosya adları gizlenmiş durum özetini ve aynı koşunun
+  **Tanılama Günlüğü** olaylarını inceleyin. Ham işçi çıktısını, proxy loglarını veya HAR'ı
+  paylaşmayın. E21 incelemesi ve 403/429 ile içeriksiz HTTP 200 ayrımı:
+  [güvenli denetim notu](docs/audits/E21-HAR-denial-review.md). Bu denetim düzeltmeleri
+  yayımlanmış **v0.1.0-beta.4** kurulumunda henüz bulunmuyor.
 
 **English:** With an AG translation model selected, the **“AG preparation OpenRouter backup”**
 control directly below **Translate → Active Translation API** opts in to OpenRouter for optional
-MediaID/Termbase/Fandom AI preparation only; it is **off by default**. Switching it on never
-changes the subtitle translation model. With an OpenRouter translation model selected, OpenRouter
-remains the primary provider. The Data Sources “Media AI Detection” switch controls the metadata
-AI step, not provider routing. This control is **not present in the beta.2 installer**. A nonzero
-worker exit needs its preceding traceback; an optional MediaID fallback failure alone does not
-identify the cause.
+MediaID/Termbase/Fandom AI preparation only; it is **off by default**. A transient AG
+connection/5xx error may use that opt-in fallback; an AG/direct-Google 400/401/402/403/404/429
+refusal or a translation HTTP 200 without usable content **stops this worker without switching**.
+The selected subtitle translation model stays on AG. With an OpenRouter translation model selected,
+OpenRouter remains the primary provider. The Data Sources “Media AI Detection” switch controls
+metadata AI, not provider routing. The opt-in control was **not present in the beta.2 installer**.
+Investigate a nonzero worker exit using the same run's privacy-filtered diagnostic events, not
+shared raw console output. An optional MediaID fallback failure alone does not identify its cause.
+See the [E21/HAR audit note](docs/audits/E21-HAR-denial-review.md); these audit fixes are
+**not in the published beta.4 installer**.
 
 - The provider buttons fetch **separate live catalogs** (account-filtered OpenRouter when a key
   exists; otherwise a public preview, and the configured AG proxy's `/v1/models`). Offline or

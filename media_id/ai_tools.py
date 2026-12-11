@@ -7,6 +7,7 @@ import os, re, sys, json, time, hashlib, threading
 import requests
 from typing import Optional
 from nexus_diagnostics import record, record_provider_exception
+from provider_guard import ProviderHalt, provider_halted, provider_post
 from media_id.constants import *
 
 _AI_CLASSIFY_CACHE = {}
@@ -64,7 +65,13 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
     keys_path = os.path.join(root_dir, 'api_keys.txt')
 
     def _try_antigravity() -> str | None:
-        ag_id = auxiliary_model('antigravity', pref, _tcfg, keys_path)
+        if provider_halted('antigravity'):
+            return None  # Never query a new model catalog after access was denied.
+        try:
+            ag_id = auxiliary_model('antigravity', pref, _tcfg, keys_path)
+        except ProviderHalt as exc:
+            print(f"[MediaID] {exc}")
+            return None
         if not _ag_url or not ag_id:
             record("provider_unavailable", stage="media_id", provider="antigravity")
             return None
@@ -79,7 +86,8 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
                 "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": max_tokens, "temperature": temperature,
             }
-            _resp = requests.post(_ag_url, headers=_headers, json=_payload, timeout=15)
+            _resp = provider_post('antigravity', _ag_url, stage='media_id',
+                                  headers=_headers, json=_payload, timeout=15)
             if _resp.status_code == 200:
                 content = _resp.json()["choices"][0]["message"]["content"].strip()
                 if content:
@@ -89,9 +97,11 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
             record("provider_http_error", stage="media_id", provider="antigravity",
                    status=_resp.status_code)
             print(f"[MediaID] Antigravity HTTP {_resp.status_code}")
+        except ProviderHalt as exc:
+            print(f"[MediaID] {exc}")  # Numeric status only; journaled at the gate.
         except Exception as e:
             record_provider_exception(e, stage="media_id", provider="antigravity")
-            print(f"[MediaID] Antigravity baglanti hatasi: {e}")
+            print(f"[MediaID] Antigravity baglanti hatasi ({type(e).__name__}); ayrıntılar gizli")
         return None
 
     def _try_keymanager() -> str | None:
@@ -109,7 +119,7 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
             idx = (_key_cursor + i) % total
             api_key = keys_list[idx]
             try:
-                print(f"[MediaID] OpenRouter ile istek gonderiliyor (Key index: {idx}) @ {endpoint}")
+                print(f"[MediaID] OpenRouter ile istek gonderiliyor (Key index: {idx}; URL gizli)")
                 _headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
                 _payload = {
                     "model": model_or,
@@ -142,6 +152,8 @@ def _ai_query_direct(prompt: str, max_tokens: int = 180, temperature: float = 0.
             continue
         print(f"[MediaID] Yonlendirme: {route} deneniyor.")
         text = _try_antigravity() if route == 'antigravity' else _try_keymanager()
+        if route == 'antigravity' and provider_halted('antigravity'):
+            return None  # Do not route around an explicit proxy denial.
         if text:
             return text
     if routes == ('antigravity',):
@@ -227,7 +239,7 @@ def _ai_classify_media(filename: str):
         _AI_CLASSIFY_CACHE[fn] = _out
         return _out
     except Exception as e:
-        print(f"[MediaID] Yanit ayristirma hatasi: {e}")
+        print(f"[MediaID] Yanit ayristirma hatasi ({type(e).__name__}); içerik gizli")
     return None
 
 
@@ -296,7 +308,7 @@ def _ai_fill_gaps(metadata: dict, translator=None) -> dict:
                 elif "synopsis" in field_desc:
                     metadata["synopsis"] = val
     except Exception as e:
-        print(f"{Fore.YELLOW}[MediaID] AI fill hatasi: {e}{Style.RESET_ALL}")
+        print(f"{Fore.YELLOW}[MediaID] AI fill hatasi ({type(e).__name__}); içerik gizli{Style.RESET_ALL}")
 
     return metadata
 

@@ -85,8 +85,8 @@ _ROMAJI_OVERLAP = {
 # Sadece "karaoke satırlarını atla" kararını kaldırıp çeviri akışına bırakmak yeterli.
 # Şarkı sözü (is_song_symbol ♪) veya song_style ise yine atlanır.
 
-# Sansür tespiti: AI bazen küfürlü kelimeleri s*k, f**k, b*tch gibi maskeler
-# Bu durum tespit edilince retry mekanizması tetiklenir
+# Maskeli metin tespiti: kaynak veya model yanıtında yıldızlı sözcükler olabilir.
+# Tek başına yeniden deneme/sağlayıcı kısıtlamasını aşma gerekçesi değildir.
 _CENSORED_PATTERN = re.compile(
     r'\b\w*\*+\w*\b',  # En az bir * içeren kelime: s*k, f**k, b*tch, a**hole
     re.IGNORECASE
@@ -96,7 +96,7 @@ def has_censored_content(text):
     """
     Çeviri sonucunda sansürlenmiş (yıldızlı) kelime var mı kontrol eder.
     Örnekler: s*k, f**k, b*tch, a**hole, şi* gibi kalıplar.
-    Returns True → Sansür tespit edildi, retry gerekli.
+    Returns True → Maskeli sözcük var; bunu otomatik açmaya veya tekrar istemeye çalışma.
     """
     if not text:
         return False
@@ -489,6 +489,8 @@ def convert_srt_vtt_to_ass(lines, is_vtt=False):
         return ass_lines
         
     except Exception as e:
-        print(f"{Fore.RED}   [!] Format dönüşüm hatası: {e}{Style.RESET_ALL}")
+        from nexus_diagnostics import record
+        record("worker_error", level="WARNING", stage="translation", exc=e)
+        print(f"   [!] Format dönüşüm hatası ({type(e).__name__}); ayrıntılar gizli")
         return None
 

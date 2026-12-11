@@ -51,6 +51,7 @@ _APP_FRAMES = {
     "termbase/manager.py": "termbase_manager",
     "translator_pkg/subtitle_translator.py": "subtitle_translator",
     "model_catalog.py": "model_catalog",
+    "provider_guard.py": "provider_guard",
     "subtitle_processor.py": "subtitle_processor",
 }
 
@@ -63,7 +64,7 @@ EVENTS = {
     "session_started", "session_closed", "worker_started", "worker_finished",
     "worker_failed", "worker_stopped", "worker_launch_failed", "worker_reader_failed",
     "worker_error", "worker_traceback", "provider_timeout", "provider_error",
-    "provider_http_error", "provider_unavailable", "qa_issues",
+    "provider_http_error", "provider_no_content", "provider_unavailable", "qa_issues",
     "logging_warning", "logging_error", "unhandled_exception",
     "unhandled_thread_exception", "unhandled_async_exception",
     "unraisable_exception", "qa_report_missing", "glossary_unavailable",
@@ -76,7 +77,7 @@ _ERROR_EVENTS = {
     "unhandled_async_exception", "unraisable_exception", "logging_error",
 }
 _WARNING_EVENTS = {"provider_timeout", "provider_error", "provider_http_error",
-                   "provider_unavailable", "qa_issues", "qa_report_missing",
+                   "provider_no_content", "provider_unavailable", "qa_issues", "qa_report_missing",
                    "glossary_unavailable", "logging_warning", "translation_partial_failure",
                    "translation_no_input", "qa_input_invalid", "translation_source_unavailable"}
 ERROR_TYPES = {
@@ -405,11 +406,112 @@ def install_asyncio_handler() -> None:
     loop.set_exception_handler(on_async_error)
 
 
+_QA_STATUS = re.compile(
+    r"QA_OK=(\d{1,6}) QA_WARN=(\d{1,6}) QA_ERR=(\d{1,6}) QA_TAG=(\d{1,6})"
+)
+
+
+def qa_counts_line(raw: str) -> tuple[int, int, int, int] | None:
+    """Only the worker's exact, bounded counter line is eligible for display.
+
+    Never search arbitrary stdout for a substring: a traceback, subtitle or
+    filename can contain a lookalike. These counts are informative, not proof
+    that the worker succeeded; the subprocess return code remains authoritative.
+    """
+    if not isinstance(raw, str):
+        return None
+    match = _QA_STATUS.fullmatch(raw.strip())
+    return tuple(map(int, match.groups())) if match else None
+
+
+def public_worker_status_line(raw: str, worker: str) -> str | None:
+    """Rebuild a few status markers; never pass a raw worker line to a browser.
+
+    Worker stdout/stderr can include account/session data, prompts, paths and
+    subtitle text, even when an exception or a logger claims it is harmless.
+    All other lines are deliberately dropped. Only numbers from a bounded,
+    anchored QA status can reach the page log (never a matched substring).
+    """
+    if worker == "qa":
+        counts = qa_counts_line(raw)
+        if counts is not None:
+            ok, warn, err, tag = counts
+            return f"[QA] OK={ok} WARN={warn} ERR={err} TAG={tag}"
+    elif worker == "manual":
+        marker = raw.strip() if isinstance(raw, str) else ""
+        if marker == "[SOUND:file_done]":
+            return "[İşçi] Dosya işlemi tamamlandı"
+        if marker == "[SOUND:error]":
+            return "[İşçi] Dosya işlemi başarısız; ayrıntılar gizli"
+    return None
+
+
+# Second boundary before either state['log_lines'] or browser JavaScript. This
+# also drops stale/pre-upgrade lines when the page is revisited. Numeric values
+# are reconstructed from bounded, anchored shapes; never echo the input line.
+_PAGE_STATUSES = frozenset({
+    "=" * 56, "─" * 40,
+    "[KLASÖR] Klasör seçildi (yol gizli)",
+    "[KLASÖR] Alt dosyalar taranacak (yol gizli)",
+    "[DOSYA] Dosya seçildi (ad gizli)",
+    "[BASLATILIYOR] Dosya/klasör işlenecek (yol gizli)",
+    "[SIRADAKI] Sonraki dosya başlatılıyor (ad gizli)...",
+    "[AUTO-RESET] State temizlendi",
+    "[READER ERR] İşçi günlüğü okunamadı; ayrıntılar Tanılama Günlüğü'nde.",
+    "[READER2 ERR] İşçi günlüğü okunamadı; ayrıntılar Tanılama Günlüğü'nde.",
+    "[UYARI] Rapor kopyalama hatası; ayrıntılar Tanılama Günlüğü'nde.",
+    "[CRITICAL ERROR] İşçi başlatılamadı veya beklenmedik biçimde kapandı; Tanılama Günlüğü'ne bakın.",
+    "[İşçi] Dosya işlemi tamamlandı",
+    "[İşçi] Dosya işlemi başarısız; ayrıntılar gizli",
+    "QA KONTROL: Dosya seçildi (yol gizli)",
+    "[OK] QA bitti — rapor kaydedildi (yol gizli)",
+    "[UYARI] QA bitti ama rapor kopyalanamadı",
+    "■ Durduruldu — Tekrar başlatabilirsiniz",
+    "[ Sifirlandi -- yeni ceviriye hazir ]",
+    "[Sözlük] İşçi tamamlandı (ham çıktı ve adlar gizli)",
+    "[Sözlük] İşçi başarısız (ham çıktı gizli)",
+})
+_PAGE_COUNTERS = (
+    (re.compile(r"\[DOSYA\] (\d{1,6}) dosya seçildi \(adlar gizli\)"),
+     "[DOSYA] {} dosya seçildi (adlar gizli)"),
+    (re.compile(r"\[BASLATILIYOR\] (\d{1,6}) dosya işlenecek \(adlar gizli\)"),
+     "[BASLATILIYOR] {} dosya işlenecek (adlar gizli)"),
+    (re.compile(r"\[TOPLU ÇALIŞMA\] (\d{1,6}) dosya — tek işçi \(adlar gizli\)"),
+     "[TOPLU ÇALIŞMA] {} dosya — tek işçi (adlar gizli)"),
+    (re.compile(r"\[RAPORLAR\] (\d{1,6}) HTML rapor 'reports/' klasörüne kopyalandı"),
+     "[RAPORLAR] {} HTML rapor 'reports/' klasörüne kopyalandı"),
+    (re.compile(r"\[OK\] PID=(\d{1,10}) baslatildi, output bekleniyor\.\.\."),
+     "[OK] PID={} baslatildi, output bekleniyor..."),
+    (re.compile(r"\[BITTI\] returncode=(-?\d{1,11})"),
+     "[BITTI] returncode={}"),
+    (re.compile(r"\[HATA\] QA başarısız — kod (-?\d{1,11})"),
+     "[HATA] QA başarısız — kod {}"),
+)
+_PAGE_QA = re.compile(r"\[QA\] OK=(\d{1,6}) WARN=(\d{1,6}) ERR=(\d{1,6}) TAG=(\d{1,6})")
+
+
+def public_page_status_line(raw: str) -> str | None:
+    """Show only reconstructed, application-owned statuses in the shared log."""
+    if not isinstance(raw, str):
+        return None
+    if raw in _PAGE_STATUSES:
+        return raw  # Exact fixed literal, never an exception or worker message.
+    qa = _PAGE_QA.fullmatch(raw)
+    if qa:
+        ok, warn, err, tag = map(int, qa.groups())
+        return f"[QA] OK={ok} WARN={warn} ERR={err} TAG={tag}"
+    for pattern, template in _PAGE_COUNTERS:
+        match = pattern.fullmatch(raw)
+        if match:
+            return template.format(int(match.group(1)))
+    return None
+
+
 class WorkerStream:
     """Turn potentially sensitive subprocess output into safe diagnostic codes.
 
-    The UI can still display the original live output to its user; no raw line
-    or exception message is copied to these persistent files.
+    Only `public_worker_status_line` may forward reconstructed status text to
+    the UI. No raw line or exception message is copied to persistent files.
     """
     def __init__(self, worker: str, run_id: str, recorder: DiagnosticRecorder | None = None):
         self.worker = worker if worker in ROLES else "worker"
@@ -446,8 +548,8 @@ class WorkerStream:
                 self.finish()
             if self._frames is not None or exception:
                 return
-        # The UI still receives raw output, but only these status *shapes* may
-        # be persisted. Provider requests are captured in the worker itself,
+        # Only these status *shapes* may be persisted. Provider requests are
+        # captured in the worker itself,
         # where their real exception types and HTTP status codes are available.
         lower = line.lower()
         if lower.startswith(("[critical error]", "[reader err]", "[reader2 err]",

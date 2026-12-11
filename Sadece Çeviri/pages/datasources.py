@@ -11,6 +11,7 @@ from ng_config import (
     API_FILE, EX_FILE, PREFS_FILE, TRANS_CFG, PARENT_DIR, BASE_DIR
 )
 from pages.helpers import get_prefs, nbtn
+from nexus_diagnostics import record
 from model_catalog import (CatalogError, OPENROUTER_PUBLIC, OPENROUTER_USER,
                            ag_models_url, openrouter_key)
 
@@ -322,7 +323,8 @@ def build_datasources():
                     ui.notify(f"✔ {cleared} not-found cache silindi", type="positive")
                     await refresh_wd_status()
                 except Exception as _e:
-                    ui.notify(f"Hata: {_e}", type="negative")
+                    record("worker_error", level="WARNING", stage="ui", exc=_e)
+                    ui.notify("Veri kaynağı işlemi başarısız (ayrıntılar gizli).", type="negative")
 
             async def clear_all_wd_cache():
                 import os as _os4, shutil as _sh
@@ -336,7 +338,8 @@ def build_datasources():
                     ui.notify("✔ Tüm Wikidata P31 cache temizlendi", type="positive")
                     await refresh_wd_status()
                 except Exception as _e:
-                    ui.notify(f"Hata: {_e}", type="negative")
+                    record("worker_error", level="WARNING", stage="ui", exc=_e)
+                    ui.notify("Veri kaynağı işlemi başarısız (ayrıntılar gizli).", type="negative")
 
             with ui.element("div").style("display:flex;gap:8px;flex-wrap:wrap"):
                 nbtn("🔄 Durum", click=refresh_wd_status, variant="ghost", size="sm")
@@ -496,7 +499,8 @@ def build_datasources():
                                     else " (auth gerekli)") if r.status_code == 401 else ""
                             ui.html(f'<div style="color:{ok_c}">{icon} {name}: HTTP {r.status_code}{note}</div>')
                         except Exception as e:
-                            ui.html(f'<div style="color:{C["RED"]}">✘ {name}: {str(e)[:70]}</div>')
+                            record("worker_error", level="WARNING", stage="ui", exc=e)
+                            ui.html(f'<div style="color:{C["RED"]}">✘ {name}: bağlantı kurulamadı (ayrıntılar gizli)</div>')
                         await asyncio.sleep(0.05)
                     ui.html(f'<div style="color:{C["MUTED"]};margin-top:6px">─── Test tamamlandı ───</div>')
 
@@ -518,7 +522,8 @@ def build_datasources():
                         else:
                             ui.notify("Cache dosyası bulunamadı", type="info")
                     except Exception as e:
-                        ui.notify(f"Hata: {e}", type="negative")
+                        record("worker_error", level="WARNING", stage="ui", exc=e)
+                        ui.notify("Önbellek temizlenemedi (ayrıntılar gizli).", type="negative")
 
                 def open_cache_folder():
                     os.startfile(PARENT_DIR)

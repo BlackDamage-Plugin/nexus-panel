@@ -16,6 +16,8 @@ import unittest
 from unittest import mock
 
 import nexus_diagnostics as journal
+import notif_bus
+from nexus_notifications import export_history
 
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / "Sadece Çeviri" / "ng_app.py"
@@ -68,6 +70,84 @@ class DiagnosticPrivacyTests(unittest.TestCase):
             self.assertEqual(events[-2]["event"], "worker_error")
             self.assertEqual(events[-2]["stage"], "other")
             self.assertEqual(events[-1]["error_type"], "CatalogError")
+
+    def test_public_worker_status_only_rebuilds_bounded_exact_markers(self):
+        secret = 'PRIVATE-SUBTITLE-SENTENCE-ALPHA'
+        self.assertEqual(journal.public_worker_status_line('[SOUND:file_done]', 'manual'),
+                         '[İşçi] Dosya işlemi tamamlandı')
+        self.assertEqual(journal.public_worker_status_line(
+            'QA_OK=10 QA_WARN=2 QA_ERR=3 QA_TAG=4', 'qa'),
+            '[QA] OK=10 WARN=2 ERR=3 TAG=4')
+        self.assertEqual(journal.qa_counts_line('QA_OK=10 QA_WARN=2 QA_ERR=3 QA_TAG=4'),
+                         (10, 2, 3, 4))
+        for raw in (
+            f'[Glossary] {secret}: 42 terim yüklendi',
+            f'RuntimeError: {secret} C:\\Users\\secret\\E21.ass',
+            f'QA_OK=1 QA_WARN=0 QA_ERR=0 QA_TAG=0 {secret}',
+            f'{secret} QA_OK=1 QA_WARN=0 QA_ERR=0 QA_TAG=0',
+            'QA_OK=999999999 QA_WARN=0 QA_ERR=0 QA_TAG=0',
+            f'[SOUND:file_done] {secret}',
+            f'Authorization: Bearer {secret}',
+            'QA_OK=10 QA_WARN=2 QA_ERR=3 QA_TAG=4\n' + secret,
+        ):
+            with self.subTest(raw=raw[:35]):
+                self.assertIsNone(journal.public_worker_status_line(raw, 'qa'))
+                self.assertIsNone(journal.public_worker_status_line(raw, 'manual'))
+                self.assertIsNone(journal.qa_counts_line(raw))
+        self.assertIsNone(journal.public_worker_status_line(
+            'QA_OK=1 QA_WARN=0 QA_ERR=0 QA_TAG=0', 'manual'))
+
+    def test_shared_page_log_rejects_stale_or_forged_raw_lines(self):
+        safe = '[BASLATILIYOR] 2 dosya işlenecek (adlar gizli)'
+        self.assertEqual(journal.public_page_status_line(safe), safe)
+        self.assertEqual(journal.public_page_status_line('[QA] OK=1 WARN=0 ERR=2 TAG=0'),
+                         '[QA] OK=1 WARN=0 ERR=2 TAG=0')
+        for raw in (
+            'C:\\Users\\PRIVATE-INPUT-FILENAME.ass',
+            '[BASLATILIYOR] PRIVATE-INPUT-FILENAME.ass',
+            '[BASLATILIYOR] 2 dosya işlenecek (adlar gizli) SECRET',
+            '[QA] OK=1 WARN=0 ERR=2 TAG=0;PRIVATE-API-TOKEN-BETA',
+            '[BITTI] returncode=1\nPRIVATE-SUBTITLE-SENTENCE-ALPHA',
+            '[RAPORLAR] PRIVATE-INPUT-FILENAME.ass',
+            '[Sözlük] İşçi tamamlandı (ham çıktı ve adlar gizli) SECRET',
+            '[SOUND:file_done]',  # Raw worker marker is not a page-log message.
+            '[READER ERR] PRIVATE-SUBTITLE-SENTENCE-ALPHA',
+        ):
+            with self.subTest(raw=raw[:30]):
+                self.assertIsNone(journal.public_page_status_line(raw))
+
+    def test_notification_bridge_rebuilds_new_and_legacy_entries_without_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            queue_file = root / '_notif_queue.jsonl'
+            history_file = root / '_notif_history.jsonl'
+            with mock.patch.object(notif_bus, '_QUEUE_F', str(queue_file)), \
+                 mock.patch.object(notif_bus, '_HISTORY_F', str(history_file)):
+                notif_bus.push_notif('file_saved', 'positive', icon='PRIVATE-API-TOKEN-BETA')
+                notif_bus.push_notif('PRIVATE-SUBTITLE-SENTENCE-ALPHA', 'bad-type')
+                old = {'msg': 'PRIVATE-INPUT-FILENAME.ass', 'type': 'warning',
+                       'ts': time.time(), 'timeout': 5000}
+                with history_file.open('a', encoding='utf-8') as f:
+                    f.write(json.dumps(old) + '\n')
+                with queue_file.open('a', encoding='utf-8') as f:
+                    f.write(json.dumps(old) + '\n')
+                history = notif_bus.get_history()
+                queued = notif_bus.flush_notifs()
+                self.assertEqual(len(history), 3)
+                self.assertEqual(len(queued), 3)
+                self.assertEqual([h['code'] for h in history],
+                                 ['redacted', 'redacted', 'file_saved'])
+                self.assertEqual(history[-1]['type'], 'positive')
+                self.assertEqual(history[-2]['type'], 'info')
+                self.assertEqual(history[0]['type'], 'warning')
+                self.assertNotIn('PRIVATE-', str(history) + str(queued))
+                self.assertNotIn('PRIVATE-', history_file.read_text(encoding='utf-8').splitlines()[0])
+                exported = export_history(history, 'json', root)
+                self.assertNotIn('PRIVATE-', exported.read_text(encoding='utf-8'))
+                if os.name != 'nt':
+                    for file in (queue_file, history_file, exported):
+                        self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(notif_bus.get_history(limit=0), [])
 
     def test_stream_ingestion_of_forged_traceback_never_writes_raw_output(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -389,7 +469,8 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             before = dict(state)
             state.update({"prefs": {"translate": False, "ai_model": ""}, "glossary": {},
                           "path": str(Path(tmp) / "PRIVATE-INPUT-FILENAME.ass"),
-                          "running": False, "proc": None, "log_q": None, "log_lines": []})
+                          "running": False, "proc": None, "log_q": None,
+                          "log_lines": ["PRIVATE-SUBTITLE-SENTENCE-ALPHA (old page state)"]})
             timers = []
             container = ui.element("div")
 
@@ -403,17 +484,24 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                         for c in e.default_slot.children))
                     click = next(l.handler for l in start._event_listeners.values() if l.type == "click")
                     done = next(cb for cb in timers if cb.__name__ == "_proc_done_watcher")
+                    poll = next(cb for cb in timers if cb.__name__ == "_page_log_poll")
                     with mock.patch.object(journal, "_active", recorder), \
                          mock.patch.object(translate.subprocess, "Popen", return_value=FailedWorker()), \
                          mock.patch.object(translate.threading, "Thread", ImmediateThread), \
-                         mock.patch.object(translate.ui, "run_javascript"), \
+                         mock.patch.object(translate.ui, "run_javascript") as js, \
                          mock.patch.object(translate.ui, "notify") as notify:
                         with container:
                             click()
                             self.assertTrue(state["_proc_done"])
+                            poll()  # Consume the page queue, including worker stderr.
                             done()
                         self.assertTrue(any(c.kwargs.get("type") == "negative"
                                             for c in notify.call_args_list))
+                        browser_and_log = (str(state["log_lines"]) +
+                                           str(js.call_args_list) + str(notify.call_args_list))
+                        self.assertNotIn("PRIVATE-", browser_and_log)
+                        self.assertNotIn("Traceback (most recent call last):", browser_and_log)
+                        self.assertIn("returncode=1", browser_and_log)
             try:
                 asyncio.run(scenario())
             finally:
@@ -427,6 +515,208 @@ class DiagnosticIntegrationTests(unittest.TestCase):
             self.assertTrue(any(e["event"] == "worker_traceback" and
                                 e["error_type"] == "RuntimeError" for e in events))
             self.assertNotIn("PRIVATE-", recorder.path.read_text(encoding="utf-8"))
+
+    def test_proxy_account_fields_are_escaped_and_raw_session_json_is_hidden(self):
+        if str(ROOT / "Sadece Çeviri") not in sys.path:
+            sys.path.insert(0, str(ROOT / "Sadece Çeviri"))
+        from nicegui import core, ui
+        from nicegui.elements.html import Html
+        from pages import accounts
+
+        attack = '<img src=x onerror=alert(1)>'
+        account_id = 'acc\'"' + attack
+        payload = {'data': {'accounts': [{
+            'id': account_id, 'email': 'person' + attack + '@example.invalid',
+            'label': 'Custom::' + attack, 'refresh_token': 'SECRET-ACCOUNT-TOKEN-BETA',
+            'quota': {'subscription_tier': 'PRO' + attack,
+                      'models': [{'model_name': attack, 'percentage': '80%;color:red',
+                                  'time_left': attack}]},
+        }]}, 'current_id': account_id}
+        container = ui.element('div')
+
+        async def scenario():
+            with mock.patch.object(core, 'loop', asyncio.get_running_loop()), \
+                 mock.patch.object(accounts.ui, 'run_javascript', new_callable=mock.AsyncMock) as javascript, \
+                 mock.patch.object(accounts.ui, 'notify'), \
+                 mock.patch.object(accounts.ui, 'timer'), \
+                 mock.patch.object(asyncio, 'to_thread', new_callable=mock.AsyncMock,
+                                   return_value=payload):
+                with container:
+                    accounts.build_accounts()
+                    await asyncio.sleep(0.01)  # The initial fetch refreshes the table.
+                row = next(e.content for e in container.descendants() if isinstance(e, Html)
+                           and 'ui_account_details(' in e.content)
+                self.assertNotIn(attack, row)
+                self.assertIn('&lt;img', row)
+                self.assertIn('width:0%', row)  # A forged CSS percentage is not inserted.
+                self.assertNotIn('80%;color:red', row)
+                self.assertIn(accounts._account_js_arg(account_id), row)
+                self.assertNotIn('SECRET-ACCOUNT-TOKEN-BETA', row)
+                # A selected account's details must never render the proxy's raw
+                # JSON object (which can include refresh/access tokens).
+                javascript.return_value = account_id
+                details = next(e for e in container.descendants()
+                               if e._props.get('id') == 'ag_btn_details')
+                click = next(l.handler for l in details._event_listeners.values() if l.type == 'click')
+                with container:
+                    click(None)
+                    await asyncio.sleep(0.01)  # NiceGUI dispatches an async click handler.
+                content = ''.join(e.content for e in container.descendants() if isinstance(e, Html))
+                self.assertIn("Ham hesap JSON'u", content)
+                self.assertNotIn('SECRET-ACCOUNT-TOKEN-BETA', content)
+                self.assertNotIn(attack, content)
+        asyncio.run(scenario())
+
+    def test_glossary_and_dashboard_escape_wiki_fields_in_html_and_attributes(self):
+        if str(ROOT / "Sadece Çeviri") not in sys.path:
+            sys.path.insert(0, str(ROOT / "Sadece Çeviri"))
+        from nicegui import ui
+        from nicegui.elements.html import Html
+        from pages import dashboard, glossary_page
+        import ng_config
+
+        attack = '<img src=x onerror=alert(1)>'
+        title = 'Series' + attack
+        data = {title: {'terms': {'Cat' + attack: [attack]},
+                        'wiki': 'wiki' + attack, 'fetched_at': '2026-12-10'}}
+        container = ui.element('div')
+        timers = []
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(ng_config, 'PARENT_DIR', tmp), \
+             mock.patch.object(glossary_page, 'get_glossary', return_value=data), \
+             mock.patch.object(glossary_page, 'load_prefs', return_value={}), \
+             mock.patch.object(glossary_page.ui, 'run_javascript'), \
+             mock.patch.object(glossary_page.ui, 'timer', side_effect=lambda delay, cb, **kw:
+                               timers.append(cb) or mock.Mock()):
+            with container:
+                glossary_page.build_glossary()
+                next(cb for cb in timers if cb.__name__ == '_deferred_render')()
+                title_html = next(e for e in container.descendants() if isinstance(e, Html)
+                                  and 'data-nx-series=' in e.content)
+                header = title_html.parent_slot.parent.parent_slot.parent
+                next(l.handler for l in header._event_listeners.values() if l.type == 'click')()
+                detail = ui.element('div')
+                glossary_page._select_series(title, detail, data)
+            visible = ''.join(e.content for e in container.descendants() if isinstance(e, Html))
+            self.assertIn('data-nx-series="Series&lt;img', visible)
+            self.assertIn(glossary_page._dom_token(title), visible)
+            self.assertIn(glossary_page._dom_token('Cat' + attack), visible)
+            self.assertIn('data-term="&lt;img', visible)
+            self.assertNotIn(attack, visible)
+            self.assertNotIn('<img', visible)
+
+        # The dashboard's compact series cards are a separate rendering path.
+        dashboard_container = ui.element('div')
+        with mock.patch.object(dashboard, 'refresh_status'), \
+             mock.patch.object(dashboard, 'get_glossary', return_value=data), \
+             mock.patch.object(dashboard, 'state', {'status_api': (0, 0),
+                                                   'status_terms': 1, 'running': False}), \
+             mock.patch.object(dashboard.ui, 'run_javascript'):
+            with dashboard_container:
+                dashboard.build_dashboard()
+        cards = ''.join(e.content for e in dashboard_container.descendants() if isinstance(e, Html))
+        self.assertIn('Series&lt;img', cards)
+        self.assertNotIn(attack, cards)
+
+    def test_masked_keys_are_not_executable_html(self):
+        if str(ROOT / "Sadece Çeviri") not in sys.path:
+            sys.path.insert(0, str(ROOT / "Sadece Çeviri"))
+        from nicegui import ui
+        from nicegui.elements.html import Html
+        from pages import api_keys
+        import ng_config
+
+        attack = '<img src=x>not-a-real-key-with-a-long-suffix'
+        with tempfile.TemporaryDirectory() as tmp:
+            active, exhausted = Path(tmp) / 'active.txt', Path(tmp) / 'exhausted.txt'
+            active.write_text(attack, encoding='utf-8')
+            exhausted.write_text(attack, encoding='utf-8')
+            container = ui.element('div')
+            with mock.patch.object(ng_config, 'API_FILE', str(active)), \
+                 mock.patch.object(ng_config, 'EX_FILE', str(exhausted)):
+                with container:
+                    api_keys.build_api_keys()
+            visible = ''.join(e.content for e in container.descendants() if isinstance(e, Html))
+            self.assertIn('&lt;img', visible)
+            self.assertNotIn('<img', visible)
+            self.assertNotIn(attack, visible)  # Only escaped, masked fragments.
+
+    def test_reports_qa_page_does_not_render_raw_worker_output(self):
+        if str(ROOT / "Sadece Çeviri") not in sys.path:
+            sys.path.insert(0, str(ROOT / "Sadece Çeviri"))
+        from nicegui import ui
+        from nicegui.elements.html import Html
+        from nicegui.elements.input import Input
+        from pages import reports
+
+        class FailedQA:
+            returncode = 1
+            async def communicate(self):
+                return (b'QA_OK=55 QA_WARN=0 QA_ERR=0 QA_TAG=0\n'
+                        b'RuntimeError: PRIVATE-SUBTITLE-SENTENCE-ALPHA '
+                        b'PRIVATE-API-TOKEN-BETA\n', b'')
+
+        class SuccessfulQA(FailedQA):
+            returncode = 0
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'sample.ass'
+            source.write_text('sample', encoding='utf-8')
+            container = ui.element('div')
+            recorder = journal.DiagnosticRecorder('ui', root=root)
+
+            async def scenario():
+                with mock.patch.object(reports, 'PARENT_DIR', str(root)), \
+                     mock.patch.object(reports, 'BASE_DIR', str(root)), \
+                     mock.patch.object(reports, 'REPORT_DIR', str(root)), \
+                     mock.patch.object(reports, 'REPORTS_CENTRAL_DIR', str(root)), \
+                     mock.patch.object(reports.ui, 'run_javascript'), \
+                     mock.patch.object(reports.ui, 'timer'):
+                    with container:
+                        reports.build_reports()
+                source_inp = next(e for e in container.descendants()
+                                  if isinstance(e, Input) and 'ASS / SRT / VTT' in e._props.get('placeholder', ''))
+                source_inp.value = str(source)
+                start = next(e for e in container.descendants() if e.tag == 'button' and any(
+                    isinstance(c, Html) and 'QA ÇALIŞTIR' in c.content
+                    for c in e.default_slot.children))
+                click = next(l.handler for l in start._event_listeners.values() if l.type == 'click')
+                with mock.patch.object(journal, '_active', recorder), \
+                     mock.patch.object(asyncio, 'create_subprocess_exec', return_value=FailedQA()) as spawn, \
+                     mock.patch.object(reports, 'prepare_worker_env', return_value={}), \
+                     mock.patch.object(reports, 'worker_command', return_value=['fake-qa']), \
+                     mock.patch.object(reports.ui, 'notify') as notify:
+                    with container:
+                        await click()
+                    visible = str(notify.call_args_list) + str([
+                        e.content for e in container.descendants() if isinstance(e, Html)])
+                    self.assertNotIn('PRIVATE-', visible)
+                    self.assertNotIn('QA_OK=55', visible)
+                    self.assertNotIn('[QA] OK=55', visible)
+                    self.assertNotIn('✅ 55', visible)  # Failed workers cannot claim success.
+                    self.assertIn('QA işçisi başarısız', visible)
+                    self.assertTrue(any(c.kwargs.get('type') == 'negative'
+                                        for c in notify.call_args_list))
+                    # A later launch failure must clear an earlier successful
+                    # run's counters; no raw exception should reach this view.
+                    spawn.side_effect = [SuccessfulQA(), OSError('PRIVATE-API-TOKEN-BETA')]
+                    with mock.patch.object(reports, 'copy_qa_report', return_value=None):
+                        with container:
+                            await click()
+                        self.assertIn('✅ 55', ''.join(
+                            e.content for e in container.descendants() if isinstance(e, Html)))
+                        with container:
+                            await click()
+                    visible = ''.join(e.content for e in container.descendants() if isinstance(e, Html))
+                    self.assertNotIn('PRIVATE-', visible + str(notify.call_args_list))
+                    self.assertNotIn('✅ 55', visible)
+                    self.assertIn('QA çalıştırılamadı', visible)
+            try:
+                asyncio.run(scenario())
+            finally:
+                recorder.close()
+            self.assertNotIn('PRIVATE-', recorder.path.read_text(encoding='utf-8'))
 
     def test_diagnostics_page_uses_local_sanitized_labels(self):
         if str(ROOT / "Sadece Çeviri") not in sys.path:

@@ -16,6 +16,8 @@ FORBIDDEN_BASENAMES = {
     "tmdb_api_key.txt",
     "exhausted_api_keys.txt",
     "keys_status.json",
+    "_notif_history.jsonl", "_notif_queue.jsonl",
+    "_notif_export.json", "_notif_export.txt",
 }
 TEXT_SUFFIXES = {
     ".bat", ".cfg", ".ini", ".iss", ".js", ".json", ".md", ".py",
