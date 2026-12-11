@@ -1,0 +1,434 @@
+                  GNU GENEL KAMU LİSANSI
+                     Sürüm3,29 Haziran 2007
+
+ Telif Hakkı (C)2007 Free Software Foundation, Inc. <https://fsf.org/>
+ Herkes bu belgenin bir kopyasını çoğaltma ve dağıtma özgürlüğüne sahiptir.
+
+   Bu metin, NEXUS kurulumu için hazırlanmış resmi olmayan bir Türkçe
+   çeviridir. Herhangi bir hukuki uyuşmazlıkta GNU Genel Kamu Lisansının
+   İngilizce orijinali (LICENSE dosyası) geçerlidir.
+
+                            GİRİŞ
+
+    GNU Genel Kamu Lisansı, yazılımlar ve diğer türde çalışmalar için bir
+   özgür, copyleft lisansıdır.
+
+    Çoğu yazılımın ve pratik eserin lisansları, bu eserleri paylaşma ve
+   değiştirme özgürlüğünüzü elinden almak için tasarlanmıştır. Buna karşın,
+   GNU Genel Kamu Lisansı, bir programın tüm sürümlerini paylaşma ve
+   değiştirme özgürlüğünüzü garanti altına almak — her kullanıcısı için
+   özgür yazılım olarak kalmasını sağlamak — amacıyla tasarlanmıştır. Biz,
+   Free Software Foundation, yazılımlarımızın çoğu için GNU Genel Kamu
+   Lisansını kullanıyoruz; bu lisans, bu şekilde yayımlanan diğer tüm
+   eserlere de uygulanır. Kendi programlarınıza da uygulayabilirsiniz.
+
+    Özgür yazılımdan bahsederken fiyat değil özgürlükten bahsederiz.
+   Genel Kamu Lisanslarımız, özgür yazılım kopyalarını dağıtma (ve
+   isterseniz ücret talep etme), kaynak kodu alma veya istendiğinde elde
+   etme, yazılımı değiştirme veya parçalarını yeni özgür programlarda
+   kullanma ve bunları yapabileceğinizi bilme özgürlüklerine sahip
+   olduğunuzu garantilemek için tasarlanmıştır.
+
+    Haklarınızı korumak için, başkalarının bu hakları reddetmesini veya
+   haklarınızdan vazgeçmenizi istemesini önlememiz gerekir. Bu nedenle,
+   yazılım kopyalarını dağıttığınızda veya değiştirdiğinizde belirli
+   sorumluluklarınız vardır: başkalarının özgürlüklerine saygı
+   gösterme sorumlulukları.
+
+    Örneğin, böyle bir programın kopyalarını ücretsiz ya da ücretle
+   dağıtırsanız, aldığınız aynı özgürlükleri alıcılara da aktarmak
+   zorundasınız. Onların da kaynak kodunu aldığını veya alabildiğini
+   sağlamak zorundasınız. Ve onlara haklarını bilsinler diye bu koşulları
+   göstermek zorundasınız.
+
+    GNU GPL'yi kullanan geliştiriciler haklarınızı iki adımda korur:
+   (1) yazılım üzerinde telif hakkı ilan eder ve (2) size kopyalama,
+   dağıtma ve/veya değiştirme izni veren bu Lisansı sunar.
+
+    Geliştiricilerin ve yazarların korunması için GPL, bu özgür yazılım
+   için garanti olmadığını açıkça açıklar. Kullanıcıların ve yazarların
+   yararına GPL, değiştirilmiş sürümlerin değiştirildiği işaretlenmesini
+   ister; böylece sorunları yanlışlıkla önceki sürümlerin yazarlarına
+   atfedilmez.
+
+    Bazı cihazlar, üretici yapabildiği hâlde, kullanıcıların içindeki
+   değiştirilmiş yazılım sürümlerini kurmasına veya çalıştırmasına engel
+   olacak şekilde tasarlanmıştır. Bu, yazılımı değiştirme özgürlüğünü
+   koruma amacı temelde uyumsuzdur. Böyle kötüye kullanımın sistematik
+   kalıbı, bireysel kullanıcılar için ürünler alanında ortaya çıkar ve bu
+   tam da en kabul edilemez olduğu alandır. Bu nedenle, bu GPL sürümünü
+   bu ürünler için o uygulamayı yasaklayacak şekilde tasarladık. Böyle
+   sorunlar diğer alanlarda ciddi biçimde ortaya çıkarsa, kullanıcıların
+   özgürlüğünü korumak için gerekli olduğunda bu hükmü gelecek GPL
+   sürümlerinde o alanlara genişletmeye hazırız.
+
+    Son olarak, her program yazılım patentleri tarafından sürekli tehdit
+   altındadır. Devletler, patentlerin genel amaçlı bilgisayarlarda
+   yazılımın geliştirilmesini ve kullanımını kısıtlamasına izin
+   vermemelidir; ancak izin verenlerde, özgür bir programa uygulanan
+   patentlerin onu fiilen sahipli kılmasının özel tehlikesinden kaçınmak
+   isteriz. Bunu önlemek için GPL, patentlerin programı özgür olmaktan
+   çıkarmak için kullanılamayacağını garanti eder.
+
+    Kopyalama, dağıtma ve değiştirme için tam koşullar aşağıdadır.
+
+                       KOŞULLAR VE ŞARTLAR
+
+  0. TANIMLAR.
+
+    "Bu Lisans" ifadesi, GNU Genel Kamu Lisansının3. sürümünü ifade eder.
+
+    "Telif hakkı" ifadesi, yarı iletken maskeleri gibi diğer türdeki
+   eserlere uygulanan telif hakkı benzeri yasaları da ifade eder.
+
+    "Program" ifadesi, bu Lisans altında lisanslanan telif hakkı korumalı
+   herhangi bir eseri ifade eder. Her lisans verene "sen" diye hitap
+   edilir. "Lisans sahipleri" ve "alıcılar" bireyler veya kuruluşlar
+   olabilir.
+
+    Bir eseri "değiştirmek", telif hakkı izni gerektiren bir şekilde
+   eserin tamamının veya bir bölümünün kopyalanması veya uyarlanması
+   anlamına gelir; kesin bir kopya yapmak dışında. Oluşan eser, önceki
+   eserin "değiştirilmiş sürümü" veya "öncesine dayalı" bir eser olarak
+   adlandırılır.
+
+    "kapsanan eser" ifadesi, değiştirilmemiş Programı veya Programa
+   dayalı bir eseri ifade eder.
+
+    Bir eseri "yaymak", uygulanabilir telif hakkı yasası kapsamında izinsiz
+   olarak seni doğrudan veya dolaylı olarak ihlal sorumluluğu altına
+   sokacak her şeyi yapmak anlamına gelir; bilgisayarda çalıştırma veya
+   özel bir kopyayı değiştirme dışında. Yayma, kopyalama, dağıtma
+   (değiştirilmiş veya değiştirilmemiş), kamuya sunma ve bazı ülkelerde
+   diğer faaliyetleri içerir.
+
+    Bir eseri "iletmek" (convey), diğer tarafların kopya almasına veya
+   yapmasına olanak tanıyan her türlü yaymadır. Kopya aktarımı
+   olmadan, yalnızca bir kullanıcıyla bilgisayar ağı üzerinden etkileşim
+   iletmek sayılmaz.
+
+    Etkileşimli kullanıcı arayüzü, uygun bir telif hakkı bildirimi
+   gösteren ve (1) kullanıcıya eser için garanti olmadığını (garantilerin
+   sağlandığı ölçü dışında) bildiren ve (2) lisans sahiplerinin eseri bu
+   Lisans ile iletebileceğini ve bu Lisansın bir kopyasını nasıl
+   görüntüleyeceğini söyleyen uygun ve belirgin biçimde görünür bir
+   özellik içeriyorsa "Uygun Yasal Bildirimler" gösterir.
+
+  1. KAYNAK KODU.
+
+    Bir eserin "kaynak kodu", değişiklik yapmak için tercih edilen
+   formudur. "Nesne kodu", eserin kaynak kodu olmayan herhangi bir
+   formudur.
+
+    "Standart Arayüz", tanınmış bir standart kuruluşu tarafından tanımlanan
+   resmi bir standart olan veya belirli bir programlama dili için
+   belirtilen arayüzlerde bir arayüzdür.
+
+  2. TEMEL İZİNLER.
+
+    Bu Lisans kapsamında verilen tüm haklar, Program üzerindeki telif
+   hakkı süresi boyunca verilir ve belirtilen koşullar sağlanırsa
+   geri alınamaz. Bu Lisans, değiştirilmemiş Programı çalıştırma
+   iznini açıkça teyit eder. Kapsanan bir eseri çalıştırmanın çıktısı,
+   içeriği gereği kapsanan bir eser oluşturduğunda bu Lisans kapsamına
+   girer. Bu Lisans, telif hakkı yasasının sağladığı adil kullanım veya
+   diğer eşdeğer haklarınızı kabul eder.
+
+    İletmediğiniz kapsanan eserleri koşulsuz olarak oluşturabilir,
+   çalıştırabilir ve yayabilirsiniz, lisansınız başka şekilde yürürlükte
+   kaldığı sürece. Kapsanan eserleri başkalarına, yalnızca sizin için
+   özel değişiklik yapmaları veya çalıştırma olanağı sunmaları amacıyla
+    iletebilirsiniz; ancak telif hakkına sahip olmadığınız tüm materyali
+   iletirken bu Lisansın koşullarına uymak zorundasınız.
+
+    Diğer tüm durumlarda iletim yalnızca aşağıda belirtilen koşullar
+   altında izinlidir. Alt lisanslama yasaktır; madde10 bunu gereksiz
+   kılar.
+
+  3. KULLANICILARIN YASAL HAKLARININ ANTI-ENGELLEME YASALARINDAN
+     KORUNMASI.
+
+    Hiçbir kapsanan eser,19 Aralık1996'da kabul edilen WIPO telif hakkı
+   anlaşmasının11. maddesinin yükümlülüklerini yerine getiren veya bu
+   tür önlemlerin engellenmesini yasaklayan/redeven benzer yasalar
+   kapsamında etkili bir teknolojik önlem olarak değerlendirilemez.
+
+    Bir kapsanan eser ilettiğinizde, bu engellemenin bu Lisans kapsamındaki
+   hakların kullanılması yoluyla gerçekleşmesi ölçünsünde teknolojik
+   önlemlerin engellenmesini yasaklayan herhangi bir yasal güçten
+   vazgeçersiniz ve işin kullanıcılarına karşı bu yasal hakları
+   uygulama aracı olarak çalıştırma veya değiştirmeyi sınırlama
+   niyetinizden vazgeçersiniz.
+
+  4. SÖZÜNDE KOPYALARIN İLETİLMESİ.
+
+    Programın kaynak kodunun aldığınız hâliyle sözde kopyalarını herhangi
+   bir ortamda iletebilirsiniz, her kopyada belirgin ve uygun biçimde
+   uygun bir telif hakkı bildirimi yayımladığınız, bu Lisansın ve
+   madde7 uyarınca eklenen izin vermeyen tüm koşulların kodya uygulandığını
+   belirten tüm bildirimleri eksiksiz tuttuğunuz, garanti yokluğuna
+   ilişkin tüm bildirimleri eksiksiz tuttuğunuz ve tüm alıcılara
+   Programla birlikte bu Lisansın bir kopyasını verdiğiniz sürece.
+
+    Her kopya için istediğiniz hiçbir ücreti veya hiç ücret talep
+   edebilirsiniz ve ücret karşılığı destek veya garanti koruması
+   sunabilirsiniz.
+
+  5. DEĞİŞTİRİLMİŞ KAYNAK SÜRÜMLERİNİN İLETİLMESİ.
+
+    Programa dayalı bir eseri veya Programdan onu üretmek için yapılan
+    değişiklikleri, madde4'ün koşulları altında kaynak kodu olarak
+    iletebilirsiniz; ancak şu koşulların tümünü de karşılamanız gerekir:
+
+    a) Eser, değiştirdiğinizi ve ilgili bir tarihi belirten belirgin
+    bildirimler taşımalıdır.
+
+    b) Eser, bu Lisans kapsamında ve madde7 uyarınca eklenen koşullarla
+    yayımlandığını belirten belirgin bildirimler taşımalıdır.
+
+    c) Tüm eseri, bir bütün olarak, bu Lisans kapsamında kopya elde
+    eden herkese lisanslamak zorundasınız. Bu Lisans bu nedenle eserin
+    tamamına, nasıl paketlendiğinden bağımsız olarak, uygulanır. Bu
+    Lisans eseri başka şekilde lisanslama izni vermez, ancak ayrı olarak
+    aldıysanız geçersiz kılmaz.
+
+    d) Eser etkileşimli kullanıcı arayüzleri içeriyorsa, her biri Uygun
+    Yasal Bildirimler göstermelidir.
+
+  6. KAYNAK KODU OLMAYAN FORMLARIN İLETİLMESİ.
+
+    Kapsanan bir eseri nesne kodu formunda, madde4 ve5'in koşulları
+   altında iletebilirsiniz; ancak bu Lisansın koşulları altında
+   makine-okunur Karşılık Kaynak Kodunu da şu yollardan biriyle
+   iletmeniz gerekir:
+
+    a) Nesne kodunu, fiziksel bir ürünün içinde veya onda bedavayla
+    (fiziksel dağıtım ortamı dahil) iletmek; yazılı değişim için
+    kullanılan dayanıklı fiziksel ortama sabitlenmiş Karşılık Kaynak
+    Kodu eşlik ederek.
+
+    b) Nesne kodunu fiziksel bir ürünün içinde veya onda iletmek;
+    en az üç yıl geçerli ve o ürün modeli için yedek parça veya müşteri
+    desteği sunduğunuz süre boyunca geçerli, Karşılık Kaynak Kodunun
+    bir kopyasını (makul maliyetle) veya ağ sunucusundan ücretsiz
+    kopyalama erişimi sunmayı taahhüt eden yazılı bir teklif eşlik ederek.
+
+    c) Nesne kodu kopyalarını, Karşılık Kaynak Kodunu sunmayı taahhüt
+    eden yazılı teklifin bir kopyasıyla birlikte iletmek.
+
+  7. EK KOŞULLAR.
+
+    "Ek izinler", bu Lisansın koşullarına istisna getirerek onları
+   tamamlayan koşullardır. Tüm Programa uygulanan ek izinler, geçerli
+   yasa kapsamında geçerli oldukları ölçüde bu Lisansa dahilmiş gibi
+   ele alınır. Ek izinler yalnızca Programın bir bölümüne uygulanıyorsa,
+    o bölüm o izinler altında ayrı kullanılabilir; ancak tüm Program
+   ek izinlerden bağımsız olarak bu Lisans tarafından yönetilmeye devam
+   eder.
+
+    Kapsanan bir eserin kopyasını iletirken, o kopyadan veya herhangi
+   bir bölümünden dilediğiniz ek izinleri kaldırabilirsiniz. Kendi
+   eklediğiniz ve telif hakkı iznine sahip olduğunuz materyale ek
+   izinler koyabilirsiniz.
+
+  8. SONLANDIRMA.
+
+    Bu Lisansın açıkça izin verdiği dışında kapsanan bir eseri yayamaz
+    veya değiştiremezsiniz. Aksi herhangi bir girişim geçersizdir ve
+    bu Lisans altındaki haklarınızı (madde11'in üçüncü paragrafı
+    verilen patent lisansları dahil) otomatik olarak sonlandırır.
+
+    Ancak, bu Lisansın ihlaline son verirseniz, belirli bir telif hakkı
+   sahibinden lisansınız (a) telif hakkı sahibi lisansınızı açıkça ve
+    kesin olarak sonlandırana kadar geçici olarak, ve (b) ihlale son
+    verilmesinden itibaren60 gün içinde makul bir araçla size bildirilmezse
+    kalıcı olarak yeniden yürürlüğe girer.
+
+    Ayrıca, telif hakkı sahibi ihlali makul bir araçla bildirirse ve bu
+   o telif hakkından bu Lisansın ihlaliyle ilgili aldığınız ilk bildirim
+   ise, bildirimi aldıktan30 gün içinde ihlali giderirseniz lisansınız
+    kalıcı olarak yeniden yürürlüğe girer.
+
+    Bu madde kapsamındaki haklarınızın sonlandırılması, bu Lisans
+    kapsamında senden kopya veya hak alan tarafların lisanslarını
+    sonlandırmaz. Haklarınız sonlandırıldıysa ve kalıcı olarak yeniden
+    yürürlüğe girmediyse, aynı materyal için madde10 kapsamında yeni
+    lisans alma hakkınız yoktur.
+
+  9. KOPYALARA SAHİP OLMAK İÇİN KABUL GEREKLİ DEĞİLDİR.
+
+    Programın bir kopyasını almak veya çalıştırmak için bu Lisansı
+   kabul etmeniz gerekmez. Yalnızca kopya almak için eşler arası
+   kullanılması sonucu ortaya çıkan yardımcı yayma da kabul gerektirmez.
+    Ancak bu Lisanstan başka hiçbir şey kapsanan bir eseri yayma veya
+    değiştirme izni vermez. Bu Lisansı kabul etmezseniz bu eylemler
+    telif hakkı ihlali eder. Bu nedenle, kapsanan bir eseri değiştirerek
+    veya yayarak bu Lisansı kabul ettiğinizi belirtirsiniz.
+
+  10. ALICI AKTARIMCI OTOMATİK LİSANSLAMASI.
+
+    Bir kapsanan eseri her ilettiğinizde, alıcı orijinal lisans
+   sahiplerinden bu Lisansa tabi olarak o eseri çalıştırma, değiştirme
+   ve yayma iznini otomatik alır. Üçüncü tarafların bu Lisansa
+   uymasını sağlamaktan sorumlu değilsiniz.
+
+    "Kurumsal işlem", bir kuruluşun kontrolünü, önemli ölçüde tüm
+   varlıklarını, bir kuruluşu bölme veya kuruluşları birleştirme
+   işlemidir. Kapsanan bir eserin yayılması bir kurumsal işlemden
+   kaynaklanıyorsa, işlemin tarafı olan ve eserin kopyasını alan her
+   taraf, öncülünden önceki paragraf kapsamında sahip olduğu veya
+   verebileceği lisansları ve Karşılık Kaynak Koda erişim hakkını da
+   alır.
+
+  11. PATENTLER.
+
+    "Katkıcı", Programa veya Programa dayalı bir esere bu Lisans
+   altında kullanım izni veren telif hakkı sahibidir. Bu şekilde
+   lisanslanan eser katkıcının "katkı sürümü" olarak adlandırılır.
+
+    Bir katkıcının "temel patent iddiaları", katkıcının sahip olduğu
+    veya kontrol ettiği, katkı sürümünün Bu Lisansın izin verdiği
+    bir yolla üretilmesi, kullanılması veya satılmasıyla ihlal
+    edilecek tüm patent iddialarıdır; ancak yalnızca katkı
+    sürümünün daha fazla değiştirilmesi sonucu ihlal edilecek
+    iddiaları içermez.
+
+    Her katkıcı, temel patent iddiaları altında, katkı sürümünün
+    içeriğini üretme, kullanma, satma, satma teklifi, ithal etme ve
+    diğer şekilde çalıştırma, değiştirme ve yayma için münhasır
+    olmayan, dünya çapında, tazminatsız bir patent lisansı verir.
+
+  12. BAŞKALARININ ÖZGÜRLÜĞÜNDEN VAZGEÇME YOK.
+
+    Size bu Lisansın koşullarıyla çelişen koşullar (mahkeme emri,
+   anlaşma veya başka yolla) empoze edilirse, bu koşullardan bu Lisansın
+    koşullarından vazgeçmenizi gerektirmez. Kapsanan bir eseri hem bu
+    Lisans altındaki hem diğer ilgili yükümlülüklerinizi aynı anda
+    karşılayacak şekilde iletemiyorsanız, bunun sonucu olarak hiç
+    iletemezsiniz.
+
+  13. GNU AFFERO GENEL KAMU LİSANSI İLE KULLANIM.
+
+    Bu Lisansın diğer hükümlerine rağmen, kapsanan herhangi bir eseri
+   GNU Affero Genel Kamu Lisansının3. sürümü altında lisanslanan bir
+   eserle birleştirilmiş tek bir esere bağlama veya birleştirme ve
+   oluşan eseri iletim izniniz vardır. Bu Lisansın koşulları kapsanan
+   eserin kısmına uygulanmaya devam eder; ancak GNU Affero Genel Kamu
+   Lisansının13. maddesindeki ağ üzerinden etkileşime ilişkin özel
+   koşullar birleşime kendisi uygulanır.
+
+  14. BU LİSANSIN GÖZDEN GEÇİRİLMİŞ SÜRÜMLERİ.
+
+    Free Software Foundation, GNU Genel Kamu Lisansının gözden
+   geçirilmiş ve/veya yeni sürümlerini zaman zaman yayımlayabilir.
+    Bu yeni sürümler mevcut sürümün ruhuna benzer kalır; ancak yeni
+    sorunlara veya endişelere yanıt vermek üzere ayrıntılarda farklılık
+    gösterebilir.
+
+    Her sürüme ayırt edici bir sürüm numarası verilir. Program, GNU
+   Genel Kamu Lisansının belirli numaralı bir sürümünün "veya daha
+   sonraki herhangi bir sürüm" uygulandığını belirtirse, o numaralı
+   sürümün veya Free Software Foundation tarafından yayımlanmış daha
+   sonraki herhangi bir sürümün koşullarını izleme seçeneğiniz vardır.
+
+    Program bir vekilin gelecek GNU Genel Kamu Lisansı sürümlerinden
+    hangisinin kullanılacağına karar verebileceğini belirtirse, vekilin
+    bir sürümü kabul ettiğine ilişkin kamuya açık beyanı, Program için
+    o sürümü seçmenizi kalıcı olarak yetkilendirir.
+
+    Daha sonraki lisans sürümleri size ek veya farklı izinler
+    verebilir. Ancak, hiçbir sürüm için ek yükümlülük empoze
+    edilmez.
+
+  15. GARANTİ REDDİ.
+
+    Uygulanabilir yasanın izin verdiği ölçüde PROGRAM İÇİN GARANTİ
+   YOKTUR. Aksi yazılı olarak belirtilmedikçe telif hakkı sahipleri
+   ve/veya diğer taraflar Programı "OLDUĞU GİBİ", HİÇBİR GARANTİ
+   OLMADAN, AÇIK VEYA ZIMNİ GARANTİLER DAHİL ANCAK BUNLARLA
+   SINIRLI OLMAMAK ÜZERE sağlar. PROGRAMIN KALİTESİ VE
+   PERFORMANSINA İLİŞKİN TÜM RİSİK SİZE AİTTİR. Program
+   kusurlu çıkarsa, gerekli tüm bakım, onarım veya düzeltme
+   maliyetini üstlenirsiniz.
+
+  16. SORUMLULUK SINIRI.
+
+    Uygulanabilir yasanın gerektirmediği veya yazılı olarak
+   anlaşılı olmadığı sürece, yukarıda izin verildiği şekilde Programı
+   değiştiren ve/veya ileten hiçbir telif hakkı sahibi veya diğer taraf,
+   PROGRAMIN KULLANILMASINDAN VEYA KULLANILAMAMASINDAN DOĞAN
+   GENEL, ÖZEL, ARIZİ VEYA DOLAYLI ZARARLAR DAHİL ANCAK BUNLARLA
+   SINIRLI OLMAMAK ÜZERE (VERİ KAYBI VEYA VERİLERİN YANLIŞ OLMASI,
+   SİZİN VEYA ÜÇÜNCÜ TARAFIN ZARARI, PROGRAMIN DİĞER PROGRAMLARLA
+   ÇALIŞAMAMASI DAHİL) SİZE KARŞI SORUMLU OLMAYACAKTIR; HATTA
+   BÖYLE BİR SAHİBİN VEYA TARAFIN BÖYLE ZARARLARIN OLABİLECEĞİ
+   KONUSUNDA BİLENDİRİLMİŞ OLSA DA.
+
+  17.15 VE16. MADDELERİN YORUMLANMASI.
+
+    Yukarıdaki garanti reddi ve sorumluluk sınırı koşullarına göre
+    yerel yasal etki verilemiyorsa, inceleyen mahkemeler Programla
+    bağlantılı tüm medeni sorumluluktan mutlak feragati en yakın
+    biçimiyle yansıtan yerel yasayı uygular; ancak Programın bir
+    kopyası ücret karşılığı garanti veya sorumluluk üstlenmesiyle
+    birlikte verilmediği sürece.
+
+                    KOŞULLARIN SONU
+
+   Yeni programlarınıza bu koşulları nasıl uygularsınız?
+
+    Yeni bir program geliştiriyorsanız ve kamuya en yüksek faydayı
+   sağlamasını istiyorsanız, bunun en iyi yolu onu herkesin bu
+   koşullar altında yeniden dağıtabileceği ve değiştirebileceği özgür
+   bir yazılım yapmaktır.
+
+    Bunu yapmak için, aşağıdaki bildirimleri programa ekleyin. En güvenlisi
+   her kaynak dosyanın başına eklemektir; ayrıca her dosyada en azından
+   "telif hakkı" satırını ve tam bildirimin nerede bulunduğuna bir
+   işaret bulundurun.
+
+    <programın adını ve ne yaptığına dair kısa bir fikri verecek tek satır>
+    Telif Hakkı (C) <yıl> <yazarın adı>
+
+    Bu program özgür bir yazılımdır: onu GNU Genel Kamu Lisansının
+    koşulları altında, Vakfın yayımladığı Lisansın3. sürümü veya
+    (tercihinize bağlı olarak) daha sonraki herhangi bir sürümü
+    altında yeniden dağıtabilir ve/veya değiştirebilirsiniz.
+
+    Bu program faydalı olacağını umarak dağıtılır; HİÇBİR GARANTİ
+    OLMADAN; hatta SATILABİLİRLİK veya BELİRLİ BİR AMACA
+    UYGUNLUK garantisi bile. Ayrıntılar için GNU Genel Kamu
+    Lisansına bakın.
+
+    Bu programla birlikte GNU Genel Kamu Lisansının bir kopyasını
+    almış olmalısınız. Almadıysanız <https://www.gnu.org/licenses/>
+    adresine bakın.
+
+    Ayrıca programınıza elektronik posta ile iletişim kurulabilmesi
+    için iletişim bilgilerinizi de ekleyin.
+
+    Bu program, herhangi bir özgür yazılımın kaynağına, kaynak kodun
+    en üstüne şu bildirimi ekleyerek uygulanabilir:
+
+    <telif hakkı satırı>
+
+    Bu program özgür yazılımdır: onu GNU Genel Kamu Lisansının koşulları
+    altında yeniden dağıtabilir ve/veya değiştirebilirsiniz; Lisansın
+    Vakfın yayımladığı3. sürümü veya (tercihinize bağlı olarak) daha
+    sonraki herhangi bir sürümü.
+
+    Bu program faydalı olacağını umarak dağıtılır; HİÇBİR GARANTİ
+    OLMADAN; hatta SATILABİLİRLİK veya BELİRLİ BİR AMACA
+    UYGUNLUK garantisi bile. Ayrıntılar için GNU Genel Kamu
+    Lisansına bakın.
+
+    Bu programla birlikte GNU Genel Kamu Lisansının bir kopyasını
+    almış olmalısınız. Almadıysanız <https://www.gnu.org/licenses/>
+    adresine bakın.
+
+    Ayrıca, bu programa elektronik posta ile iletişim kurulabilmesi
+    için iletişim bilgilerinizi de ekleyin.
+
+   --- SON ---
+   (NEXUS kurulumu için hazırlanmış resmi olmayan Türkçe çeviridir;
+   geçerli hukuki metin LICENSE dosyasındaki İngilizce orijinaldir.)
