@@ -63,6 +63,13 @@ def run_ui_server_smoke(executable: Path | list[str], work: Path, data: Path, en
                     raise RuntimeError("NEXUS UI did not start on loopback within 90 seconds.") from None
                 time.sleep(0.25)
 
+        # NiceGUI and pywebview render this page's favicon separately from the
+        # Windows PE icon. Reject the old emoji/default browser icon as well.
+        brand_root = executable.parent if isinstance(executable, Path) else Path(__file__).resolve().parents[1]
+        with opener.open(base + "/favicon.ico", timeout=8) as response:
+            if response.status != 200 or response.read() != (brand_root / "assets" / "nexus_icon.png").read_bytes():
+                raise RuntimeError("Installed UI did not serve the supplied NEXUS favicon.")
+
         def expect(path: Path | None, status: int, *, contains: bytes = b"") -> None:
             url = base + "/api/serve_report"
             if path is not None:

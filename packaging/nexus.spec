@@ -168,6 +168,9 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    # The Windows PE resource supplies the default icon for NEXUS.exe and for
+    # pywebview's window/taskbar when it extracts the icon from sys.executable.
+    icon=str(ROOT / "assets" / "nexus_icon.ico"),
     disable_windowed_traceback=False,
     target_arch=None,
     codesign_identity=None,
