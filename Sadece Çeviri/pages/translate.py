@@ -1077,12 +1077,37 @@ def build_translate():
         prog_lbl = _LblProxy()
 
         # ── 6. AKSIYON BUTONLARI ─────────────────────────────────────────────────
-        with ui.element("div").style("display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center"):
+        with ui.element("div").style("display:grid;grid-template-columns:1fr auto auto auto auto;gap:8px;align-items:center"):
             start_btn = nbtn("▶  ÇEVİRİYİ BAŞLAT", size="lg", style="width:100%")
+            preview_btn = nbtn("🔎 Bağlamı Önizle", variant="ghost", size="lg")
             stop_btn  = nbtn("■  Durdur",      variant="ghost",   size="lg")
             qa_btn    = nbtn("✅  QA Kontrol",  variant="success", size="lg")
             reset_btn = nbtn("🔄", variant="danger", size="sm",
                              style="width:40px;height:40px;padding:0;border-radius:50%;flex-shrink:0")
+
+        # ── Bağlam override durumu ──────────────────────────────────────────────
+        try:
+            from ng_config import CONTEXT_OVERRIDE_FILE as _CTX_OV_FILE_UI
+            _ov_exists = os.path.exists(_CTX_OV_FILE_UI)
+        except Exception:
+            _CTX_OV_FILE_UI = None
+            _ov_exists = False
+        _ov_status = ui.html(
+            f'<div style="font-size:11px;color:{C["GREEN"] if _ov_exists else C["MUTED"]};padding:2px 2px 0 2px">'
+            f'{"🟢 Onaylı bağlam override aktif (çeviride kullanılacak)" if _ov_exists else "⚪ Onaylı bağlam override yok (otomatik tespit kullanılacak)"}'
+            f'</div>'
+        )
+        def _refresh_ov_status():
+            try:
+                _ex = bool(_CTX_OV_FILE_UI and os.path.exists(_CTX_OV_FILE_UI))
+            except Exception:
+                _ex = False
+            _ov_status.content = (
+                f'<div style="font-size:11px;color:{C["GREEN"] if _ex else C["MUTED"]};padding:2px 2px 0 2px">'
+                f'{"🟢 Onaylı bağlam override aktif (çeviride kullanılacak)" if _ex else "⚪ Onaylı bağlam override yok (otomatik tespit kullanılacak)"}'
+                f'</div>'
+            )
+        ui.timer(2.0, _refresh_ov_status)
 
         # ── 7. CANLI LOG ──────────────────────────────────────────────────────────
         import html as _html_mod, json as _json_mod
@@ -1361,6 +1386,486 @@ def build_translate():
         if state["running"] and state.get("proc") is None:
             state["running"] = False
 
+
+        async def do_preview_context():
+            from nicegui import run as _run
+            from ng_config import CONTEXT_OVERRIDE_FILE as _CTX_OV_FILE
+            import re as _re
+            from datetime import datetime as _dt
+
+            path_raw = (state.get("path", "") or path_inp.value or "").strip()
+            if not path_raw:
+                ui.notify("Önce bir dosya/klasör seçin.", type="warning")
+                return
+            first_path = [p.strip() for p in path_raw.split(";") if p.strip()]
+            if not first_path:
+                ui.notify("Dosya/klasör seçin.", type="warning")
+                return
+            target = first_path[0]
+
+            preview_btn.props(add="disabled")
+            preview_btn.style("opacity:0.55;cursor:not-allowed")
+            _lq("[BAĞLAM] Medya verisi çekiliyor (MAL/TMDB/Wiki/Fandom/Offline DB)...")
+
+            def _fetch_auto(target_path):
+                import sys as _sys
+                _root = PARENT_DIR
+                if _root not in _sys.path:
+                    _sys.path.insert(0, _root)
+                try:
+                    from media_identifier import identify_from_file as _idf, build_translation_context as _btc, parse_episode_info as _pei, detect_media_type as _dmt
+                except Exception as e:
+                    return {"error": f"media_identifier import edilemedi: {e}"}
+                try:
+                    meta = _idf(target_path, None)
+                except Exception as e:
+                    return {"error": f"Veri çekme hatası: {e}"}
+                try:
+                    _ep = _pei(target_path)
+                except Exception:
+                    _ep = {}
+                try:
+                    _mt = _dmt(target_path)
+                except Exception:
+                    _mt = "unknown"
+                ctx = ""
+                try:
+                    _is_video_src = target_path.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
+                    ctx = _btc(meta or {}, source_filepath=None if _is_video_src else target_path, media_type=_mt) if meta else ""
+                except Exception:
+                    ctx = ""
+                return {"meta": meta or {}, "ep": _ep, "media_type": _mt, "context": ctx, "target": target_path}
+
+            def _fetch_manual(source, query, target_path, tmdb_key="", season_num=None):
+                import sys as _sys
+                _root = PARENT_DIR
+                if _root not in _sys.path:
+                    _sys.path.insert(0, _root)
+                try:
+                    from media_identifier import build_translation_context as _btc, parse_episode_info as _pei, detect_media_type as _dmt
+                    from media_id.apis import _query_jikan, _query_anilist, _query_kitsu, _query_tvmaze, _query_tmdb, _query_anilist_season
+                except Exception as e:
+                    return {"error": f"API modülü import edilemedi: {e}"}
+                meta = None
+                err = None
+                try:
+                    q = (query or "").strip()
+                    if not q:
+                        return {"error": "Arama metni boş."}
+
+                    # URL/ID desteği (MAL / AniList / TMDB)
+                    _url_mal = _re.search(r'myanimelist\.net/anime/(\d+)(?:/([^/?#]+))?', q)
+                    _url_al = _re.search(r'anilist\.co/anime/(\d+)(?:/([^/?#]+))?', q)
+                    _url_tmdb = _re.search(r'themoviedb\.org/(movie|tv)/(\d+)(?:/([^/?#]+))?', q)
+                    _id_hint = None
+                    if _url_al:
+                        _id_hint = ('anilist', int(_url_al.group(1)))
+                        q = (_url_al.group(2) or q).replace('-', ' ').replace('_', ' ').strip() or q
+                    elif _url_mal:
+                        _id_hint = ('mal', int(_url_mal.group(1)))
+                        q = (_url_mal.group(2) or q).replace('-', ' ').replace('_', ' ').strip() or q
+                    elif _url_tmdb:
+                        _id_hint = ('tmdb', _url_tmdb.group(1), int(_url_tmdb.group(2)))
+                        q = (_url_tmdb.group(3) or q).replace('-', ' ').replace('_', ' ').strip() or q
+                    elif q.isdigit():
+                        _id_hint = ('numeric', int(q))
+
+                    if source == "Jikan (MAL)":
+                        meta = _query_jikan(q)
+                    elif source == "AniList":
+                        if season_num and int(season_num) >= 2:
+                            meta = _query_anilist_season(q, int(season_num))
+                        else:
+                            _mal_id = _id_hint[1] if (_id_hint and _id_hint[0] == 'mal') else None
+                            _al_id = _id_hint[1] if (_id_hint and _id_hint[0] == 'anilist') else None
+                            meta = _query_anilist(q, _mal_id, _al_id)
+                    elif source == "Kitsu":
+                        meta = _query_kitsu(q)
+                    elif source == "TVMaze":
+                        meta = _query_tvmaze(q)
+                    elif source == "TMDB":
+                        if not tmdb_key:
+                            # config/env'den dene
+                            try:
+                                from ng_config import load_trans_cfg as _ltc
+                                _cfg = _ltc()
+                                tmdb_key = (_cfg.get("tmdb_api_key") or (_cfg.get("media_sources") or {}).get("tmdb_api_key") or "")
+                            except Exception:
+                                pass
+                            if not tmdb_key:
+                                try:
+                                    import os as _os
+                                    tmdb_key = _os.environ.get("TMDB_API_KEY", "")
+                                except Exception:
+                                    pass
+                        if not tmdb_key:
+                            return {"error": "TMDB için API key gerekli (Veri Kaynakları / TMDB ayarı)."}
+                        _tmdb_type = _id_hint[1] if (_id_hint and _id_hint[0] == 'tmdb') else 'auto'
+                        meta = _query_tmdb(q, tmdb_key, None, _tmdb_type)
+                    elif source == "Offline DB (Anime)":
+                        try:
+                            from offline_db import lookup_anime as _la
+                            meta = _la(q)
+                        except Exception as e:
+                            return {"error": f"Offline anime DB hatası: {e}"}
+                    elif source == "Offline DB (Film/Dizi)":
+                        try:
+                            from offline_db import lookup_media as _lm
+                            meta = _lm(q, 'unknown')
+                        except Exception as e:
+                            return {"error": f"Offline film/dizi DB hatası: {e}"}
+                    else:
+                        return {"error": f"Bilinmeyen kaynak: {source}"}
+                except Exception as e:
+                    return {"error": f"{source} arama hatası: {e}"}
+
+                try:
+                    _ep = _pei(target_path)
+                except Exception:
+                    _ep = {}
+                try:
+                    _mt = _dmt(target_path)
+                except Exception:
+                    _mt = "unknown"
+                ctx = ""
+                try:
+                    _is_video_src = target_path.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
+                    ctx = _btc(meta or {}, source_filepath=None if _is_video_src else target_path, media_type=_mt) if meta else ""
+                except Exception:
+                    ctx = ""
+                return {"meta": meta or {}, "ep": _ep, "media_type": _mt, "context": ctx, "target": target_path, "source_query": q, "source_name": source}
+
+            try:
+                result = await _run.io_bound(_fetch_auto, target)
+            except Exception as exc:
+                preview_btn.props(remove="disabled")
+                preview_btn.style("opacity:1;cursor:pointer")
+                ui.notify(f"Bağlam önizleme hatası: {exc}", type="negative")
+                _lq(f"[BAĞLAM] Önizleme hatası: {type(exc).__name__}")
+                return
+
+            preview_btn.props(remove="disabled")
+            preview_btn.style("opacity:1;cursor:pointer")
+
+            if result.get("error"):
+                ui.notify(result["error"], type="negative", timeout=6000)
+                _lq(f"[BAĞLAM] Hata: {result['error']}")
+                return
+
+            # mutable state for dialog
+            S = {
+                "meta": result.get("meta") or {},
+                "ep": result.get("ep") or {},
+                "media_type": result.get("media_type") or (result.get("meta") or {}).get("type") or "unknown",
+                "context": result.get("context") or "",
+                "target": result.get("target") or target,
+            }
+
+            if not S["meta"]:
+                ui.notify("Medya metadata bulunamadı (boş). Manuel arama yapabilir veya alanları doldurabilirsiniz.", type="warning", timeout=6000)
+                _lq("[BAĞLAM] Metadata boş geldi; manuel arama/düzenleme mümkün.")
+            else:
+                _lq(f"[BAĞLAM] Metadata bulundu: {S['meta'].get('title','?')} ({S['meta'].get('source','?')})")
+
+            with ui.dialog() as dlg, ui.card().style(
+                f"min-width:min(980px,96vw);max-width:1180px;max-height:92vh;overflow:auto;"
+                f"background:{C['CARD']};border:1px solid {C['BORDER']};padding:20px 22px"
+            ):
+                ui.html(f'<div style="font-size:18px;font-weight:800;color:{C["TEXT"]};margin-bottom:4px">🔎 Çeviri Öncesi Bağlam Önizleme / Manuel Arama</div>')
+                ui.html(f'<div style="font-size:12px;color:{C["MUTED"]};margin-bottom:14px">Otomatik çekilen verileri kontrol edin; beğenmezseniz kaynak seçip manuel arayın. İstediğiniz alanları seçin/düzenleyin, bağlam metnini onaylayın.</div>')
+
+                # ── Dosya/Tespit özeti ──
+                info_box = ui.element("div").style(f"background:{C['PANEL']};border:1px solid {C['BORDER']};border-radius:10px;padding:12px 14px;margin-bottom:12px")
+                def _render_info():
+                    info_box.clear()
+                    with info_box:
+                        meta = S["meta"]; ep = S["ep"]; mt = S["media_type"]; tp = S["target"]
+                        ui.html(f'<div style="font-size:12px;font-weight:700;color:{C["CYAN"]};margin-bottom:6px">Dosya / Tespit</div>')
+                        ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};word-break:break-all">{_html_mod.escape(os.path.basename(tp))}</div>')
+                        ui.html(f'<div style="font-size:11px;color:{C["TEXT"]};margin-top:6px">Tür: <b>{_html_mod.escape(str(mt))}</b> &nbsp;|&nbsp; Sezon: <b>{_html_mod.escape(str(ep.get("season") or meta.get("season") or "-"))}</b> &nbsp;|&nbsp; Bölüm: <b>{_html_mod.escape(str(ep.get("episode") or meta.get("episode") or "-"))}</b></div>')
+                        ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};margin-top:4px">Kaynak: <b style="color:{C["GREEN"]}">{_html_mod.escape(str(meta.get("source") or "-"))}</b> &nbsp;|&nbsp; ID: <span style="color:{C["MUTED"]}">{_html_mod.escape(str(meta.get("id") or meta.get("mal_id") or meta.get("tmdb_id") or meta.get("anilist_id") or meta.get("kitsu_id") or meta.get("tvmaze_id") or "-"))}</span></div>')
+                _render_info()
+
+                # ── Manuel arama ──
+                with ui.element("div").style(f"background:{C['PANEL']};border:1px solid {C['BORDER']};border-radius:10px;padding:12px 14px;margin-bottom:12px"):
+                    ui.html(f'<div style="font-size:12px;font-weight:700;color:{C["CYAN"]};margin-bottom:8px">Manuel Arama / Kaynak Seç</div>')
+                    ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};margin-bottom:8px">Otomatik sonuç uymadıysa kaynağı ve arama metnini seçip manuel getir. TMDB için API key gerekir (Veri Kaynakları / TMDB ayarı).</div>')
+                    with ui.element("div").style("display:grid;grid-template-columns:220px 1fr 90px 90px auto;gap:8px;align-items:end"):
+                        src_sel = ui.select(
+                            options=["Auto (yeniden çek)", "Jikan (MAL)", "AniList", "Kitsu", "TVMaze", "TMDB", "Offline DB (Anime)", "Offline DB (Film/Dizi)"],
+                            value="Auto (yeniden çek)",
+                            label="Kaynak"
+                        ).props('outlined dense').style('width:100%')
+                        q_inp = ui.input(label="Arama metni (başlık / isim / URL / ID)", value=str((S["meta"] or {}).get("title") or "")).props('outlined dense').style('width:100%')
+                        season_inp = ui.input(label="Sezon", value=str((S["ep"] or {}).get("season") or "")).props('outlined dense').style('width:100%')
+                        episode_inp = ui.input(label="Bölüm", value=str((S["ep"] or {}).get("episode") or "")).props('outlined dense').style('width:100%')
+                        search_btn = ui.button("Ara / Getir").props("no-caps").style(f"background:{C['PURPLE']};color:white;font-weight:700")
+
+                    with ui.element("div").style("display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:8px"):
+                        _prefill_tmdb = ""
+                        try:
+                            from ng_config import load_trans_cfg as _ltc2
+                            _cfg2 = _ltc2()
+                            _prefill_tmdb = (_cfg2.get("tmdb_api_key") or "")
+                        except Exception:
+                            _prefill_tmdb = ""
+                        tmdb_key_inp = ui.input(label="TMDB API Key (opsiyonel, TMDB seçiliyse)", value=_prefill_tmdb).props('outlined dense type=password').style('width:100%')
+                        ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};padding-bottom:8px">İpucu: Sezonlu anime için AniList + sezon no kullan. URL/ID yapıştırırsan sadece numarayı/adı yazman yeterli.</div>')
+
+                # ── Alanlar ──
+                ui.html(f'<div style="font-size:13px;font-weight:700;color:{C["TEXT"]};margin:8px 0 8px">Dahil edilecek veriler</div>')
+
+                field_refs = {}
+
+                def _row(key, label, value, multiline=False):
+                    val = value if value is not None else ''
+                    if isinstance(val, list):
+                        val = ', '.join(str(x) for x in val)
+                    val = str(val)
+                    with ui.element("div").style(f"display:grid;grid-template-columns:180px 34px 1fr;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid {C['BORDER']}"):
+                        ui.html(f'<div style="font-size:12px;font-weight:700;color:{C["TEXT"]};padding-top:6px">{_html_mod.escape(label)}</div>')
+                        cb = ui.checkbox(value=bool(val.strip()))
+                        if multiline:
+                            inp = ui.textarea(value=val).props('outlined dense autogrow').style('width:100%;font-size:12px')
+                        else:
+                            inp = ui.input(value=val).props('outlined dense').style('width:100%')
+                    field_refs[key] = (cb, inp)
+                    return cb, inp
+
+                # create rows (will be filled by _apply_meta_to_fields)
+                _row('title', 'Başlık', '')
+                _row('title_jp', 'Japonca/Orijinal ad', '')
+                _row('type', 'Tür (type)', '')
+                _row('year', 'Yıl', '')
+                _row('genres', 'Türler (genre)', '')
+                _row('studio', 'Stüdyo / Yapım', '')
+                _row('episodes', 'Bölüm sayısı', '')
+                _row('score', 'Puan', '')
+                _row('characters', 'Karakterler', '', multiline=True)
+                _row('synopsis', 'Özet / Synopsis', '', multiline=True)
+
+                ui.html(f'<div style="font-size:13px;font-weight:700;color:{C["TEXT"]};margin:14px 0 8px">Çeviriye gidecek bağlam metni (önizleme)</div>')
+                ctx_preview = ui.textarea(value=S["context"]).props('outlined dense autogrow').style(
+                    'width:100%;font-size:11px;font-family:Consolas,monospace;min-height:140px;max-height:300px')
+                ui.label("Bu metni düzenleyebilirsiniz. Onaylarsanız çeviri bunu kullanır (temizleyene/yenisini onaylayana kadar).").style(f"font-size:11px;color:{C['MUTED']};margin-top:6px")
+
+                def _meta_value(meta, key):
+                    if key == 'title_jp':
+                        return meta.get('title_jp') or meta.get('original_title') or meta.get('title_english') or ''
+                    if key == 'studio':
+                        return meta.get('studio') or meta.get('studios') or meta.get('network') or ''
+                    if key == 'synopsis':
+                        return meta.get('synopsis') or meta.get('overview') or ''
+                    if key == 'type':
+                        return meta.get('type') or S.get('media_type') or ''
+                    return meta.get(key) or ''
+
+                def _apply_meta_to_fields(meta, ctx_text=None):
+                    for key, (cb, inp) in field_refs.items():
+                        val = _meta_value(meta, key)
+                        if isinstance(val, list):
+                            val = ', '.join(str(x) for x in val)
+                        inp.value = str(val) if val is not None else ''
+                        cb.value = bool(str(inp.value).strip())
+                    if ctx_text is not None:
+                        ctx_preview.value = ctx_text or ''
+                    # query input'u da güncelle
+                    if meta.get('title'):
+                        q_inp.value = str(meta.get('title'))
+                    # sezon/bölüm alanlarını güncelle
+                    ep = S.get('ep') or {}
+                    if meta.get('season') or ep.get('season'):
+                        season_inp.value = str(meta.get('season') or ep.get('season') or '')
+                    if meta.get('episode') or ep.get('episode'):
+                        episode_inp.value = str(meta.get('episode') or ep.get('episode') or '')
+                    _render_info()
+
+                # initial fill
+                _apply_meta_to_fields(S["meta"], S["context"])
+
+                def _build_filtered_meta():
+                    meta = S["meta"] if isinstance(S.get("meta"), dict) else {}
+                    out = dict(meta)
+                    def _set(key, parse_list=False, out_key=None):
+                        ok = out_key or key
+                        cb, inp = field_refs[key]
+                        if cb.value:
+                            v = inp.value.strip() if isinstance(inp.value, str) else inp.value
+                            if parse_list and isinstance(v, str):
+                                v = [x.strip() for x in _re.split(r'[,;\n]+', v) if x.strip()]
+                            out[ok] = v
+                        else:
+                            out.pop(ok, None)
+                    _set('title')
+                    _set('title_jp', out_key='title_jp')
+                    # original_title da temizle/ayarla
+                    cb_jp, inp_jp = field_refs['title_jp']
+                    if cb_jp.value:
+                        out['original_title'] = inp_jp.value.strip()
+                    else:
+                        out.pop('original_title', None)
+                    _set('type')
+                    _set('year')
+                    _set('genres', parse_list=True)
+                    cb_st, inp_st = field_refs['studio']
+                    if cb_st.value:
+                        sv = inp_st.value.strip() if isinstance(inp_st.value, str) else inp_st.value
+                        out['studio'] = sv
+                    else:
+                        out.pop('studio', None); out.pop('studios', None); out.pop('network', None)
+                    _set('episodes')
+                    _set('score')
+                    _set('characters', parse_list=True)
+                    _set('synopsis')
+                    # sezon/bölüm: kullanıcı girişi öncelikli
+                    try:
+                        _sv = str(season_inp.value or '').strip()
+                        if _sv:
+                            out['season'] = int(_sv) if _sv.lstrip('-').isdigit() else _sv
+                    except Exception:
+                        pass
+                    try:
+                        _evv = str(episode_inp.value or '').strip()
+                        if _evv:
+                            out['episode'] = int(_evv) if _evv.lstrip('-').isdigit() else _evv
+                    except Exception:
+                        pass
+                    ep = S.get('ep') or {}
+                    if 'season' not in out and ep.get('season') is not None:
+                        out['season'] = ep.get('season')
+                    if 'episode' not in out and ep.get('episode') is not None:
+                        out['episode'] = ep.get('episode')
+                    return out
+
+                def _rebuild_context():
+                    try:
+                        from media_identifier import build_translation_context as _btc2
+                        fm = _build_filtered_meta()
+                        tp = S["target"]
+                        _is_video_src = tp.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
+                        new_ctx = _btc2(fm, source_filepath=None if _is_video_src else tp, media_type=fm.get('type') or S.get('media_type'))
+                        ctx_preview.value = new_ctx or ''
+                        ui.notify("Bağlam önizlemesi yenilendi.", type="positive", timeout=1500)
+                    except Exception as e:
+                        ui.notify(f"Önizleme güncellenemedi: {e}", type="negative")
+
+                async def _do_search():
+                    source = src_sel.value or "Auto (yeniden çek)"
+                    query = (q_inp.value or '').strip()
+                    sn = None
+                    try:
+                        sn = int((season_inp.value or '').strip()) if str(season_inp.value or '').strip() else None
+                    except Exception:
+                        sn = None
+                    search_btn.props(add="disabled")
+                    _lq(f"[BAĞLAM] Manuel arama: {source} / '{query}'")
+                    try:
+                        if source == "Auto (yeniden çek)":
+                            res = await _run.io_bound(_fetch_auto, S["target"])
+                        else:
+                            if not query:
+                                ui.notify("Arama metni girin.", type="warning")
+                                return
+                            res = await _run.io_bound(_fetch_manual, source, query, S["target"], tmdb_key_inp.value or '', sn)
+                    except Exception as ex:
+                        ui.notify(f"Arama hatası: {ex}", type="negative")
+                        return
+                    finally:
+                        search_btn.props(remove="disabled")
+
+                    if res.get("error"):
+                        ui.notify(res["error"], type="negative", timeout=6000)
+                        _lq(f"[BAĞLAM] Arama hatası: {res['error']}")
+                        return
+                    meta = res.get("meta") or {}
+                    if not meta:
+                        ui.notify("Sonuç bulunamadı. Başka kaynak / farklı arama metni deneyin.", type="warning", timeout=5000)
+                        _lq("[BAĞLAM] Manuel arama: sonuç yok.")
+                        return
+                    S["meta"] = meta
+                    S["ep"] = res.get("ep") or S.get("ep") or {}
+                    S["media_type"] = res.get("media_type") or meta.get("type") or S.get("media_type") or "unknown"
+                    S["context"] = res.get("context") or ""
+                    S["target"] = res.get("target") or S["target"]
+                    _apply_meta_to_fields(S["meta"], S["context"])
+                    ui.notify(f"Veri getirildi: {meta.get('title','?')} ({meta.get('source', source)})", type="positive", timeout=4000)
+                    _lq(f"[BAĞLAM] Manuel sonuç: {meta.get('title','?')} ({meta.get('source','?')})")
+
+                search_btn.on("click", _do_search)
+
+                def _approve():
+                    fm = _build_filtered_meta()
+                    payload = {
+                        'version': 1,
+                        'approved': True,
+                        'use_override': True,
+                        'created_at': _dt.now().isoformat(timespec='seconds'),
+                        'source_path': S["target"],
+                        'metadata': fm,
+                        'context_text': ctx_preview.value or '',
+                    }
+                    try:
+                        with open(_CTX_OV_FILE, 'w', encoding='utf-8') as f:
+                            json.dump(payload, f, ensure_ascii=False, indent=2)
+                        ui.notify("Bağlam onaylandı. Çeviri başlatmalarında kullanılacak.", type="positive", timeout=5000)
+                        _lq("[BAĞLAM] Kullanıcı onaylı bağlam kaydedildi.")
+                        dlg.close()
+                    except Exception as e:
+                        ui.notify(f"Kaydedilemedi: {e}", type="negative")
+
+                def _clear_override():
+                    try:
+                        if os.path.exists(_CTX_OV_FILE):
+                            os.remove(_CTX_OV_FILE)
+                        ui.notify("Onaylı bağlam temizlendi.", type="info")
+                        _lq("[BAĞLAM] Onaylı override temizlendi.")
+                    except Exception as e:
+                        ui.notify(f"Temizlenemedi: {e}", type="negative")
+
+                def _load_existing_override():
+                    try:
+                        if not os.path.exists(_CTX_OV_FILE):
+                            ui.notify("Kayıtlı override yok.", type="warning")
+                            return
+                        with open(_CTX_OV_FILE, 'r', encoding='utf-8') as _fov:
+                            _ov = json.load(_fov)
+                        if not isinstance(_ov, dict) or not _ov.get('approved'):
+                            ui.notify("Override dosyası geçersiz/onaysız.", type="warning")
+                            return
+                        meta = _ov.get('metadata') or {}
+                        ctx = _ov.get('context_text') or ''
+                        S['meta'] = meta
+                        S['context'] = ctx
+                        # override kaynağı farklı dosya için olabilir; yine de yükle
+                        _apply_meta_to_fields(meta, ctx)
+                        ui.notify("Mevcut onaylı override yüklendi.", type="positive")
+                        _lq("[BAĞLAM] Mevcut onaylı override dialoga yüklendi.")
+                    except Exception as e:
+                        ui.notify(f"Yüklenemedi: {e}", type="negative")
+
+                with ui.element("div").style("display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:16px;flex-wrap:wrap"):
+                    ui.html(f'<div style="font-size:11px;color:{C["MUTED"]}">İpucu: Sonuç yanlışsa kaynak+arama metnini değiştirip tekrar “Ara / Getir” de. Onaylanan bağlam bir sonraki çeviri(ler)de kullanılır.</div>')
+                    with ui.element("div").style("display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"):
+                        ui.button("Mevcut Onayı Yükle", on_click=_load_existing_override).props("outline no-caps").style(f"color:{C['TEXT']};border-color:{C['BORDER']}")
+                        ui.button("Önizlemeyi Yenile", on_click=_rebuild_context).props("outline no-caps").style(f"color:{C['CYAN']};border-color:{C['BORDER']}")
+                        ui.button("Onayı Temizle", on_click=_clear_override).props("outline no-caps").style(f"color:{C['YELLOW']};border-color:{C['BORDER']}")
+                        ui.button("Vazgeç", on_click=dlg.close).props("flat no-caps").style(f"color:{C['MUTED']}")
+                        ui.button("✅ Bu Veriyi Kullan (Onayla)", on_click=_approve).props("no-caps").style(f"background:{C['GREEN']};color:#111;font-weight:700")
+
+            # Mevcut override varsa bilgi ver
+            try:
+                if os.path.exists(_CTX_OV_FILE):
+                    with open(_CTX_OV_FILE, 'r', encoding='utf-8') as _fov:
+                        _ov_existing = json.load(_fov)
+                    if isinstance(_ov_existing, dict) and _ov_existing.get('approved'):
+                        _ov_t = ((_ov_existing.get('metadata') or {}).get('title') or '?')
+                        ui.notify(f"Mevcut onaylı override bulundu: {_ov_t} (istersen Onayı Temizle / yeniden onayla)", type='info', timeout=5000)
+            except Exception:
+                pass
+
+            dlg.open()
+
+        preview_btn.on("click", do_preview_context)
 
         def do_start():
             import subprocess, threading
