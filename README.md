@@ -31,23 +31,25 @@
 
 ## 🪟 Windows kurulum / Windows installation
 
-**🇹🇷 Beta.10 adayı:** Yayımlanmış beta.9, beta.8'in donmuş MKV/MediaID hatasını
+**🇹🇷 Beta.11 adayı:** Yayımlanmış beta.9, beta.8'in donmuş MKV/MediaID hatasını
 düzeltir. Ancak gerçek bağlı istemcinin Tema sayfasına ilk geçişi yine boş kalabilir.
-Beta.10, bu geç içe aktarmayı düzeltir ve Çeviri/QA/Sözlük sayfalarında uyarılı,
-**gizlenmemiş yerel işçi çıktısını** gösterir. Bu çıktı yol, altyazı veya anahtar
-içerebilir: kopyalayıp paylaşmadan önce inceleyin. Yapılandırılmış JSONL Tanılama
-Günlüğü ayrı ve kısıtlı kalır. Bkz. [beta.10 notları](docs/releases/v0.1.0-beta.10.md).
+Beta.11 bu geç içe aktarmayı düzeltir, `main`'in çift dilli kurulum lisansını içerir ve
+Çeviri/QA/Sözlük sayfalarında uyarılı, **gizlenmemiş yerel işçi çıktısını** gösterir.
+Bu çıktı yol, altyazı veya anahtar içerebilir: paylaşmadan önce inceleyin.
+Yapılandırılmış JSONL Tanılama Günlüğü ayrı ve kısıtlı kalır.
+Bkz. [beta.11 notları](docs/releases/v0.1.0-beta.11.md).
 
-**🇬🇧 Beta.10 candidate:** Published beta.9 repairs beta.8's frozen MKV/MediaID
+**🇬🇧 Beta.11 candidate:** Published beta.9 repairs beta.8's frozen MKV/MediaID
 failure, but a connected client's first Theme navigation could still show a blank
-page. Beta.10 fixes that late import and shows warned, **unredacted local worker
-output** on Translate, QA and Glossary. It may contain paths, subtitles or keys:
-review it before sharing. Structured JSONL diagnostics remain separate and limited.
-See [beta.10 notes](docs/releases/v0.1.0-beta.10.md).
+page. Beta.11 fixes that late import, incorporates `main`'s bilingual installer
+license and shows warned, **unredacted local worker output** on Translate, QA and
+Glossary. It may contain paths, subtitles or keys: review it before sharing.
+Structured JSONL diagnostics remain separate and limited. See
+[beta.11 notes](docs/releases/v0.1.0-beta.11.md).
 
-**🇹🇷** beta.10'un Windows testleri tamamlanıp yeni sürümü yayımlanınca
+**🇹🇷** beta.11'in Windows testleri tamamlanıp yeni sürümü yayımlanınca
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases)
-sayfasından `NEXUS-Setup-v0.1.0-beta.10.exe` ve eşleşen `.sha256` dosyasını indirin.
+sayfasından `NEXUS-Setup-v0.1.0-beta.11.exe` ve eşleşen `.sha256` dosyasını indirin.
 **Setup.exe gerçek kurulumdur**; `NEXUS-Portable-*.zip` kurulum gerektirmeyen ayrı
 bir pakettir. Kurulum kullanıcıya özeldir; yönetici yetkisi gerekmez. Başlat menüsünden
 **NEXUS**'u açın. Arayüzü, model listesini, küçük bir test dosyasını ve raporunu yerel
@@ -55,11 +57,11 @@ olarak kontrol edin. Beta imzasızdır, SmartScreen uyarısı verebilir. Kurulum
 bütünlüğünü yayımlanan `.sha256` dosyasıyla doğrulayın:
 
 ```powershell
-Get-FileHash .\NEXUS-Setup-v0.1.0-beta.10.exe -Algorithm SHA256
+Get-FileHash .\NEXUS-Setup-v0.1.0-beta.11.exe -Algorithm SHA256
 ```
 
-**🇬🇧** After beta.10 passes Windows checks and is published, get
-`NEXUS-Setup-v0.1.0-beta.10.exe` and its matching `.sha256` from
+**🇬🇧** After beta.11 passes Windows checks and is published, get
+`NEXUS-Setup-v0.1.0-beta.11.exe` and its matching `.sha256` from
 [GitHub Releases](https://github.com/BlackDamage-Plugin/nexus-panel/releases).
 Setup.exe installs per user (no administrator rights needed); the separate portable ZIP
 is not an installer. Test a small subtitle and its report using your own configured
