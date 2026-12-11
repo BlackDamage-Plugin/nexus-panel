@@ -33,6 +33,19 @@ def build_api_keys():
         total        = len(active_keys) + len(exhaust_keys)
         health_pct   = round(len(active_keys) / total * 100) if total > 0 else 0
 
+        # ── Bilgi notu ─────────────────────────────────────────────────────────
+        with ui.element("div").style("padding:0 28px 14px"):
+            ui.html(
+                '<div style="padding:10px 14px;border-radius:10px;'
+                'background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.25);'
+                'font-size:11px;color:#bfdbfe;line-height:1.7">'
+                '<b>🔑 Sağlayıcı anahtarları:</b> '
+                'Bu sayfa <b>OpenRouter</b> (<code>sk-or-...</code>) ve <b>Google Gemini</b> (<code>AIza...</code>) anahtarlarını yönetir (api_keys.txt). '
+                'OpenAI Uyumlu / özel endpoint anahtarlarını ve model ayarlarını <b>Çeviri</b> sayfasındaki sağlayıcı panelinden girin. '
+                'Antigravity anahtarı da Çeviri sayfasındaki Antigravity panelinden yönetilir.'
+                '</div>'
+            )
+
         # ── Stat kartları ──────────────────────────────────────────────────────
         with ui.element("div").style(
             "display:grid;grid-template-columns:repeat(4,1fr);gap:16px;"

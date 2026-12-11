@@ -15,7 +15,10 @@ from ng_config import (
 )
 from pages.helpers import get_prefs, get_glossary, state, nbtn
 from model_catalog import (CatalogError, fetch_catalog, provider_for_model,
-                           preferred_model, remember_model)
+                           preferred_model, remember_model, PROVIDERS,
+                           PROVIDER_LABELS, OPENAI_COMPAT_PRESETS,
+                           display_model_name, openai_compat_config,
+                           google_api_key)
 from nexus_diagnostics import (WorkerStream, new_run_id, record,
                                public_worker_status_line, public_page_status_line)
 
@@ -124,86 +127,89 @@ def build_translate():
         _purple = C["PURPLE"]; _green = C["GREEN"]; _yellow = C["YELLOW"]
         _panel = C["PANEL"]; _muted = C["MUTED"]
 
-        # ── API SAĞLAYICI TOGGLE ──────────────────────────────────────────────────
-        _ag_magenta_t = "#d946ef"
-        _or_blue_t    = "#3b82f6"
+        # ── API SAĞLAYICI SEÇİMİ ─────────────────────────────────────────────────
+        _purple = C["PURPLE"]; _green = C["GREEN"]; _yellow = C["YELLOW"]
+        _panel = C["PANEL"]; _muted = C["MUTED"]
+        _ag_magenta = "#d946ef"
+        _or_blue    = "#3b82f6"
+        _gg_blue    = "#4285f4"
+        _oa_green   = "#10b981"
+        _ol_orange  = "#f59e0b"
 
-        # Eski, öneksiz AG seçimlerini de tanı; yeni seçimler AG: ile saklanır.
+        PROVIDER_UI = [
+            {"id": "openrouter",      "icon": "🌐", "label": "OpenRouter",     "color": _or_blue,   "desc": "Ücretsiz/ücretli modeller"},
+            {"id": "antigravity",     "icon": "⚡", "label": "Antigravity",    "color": _ag_magenta, "desc": "Yerel proxy · canlı katalog"},
+            {"id": "google",          "icon": "🔷", "label": "Google Gemini",  "color": _gg_blue,   "desc": "AI Studio (Gemini API)"},
+            {"id": "openai_compatible","icon": "🧩", "label": "OpenAI Uyumlu", "color": _oa_green,  "desc": "Özel endpoint / tüm API'ler"},
+            {"id": "ollama",          "icon": "🦙", "label": "Ollama",         "color": _ol_orange, "desc": "Yerel modeller"},
+        ]
+
+        # Eski, öneksiz AG seçimlerini de tanı; yeni seçimler prefix ile saklanır.
         _saved_provider = provider_for_model(prefs.get("ai_model", ""), load_trans_cfg())
-        _active_prov = [_saved_provider if _saved_provider in ("openrouter", "antigravity")
+        _active_prov = [_saved_provider if _saved_provider in PROVIDERS
                         else prefs.get("ai_provider", "openrouter")]
-        if _active_prov[0] not in ("openrouter", "antigravity"):
+        if _active_prov[0] not in PROVIDERS:
             _active_prov[0] = "openrouter"
-        # Kataloglar sadece bu sayfada ve kısa süreli bellekte tutulur. JSON'daki
-        # eski modeller ağ/proxy erişilemezken seçenek olarak gösterilmez.
-        _catalogs = {"openrouter": (), "antigravity": ()}
+        # Kataloglar sadece bu sayfada ve kısa süreli bellekte tutulur.
+        _catalogs = {p: () for p in PROVIDERS}
         _catalog_scope = {}
         _catalog_checked_at = {}
-        _catalog_loading = {}  # provider -> asyncio.Event (also synchronizes rapid clicks)
-        _catalog_invalid = set()  # URL/key changed during an in-flight request
+        _catalog_loading = {}  # provider -> asyncio.Event
+        _catalog_invalid = set()
         _catalog_errors = {}
 
-        def _make_prov_style(prov, active):
-            if prov == active:
-                if prov == "antigravity":
-                    return (f"flex:1;padding:10px 0;border-radius:10px;cursor:pointer;"
-                            f"background:linear-gradient(135deg,{_ag_magenta_t}22,{_ag_magenta_t}44);"
-                            f"border:2px solid {_ag_magenta_t};text-align:center;transition:all 0.25s")
-                else:
-                    return (f"flex:1;padding:10px 0;border-radius:10px;cursor:pointer;"
-                            f"background:linear-gradient(135deg,{_or_blue_t}22,{_or_blue_t}44);"
-                            f"border:2px solid {_or_blue_t};text-align:center;transition:all 0.25s")
-            return (f"flex:1;padding:10px 0;border-radius:10px;cursor:pointer;"
+        def _prov_card_style(pid, active):
+            meta = next((x for x in PROVIDER_UI if x["id"] == pid), PROVIDER_UI[0])
+            col = meta["color"]
+            if pid == active:
+                return (f"flex:1;min-width:120px;padding:10px 8px;border-radius:10px;cursor:pointer;"
+                        f"background:linear-gradient(135deg,{col}22,{col}44);"
+                        f"border:2px solid {col};text-align:center;transition:all 0.2s")
+            return (f"flex:1;min-width:120px;padding:10px 8px;border-radius:10px;cursor:pointer;"
                     f"background:rgba(0,0,0,0.25);border:2px solid rgba(255,255,255,0.08);"
-                    f"text-align:center;transition:all 0.25s;opacity:0.55")
+                    f"text-align:center;transition:all 0.2s;opacity:0.62")
 
-        _prov_or_html  = [None]
-        _prov_ag_html  = [None]
-        _prov_badge    = [None]
+        _prov_cards = {}   # pid -> ui.html
+        _prov_badge = [None]
+        _config_panels = {}  # pid -> container
 
-        def _render_prov_html(active):
-            _or_s  = _make_prov_style("openrouter",  active)
-            _ag_s  = _make_prov_style("antigravity", active)
-            _or_col = _or_blue_t if active == "openrouter" else "#6b7280"
-            _ag_col = _ag_magenta_t if active == "antigravity" else "#6b7280"
-            _prov_or_html[0].set_content(
-                f'<div style="{_or_s}">'
-                f'<div style="font-size:16px;margin-bottom:2px">🌐</div>'
-                f'<div style="font-size:11px;font-weight:800;color:{_or_col};letter-spacing:0.5px">OpenRouter</div>'
-                f'<div style="font-size:9px;color:#9ca3af;margin-top:1px">Ücretsiz / ücretli keyler</div>'
-                f'</div>'
-            )
-            _prov_ag_html[0].set_content(
-                f'<div style="{_ag_s}">'
-                f'<div style="font-size:16px;margin-bottom:2px">⚡</div>'
-                f'<div style="font-size:11px;font-weight:800;color:{_ag_col};letter-spacing:0.5px">Antigravity</div>'
-                f'<div style="font-size:9px;color:#9ca3af;margin-top:1px">Yerel proxy · canlı katalog</div>'
-                f'</div>'
-            )
-            # Badge
-            if active == "antigravity":
-                _prov_badge[0].set_content(
-                    f'<span style="font-size:10px;color:{_ag_magenta_t};font-weight:700">'
-                    f'⚡ Aktif: Antigravity Tools — erişim/kota proxy ve sağlayıcıya bağlı</span>'
+        def _render_provider_cards(active):
+            for pid, card in _prov_cards.items():
+                meta = next((x for x in PROVIDER_UI if x["id"] == pid), None)
+                if not meta:
+                    continue
+                col = meta["color"] if pid == active else "#6b7280"
+                desc_col = "#9ca3af"
+                card.set_content(
+                    f'<div style="{_prov_card_style(pid, active)}">'
+                    f'<div style="font-size:16px;margin-bottom:2px">{meta["icon"]}</div>'
+                    f'<div style="font-size:11px;font-weight:800;color:{col};letter-spacing:0.4px">{meta["label"]}</div>'
+                    f'<div style="font-size:9px;color:{desc_col};margin-top:1px">{meta["desc"]}</div>'
+                    f'</div>'
                 )
-            else:
+            if _prov_badge[0] is not None:
+                meta = next((x for x in PROVIDER_UI if x["id"] == active), PROVIDER_UI[0])
                 _prov_badge[0].set_content(
-                    f'<span style="font-size:10px;color:{_or_blue_t};font-weight:700">'
-                    f'🌐 Aktif: OpenRouter — API keyler üzerinden çeviri</span>'
+                    f'<span style="font-size:10px;color:{meta["color"]};font-weight:700">'
+                    f'{meta["icon"]} Aktif sağlayıcı: {meta["label"]}</span>'
                 )
+            for pid, panel in _config_panels.items():
+                try:
+                    panel.set_visibility(pid == active)
+                except Exception:
+                    pass
 
-        with ui.element("div").classes("card").style(
-            "padding:12px 16px;margin-bottom:2px"
-        ):
-            ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;'
-                    f'color:#e2e8f0;margin-bottom:10px">🔌 AKTİF ÇEVİRİ API\'Sİ</div>')
-
-            with ui.element("div").style("display:flex;gap:10px;margin-bottom:8px"):
-                _prov_or_html[0] = ui.html("")
-                _prov_ag_html[0] = ui.html("")
+        with ui.element("div").classes("card").style("padding:12px 16px;margin-bottom:2px"):
+            ui.html('<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;'
+                    'color:#e2e8f0;margin-bottom:10px">🔌 ÇEVİRİ SAĞLAYICISI / AI API</div>')
+            with ui.element("div").style("display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"):
+                for meta in PROVIDER_UI:
+                    _prov_cards[meta["id"]] = ui.html("")
 
             _prov_badge[0] = ui.html("")
-            _render_prov_html(_active_prov[0])
+            _render_provider_cards(_active_prov[0])
+
+            _render_ag_chips = lambda: None  # forward ref; real one defined below
 
             def _show_catalog(provider):
                 """Render verified IDs and reachability from ONE catalog GET."""
@@ -214,18 +220,26 @@ def build_translate():
                     status_text = ("Model kataloğu kontrol ediliyor…" if loading else
                                    "Kataloğa erişildi; sohbet yetkisi doğrulanmadı" if checked else
                                    "Model kataloğu erişilemiyor — proxy/key kontrol edin")
-                    _ag_status_dot[0].set_content(
-                        f'<span id="ag-dot" style="width:9px;height:9px;border-radius:50%;'
-                        f'background:{color};display:inline-block"></span>')
-                    _ag_status_lbl[0].set_text(status_text)
-                    _ag_status_lbl[0].style(f"font-size:10px;color:{color};font-weight:600")
+                    try:
+                        _ag_status_dot[0].set_content(
+                            f'<span style="width:9px;height:9px;border-radius:50%;'
+                            f'background:{color};display:inline-block"></span>')
+                        _ag_status_lbl[0].set_text(status_text)
+                        _ag_status_lbl[0].style(f"font-size:10px;color:{color};font-weight:600")
+                    except Exception:
+                        pass
                 if provider != _active_prov[0]:
                     return
-                choices = _catalogs[provider]
-                model_sel.options = list(choices)
+                choices = _catalogs.get(provider, ())
+                # Show human-friendly labels but keep actual prefixed IDs as values.
+                opts = {m: display_model_name(m) for m in choices}
+                model_sel.options = opts
                 chosen = preferred_model(provider, choices, prefs, load_trans_cfg())
                 model_sel.set_value(chosen)
-                model_sel.props(remove="disable") if choices else model_sel.props("disable")
+                if choices:
+                    model_sel.props(remove="disable")
+                else:
+                    model_sel.props("disable")
                 model_sel.update()
                 if provider in _catalog_loading:
                     model_status.set_text("Model kataloğu yükleniyor…")
@@ -233,18 +247,27 @@ def build_translate():
                 if provider in _catalog_errors:
                     model_status.set_text(_catalog_errors[provider] + " — Yenile ile tekrar deneyin.")
                 elif not choices:
-                    model_status.set_text("Bu sağlayıcıda kullanılabilir metin/sohbet modeli yok.")
-                elif _catalog_scope[provider] == "public":
-                    model_status.set_text(f"OpenRouter genel kataloğu: {len(choices)} model. Hesap erişimi için API key ekleyin.")
+                    if provider == "openai_compatible":
+                        model_status.set_text("Model listesi boş. Aşağıdan model adını elle girip 'Modeli Kullan' diyebilirsiniz.")
+                    elif provider == "google":
+                        model_status.set_text("Model listesi boş. Google API key girin veya model adını elle yazın.")
+                    elif provider == "ollama":
+                        model_status.set_text("Ollama modeli bulunamadı. Ollama çalışıyor mu? (localhost:11434)")
+                    else:
+                        model_status.set_text("Bu sağlayıcıda kullanılabilir metin/sohbet modeli yok.")
+                elif _catalog_scope.get(provider) == "public":
+                    model_status.set_text(f"Genel katalog: {len(choices)} model. Hesap erişimi için API key gerekebilir.")
+                elif _catalog_scope.get(provider) == "manual":
+                    model_status.set_text(f"Manuel model ayarı aktif ({len(choices)}).")
                 else:
-                    label = "OpenRouter hesabı" if provider == "openrouter" else "AG proxy"
+                    label = PROVIDER_LABELS.get(provider, provider)
                     model_status.set_text(f"{label}: {len(choices)} güncel metin/sohbet modeli.")
                 remember_model(prefs, provider, chosen, load_trans_cfg())
                 save_prefs(prefs)
                 _render_ag_chips()
 
             async def _refresh_catalog(provider, *, force=False):
-                import time
+                import time as _time
                 if provider in _catalog_loading:
                     if force:
                         _catalog_invalid.add(provider)
@@ -255,7 +278,7 @@ def build_translate():
                         _show_catalog(provider)
                     return
                 if (not force and provider in _catalog_checked_at
-                        and time.monotonic() - _catalog_checked_at[provider] < 120):
+                        and _time.monotonic() - _catalog_checked_at[provider] < 120):
                     _show_catalog(provider)
                     return
                 finished = asyncio.Event()
@@ -263,7 +286,7 @@ def build_translate():
                 if provider == _active_prov[0]:
                     remember_model(prefs, provider, None, load_trans_cfg())
                     save_prefs(prefs)  # Do not leave an unverified model active during refresh.
-                _catalogs[provider] = ()  # A failed refresh must not leave stale choices active.
+                _catalogs[provider] = ()
                 _catalog_checked_at.pop(provider, None)
                 _catalog_scope.pop(provider, None)
                 _catalog_errors.pop(provider, None)
@@ -273,7 +296,7 @@ def build_translate():
                     if provider not in _catalog_invalid:
                         _catalogs[provider] = catalog.models
                         _catalog_scope[provider] = catalog.scope
-                        _catalog_checked_at[provider] = time.monotonic()
+                        _catalog_checked_at[provider] = _time.monotonic()
                 except CatalogError as exc:
                     if provider not in _catalog_invalid:
                         _catalog_errors[provider] = str(exc)
@@ -296,34 +319,339 @@ def build_translate():
 
             async def _switch_provider(provider):
                 _active_prov[0] = provider
-                _render_prov_html(provider)
-                # Clearing the active model prevents the worker from accidentally
-                # using the previous provider while the new catalog is in flight.
+                _render_provider_cards(provider)
                 remember_model(prefs, provider, None, load_trans_cfg())
                 save_prefs(prefs)
                 await _refresh_catalog(provider)
                 if _active_prov[0] != provider:
-                    return  # A slower request must not override a newer click.
+                    return
                 if model_sel.value:
                     _apply_provider_mode(provider)
-                    ui.notify(f"{'⚡ Antigravity' if provider == 'antigravity' else '🌐 OpenRouter'} aktif (model adı gizli)",
-                              type="positive", timeout=3000)
+                    label = PROVIDER_LABELS.get(provider, provider)
+                    ui.notify(f"{label} aktif", type="positive", timeout=2500)
                 else:
-                    ui.notify("Model listesi boş/erişilemiyor; bağlantıyı kontrol edip yenileyin.",
+                    ui.notify("Model listesi boş/erişilemiyor; ayarları kontrol edip yenileyin.",
                               type="warning", timeout=4000)
 
-            async def _switch_to_openrouter():
-                await _switch_provider("openrouter")
+            # wire clicks
+            for _meta in PROVIDER_UI:
+                _pid = _meta["id"]
+                async def _mk_click(e, p=_pid):
+                    await _switch_provider(p)
+                _prov_cards[_pid].on("click", _mk_click)
 
-            async def _switch_to_antigravity():
-                await _switch_provider("antigravity")
+        # ── Sağlayıcıya özel ayar panelleri ─────────────────────────────────────
+        # OpenRouter
+        with ui.element("div").classes("card").style("padding:12px 16px") as _p_or:
+            _config_panels["openrouter"] = _p_or
+            ui.html(f'<div style="font-size:11px;font-weight:700;color:{_or_blue}">🌐 OpenRouter</div>')
+            ui.label("OpenRouter modelleri için api_keys.txt içine sk-or-... anahtarlarınızı ekleyin (API Anahtarları sayfasından)."
+                     ).style(f"font-size:11px;color:{_muted};line-height:1.5")
 
-            _prov_or_html[0].on("click", _switch_to_openrouter)
-            _prov_ag_html[0].on("click", _switch_to_antigravity)
+        # Antigravity
+        with ui.element("div").classes("card").style(
+            f"padding:14px 18px;border:1px solid {_ag_magenta}44;"
+            f"background:linear-gradient(135deg,rgba(217,70,239,0.08),rgba(0,0,0,0.3));"
+            "position:relative;overflow:hidden") as _p_ag:
+            _config_panels["antigravity"] = _p_ag
+            _ag_status_dot  = [None]
+            _ag_status_lbl  = [None]
+
+            with ui.element("div").style("display:flex;align-items:center;gap:10px;margin-bottom:12px"):
+                ui.html(
+                    f'<span style="font-size:16px">⚡</span>'
+                    f'<span style="font-size:11px;font-weight:800;letter-spacing:1.5px;color:{_ag_magenta}">'
+                    f'ANTIGRAVITY TOOLS</span>'
+                )
+                _ag_status_dot[0] = ui.html(
+                    '<span style="width:9px;height:9px;border-radius:50%;'
+                    'background:#6b7280;display:inline-block;margin-left:4px"></span>'
+                )
+                _ag_status_lbl[0] = ui.label("Kontrol ediliyor...").style(
+                    "font-size:10px;color:#9ca3af;font-weight:600"
+                )
+
+            with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px"):
+                with ui.element("div"):
+                    ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:4px;letter-spacing:1px">🌐 API URL</div>')
+                    from ng_config import load_trans_cfg as _ltc_ag, save_trans_cfg as _stc_ag
+                    _ag_cur_url = _ltc_ag().get("antigravity_url", "http://localhost:8045/v1/chat/completions")
+                    ag_url_inp = ui.input(value=_ag_cur_url).style(
+                        f"width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;"
+                        f"border:1px solid {_ag_magenta}44;border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace"
+                    )
+                    async def on_ag_url_change(e=None):
+                        v = ag_url_inp.value.strip()
+                        if v:
+                            _cfg = _ltc_ag(); _cfg["antigravity_url"] = v; _stc_ag(_cfg)
+                            await _refresh_catalog("antigravity", force=True)
+                    ag_url_inp.on("blur", on_ag_url_change)
+
+                with ui.element("div"):
+                    ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:4px;letter-spacing:1px">🔑 API KEY</div>')
+                    ag_key_inp = ui.input(
+                        value="", password=True,
+                        placeholder="Yeni key girin (mevcut değer gösterilmez)"
+                    ).style(
+                        f"width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;"
+                        f"border:1px solid {_ag_magenta}44;border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace"
+                    )
+                    async def on_ag_key_change(e=None):
+                        v = ag_key_inp.value.strip()
+                        if v:
+                            _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = v; _stc_ag(_cfg)
+                            ag_key_inp.set_value("")
+                            await _refresh_catalog("antigravity", force=True)
+                    ag_key_inp.on("blur", on_ag_key_change)
+                    async def clear_ag_key():
+                        _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = ""; _stc_ag(_cfg)
+                        ag_key_inp.set_value("")
+                        await _refresh_catalog("antigravity", force=True)
+                    nbtn("Key'i kaldır", click=clear_ag_key, variant="ghost", size="sm")
+
+            ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:6px;letter-spacing:1px">🤖 AG MODEL HIZLI SEÇ</div>')
+            ag_chip_box = ui.element("div").style("display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px")
+
+            async def _select_ag_chip(model_id):
+                if _active_prov[0] != "antigravity":
+                    await _switch_provider("antigravity")
+                if _active_prov[0] != "antigravity":
+                    return
+                if model_id not in _catalogs["antigravity"]:
+                    ui.notify("Model artık proxy kataloğunda yok; listeyi yenileyin.", type="warning")
+                    return
+                model_sel.set_value(model_id)
+                remember_model(prefs, "antigravity", model_id)
+                prefs["simple_mode"] = False
+                save_prefs(prefs)
+                _render_ag_chips()
+
+            def _render_ag_chips():
+                import html
+                ag_chip_box.clear()
+                models_ag = _catalogs.get("antigravity", ())
+                with ag_chip_box:
+                    if not models_ag:
+                        ui.label("AG proxy modeli yok — proxy'yi açıp listeyi yenileyin.").style(
+                            f"font-size:10px;color:{_muted}")
+                        return
+                    quick = list(models_ag[:12])
+                    current = model_sel.value if 'model_sel' in locals() or 'model_sel' in globals() else None
+                    try:
+                        current = model_sel.value
+                    except Exception:
+                        current = None
+                    if current in models_ag and current not in quick:
+                        quick[-1] = current
+                    for mid in quick:
+                        selected = (_active_prov[0] == "antigravity" and current == mid)
+                        style = (f"padding:5px 10px;border-radius:99px;font-size:11px;font-weight:600;"
+                                 f"cursor:pointer;border:1px solid {_ag_magenta};"
+                                 + (f"background:{_ag_magenta};color:#fff;" if selected
+                                    else f"background:rgba(217,70,239,0.15);color:{_ag_magenta};"))
+                        chip = ui.html(f'<div style="{style}">{html.escape(display_model_name(mid))}</div>')
+                        async def on_chip_click(e, model_id=mid):
+                            await _select_ag_chip(model_id)
+                        chip.on("click", on_chip_click)
+                    if len(models_ag) > len(quick):
+                        ui.label(f"+{len(models_ag) - len(quick)} model üstteki listede").style(
+                            f"font-size:10px;color:{_muted}")
+
+            # _render_ag_chips() will be called after model_sel is created / by timer.
+            ui.html(
+                f'<div style="background:rgba(217,70,239,0.08);border:1px solid {_ag_magenta}33;'
+                f'border-radius:8px;padding:8px 12px;font-size:10px;color:#d1d5db;line-height:1.7">'
+                f'<b style="color:{_ag_magenta}">Sağlayıcı kuralları ve kota:</b> '
+                f'Yalnızca kullanmaya yetkili olduğunuz, doğrulanmış hesabı ve modeli kullanın. '
+                f'Proxy kataloğunun açılması, sohbet erişiminin onaylandığı anlamına gelmez. '
+                f'401/403 erişim, 404 model/yol veya 429 kota yanıtında bu işlem durur. '
+                f'Sağlayıcının doğrulama, şartlar ve Retry-After yönergelerini izleyin. '
+                f'Yerel batch gecikmesi veya KeyManager RPM ayarı AG/Google kotası garantisi değildir.'
+                f'</div>'
+            )
+            with ui.element("div").style("display:flex;justify-content:flex-end;align-items:center;margin-top:8px"):
+                async def _refresh_ag():
+                    await _refresh_catalog("antigravity", force=True)
+                nbtn("🔄 Kataloğu Yenile", click=_refresh_ag, variant="ghost", size="sm")
+
+        # Google Gemini
+        with ui.element("div").classes("card").style("padding:12px 16px") as _p_gg:
+            _config_panels["google"] = _p_gg
+            ui.html(f'<div style="font-size:11px;font-weight:700;color:{_gg_blue}">🔷 Google Gemini (AI Studio)</div>')
+            ui.label("Google AI Studio API anahtarınızı (AIza...) girin. Key ayrıca api_keys.txt içine de yazılabilir.").style(
+                f"font-size:11px;color:{_muted};line-height:1.5;margin-bottom:8px")
+            from ng_config import load_trans_cfg as _ltc_gg, save_trans_cfg as _stc_gg
+            _gg_cfg = _ltc_gg()
+            with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:10px"):
+                with ui.element("div"):
+                    ui.html('<div style="font-size:9px;font-weight:700;color:#93c5fd;margin-bottom:4px;letter-spacing:1px">🔑 GOOGLE API KEY</div>')
+                    gg_key_inp = ui.input(value="", password=True,
+                                          placeholder="AIza... (mevcut değer gösterilmez)").style(
+                        "width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;border:1px solid rgba(66,133,244,0.35);"
+                        "border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace")
+                    async def on_gg_key_change(e=None):
+                        v = gg_key_inp.value.strip()
+                        if v:
+                            _cfg = _ltc_gg(); _cfg["google_api_key"] = v; _stc_gg(_cfg)
+                            gg_key_inp.set_value("")
+                            await _refresh_catalog("google", force=True)
+                    gg_key_inp.on("blur", on_gg_key_change)
+                    async def clear_gg_key():
+                        _cfg = _ltc_gg(); _cfg["google_api_key"] = ""; _stc_gg(_cfg)
+                        gg_key_inp.set_value("")
+                        await _refresh_catalog("google", force=True)
+                    nbtn("Key'i kaldır", click=clear_gg_key, variant="ghost", size="sm")
+                with ui.element("div"):
+                    ui.html('<div style="font-size:9px;font-weight:700;color:#93c5fd;margin-bottom:4px;letter-spacing:1px">🤖 MODEL (manuel / katalog)</div>')
+                    gg_model_inp = ui.input(value=_gg_cfg.get("google_model", "gemini-2.0-flash"),
+                                            placeholder="örn. gemini-2.0-flash").style(
+                        "width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;border:1px solid rgba(66,133,244,0.35);"
+                        "border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace")
+                    async def on_gg_model_change(e=None):
+                        v = gg_model_inp.value.strip()
+                        _cfg = _ltc_gg(); _cfg["google_model"] = v; _stc_gg(_cfg)
+                        if v and _active_prov[0] == "google":
+                            mid = "GAI:" + v
+                            if mid not in _catalogs.get("google", ()):
+                                _catalogs["google"] = tuple(list(_catalogs.get("google", ())) + [mid])
+                            remember_model(prefs, "google", mid)
+                            save_prefs(prefs)
+                            _show_catalog("google")
+                    gg_model_inp.on("blur", on_gg_model_change)
+
+        # OpenAI Uyumlu (Özel endpoint)
+        with ui.element("div").classes("card").style("padding:12px 16px") as _p_oai:
+            _config_panels["openai_compatible"] = _p_oai
+            ui.html(f'<div style="font-size:11px;font-weight:700;color:{_oa_green}">🧩 OpenAI Uyumlu Sağlayıcı (Tüm API\'ler)</div>')
+            ui.label("OpenAI, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, Perplexity, Qwen, Kimi, LM Studio vb. "
+                     "tüm OpenAI-uyumlu API'ler için kullanın. Preset seçin veya özel URL girin.").style(
+                f"font-size:11px;color:{_muted};line-height:1.5;margin-bottom:8px")
+            from ng_config import load_trans_cfg as _ltc_oai, save_trans_cfg as _stc_oai
+            _oai_cfg = _ltc_oai()
+            _preset_opts = {p["id"]: p["label"] for p in OPENAI_COMPAT_PRESETS}
+            with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:10px"):
+                with ui.element("div"):
+                    ui.html('<div style="font-size:9px;font-weight:700;color:#6ee7b7;margin-bottom:4px;letter-spacing:1px">📦 HAZIR SAĞLAYICI (PRESET)</div>')
+                    oai_preset_sel = ui.select(
+                        options=_preset_opts,
+                        value=_oai_cfg.get("custom_provider_preset", "custom"),
+                    ).style("width:100%")
+                    def on_oai_preset_change(e=None):
+                        pid = oai_preset_sel.value or "custom"
+                        preset = next((p for p in OPENAI_COMPAT_PRESETS if p["id"] == pid), None)
+                        _cfg = _ltc_oai(); _cfg["custom_provider_preset"] = pid
+                        if preset:
+                            _cfg["custom_provider_name"] = preset["label"]
+                            # Preset seçilince URL/model'i preset değerleriyle doldur (kullanıcı sonra değiştirebilir)
+                            if preset["base_url"]:
+                                _cfg["custom_api_url"] = preset["base_url"]
+                                oai_url_inp.set_value(preset["base_url"])
+                            if preset["model"]:
+                                _cfg["custom_model"] = preset["model"]
+                                oai_model_inp.set_value(preset["model"])
+                        _stc_oai(_cfg)
+                        asyncio.create_task(_refresh_catalog("openai_compatible", force=True))
+                    oai_preset_sel.on("update:model-value", on_oai_preset_change)
+                with ui.element("div"):
+                    ui.html('<div style="font-size:9px;font-weight:700;color:#6ee7b7;margin-bottom:4px;letter-spacing:1px">🌐 BASE URL</div>')
+                    oai_url_inp = ui.input(value=_oai_cfg.get("custom_api_url", ""),
+                                           placeholder="https://api.openai.com/v1").style(
+                        "width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;border:1px solid rgba(16,185,129,0.35);"
+                        "border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace")
+                    async def on_oai_url_change(e=None):
+                        v = oai_url_inp.value.strip()
+                        _cfg = _ltc_oai(); _cfg["custom_api_url"] = v; _stc_oai(_cfg)
+                        await _refresh_catalog("openai_compatible", force=True)
+                    oai_url_inp.on("blur", on_oai_url_change)
+                with ui.element("div"):
+                    ui.html('<div style="font-size:9px;font-weight:700;color:#6ee7b7;margin-bottom:4px;letter-spacing:1px">🔑 API KEY</div>')
+                    oai_key_inp = ui.input(value="", password=True,
+                                           placeholder="API key (mevcut değer gösterilmez)").style(
+                        "width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;border:1px solid rgba(16,185,129,0.35);"
+                        "border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace")
+                    async def on_oai_key_change(e=None):
+                        v = oai_key_inp.value.strip()
+                        if v:
+                            _cfg = _ltc_oai(); _cfg["custom_api_key"] = v; _stc_oai(_cfg)
+                            oai_key_inp.set_value("")
+                            await _refresh_catalog("openai_compatible", force=True)
+                    oai_key_inp.on("blur", on_oai_key_change)
+                    async def clear_oai_key():
+                        _cfg = _ltc_oai(); _cfg["custom_api_key"] = ""; _stc_oai(_cfg)
+                        oai_key_inp.set_value("")
+                        await _refresh_catalog("openai_compatible", force=True)
+                    nbtn("Key'i kaldır", click=clear_oai_key, variant="ghost", size="sm")
+                with ui.element("div"):
+                    ui.html('<div style="font-size:9px;font-weight:700;color:#6ee7b7;margin-bottom:4px;letter-spacing:1px">🤖 MODEL ADI (manuel)</div>')
+                    oai_model_inp = ui.input(value=_oai_cfg.get("custom_model", ""),
+                                             placeholder="örn. gpt-4o-mini / deepseek-chat").style(
+                        "width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;border:1px solid rgba(16,185,129,0.35);"
+                        "border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace")
+                    async def on_oai_model_set(e=None):
+                        v = oai_model_inp.value.strip()
+                        _cfg = _ltc_oai(); _cfg["custom_model"] = v; _stc_oai(_cfg)
+                        if v:
+                            mid = "OAI:" + v
+                            if mid not in _catalogs.get("openai_compatible", ()):
+                                _catalogs["openai_compatible"] = tuple(list(_catalogs.get("openai_compatible", ())) + [mid])
+                            remember_model(prefs, "openai_compatible", mid)
+                            save_prefs(prefs)
+                            _show_catalog("openai_compatible")
+                    oai_model_inp.on("blur", on_oai_model_set)
+                    nbtn("Modeli Kullan", click=on_oai_model_set, variant="ghost", size="sm")
+
+            ui.html(
+                f'<div style="margin-top:8px;font-size:10px;color:{_muted};line-height:1.6">'
+                f'<b>Desteklenenler (OpenAI uyumlu):</b> OpenAI, Anthropic, Gemini (OpenAI endpoint), DeepSeek, Groq, Mistral, xAI, '
+                f'Together, Fireworks, Perplexity, DeepInfra, Cerebras, SambaNova, Qwen/DashScope, Z.AI, Moonshot/Kimi, '
+                f'01.AI, SiliconFlow, Novita, Hyperbolic, LM Studio, vLLM/LocalAI ve <code>/v1/chat/completions</code> uyumlu tüm endpointler.'
+                f'</div>'
+            )
+
+        # Ollama
+        with ui.element("div").classes("card").style("padding:12px 16px") as _p_ol:
+            _config_panels["ollama"] = _p_ol
+            ui.html(f'<div style="font-size:11px;font-weight:700;color:{_ol_orange}">🦙 Ollama (Yerel)</div>')
+            ui.label("Yerel Ollama sunucunuzdaki modelleri kullanır. Ollama çalışıyorsa modeller otomatik listelenir.").style(
+                f"font-size:11px;color:{_muted};line-height:1.5;margin-bottom:8px")
+            from ng_config import load_trans_cfg as _ltc_ol, save_trans_cfg as _stc_ol
+            _ol_cfg = _ltc_ol()
+            with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:10px"):
+                with ui.element("div"):
+                    ui.html('<div style="font-size:9px;font-weight:700;color:#fcd34d;margin-bottom:4px;letter-spacing:1px">🌐 OLLAMA URL</div>')
+                    ol_url_inp = ui.input(value=_ol_cfg.get("ollama_url", "http://localhost:11434"),
+                                          placeholder="http://localhost:11434").style(
+                        "width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;border:1px solid rgba(245,158,11,0.35);"
+                        "border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace")
+                    async def on_ol_url_change(e=None):
+                        v = ol_url_inp.value.strip()
+                        _cfg = _ltc_ol(); _cfg["ollama_url"] = v; _stc_ol(_cfg)
+                        await _refresh_catalog("ollama", force=True)
+                    ol_url_inp.on("blur", on_ol_url_change)
+                with ui.element("div"):
+                    ui.html('<div style="font-size:9px;font-weight:700;color:#fcd34d;margin-bottom:4px;letter-spacing:1px">🤖 MODEL (manuel)</div>')
+                    ol_model_inp = ui.input(value=_ol_cfg.get("ollama_model", ""),
+                                            placeholder="örn. llama3.2, qwen2.5:7b").style(
+                        "width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;border:1px solid rgba(245,158,11,0.35);"
+                        "border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace")
+                    async def on_ol_model_set(e=None):
+                        v = ol_model_inp.value.strip()
+                        _cfg = _ltc_ol(); _cfg["ollama_model"] = v; _stc_ol(_cfg)
+                        if v:
+                            mid = "OL:" + v
+                            if mid not in _catalogs.get("ollama", ()):
+                                _catalogs["ollama"] = tuple(list(_catalogs.get("ollama", ())) + [mid])
+                            remember_model(prefs, "ollama", mid)
+                            save_prefs(prefs)
+                            _show_catalog("ollama")
+                    ol_model_inp.on("blur", on_ol_model_set)
+
+        # İlk görünürlük
+        _render_provider_cards(_active_prov[0])
 
         # Çeviri modelinden bağımsız, AG hazırlığı için açık bir opt-in.
         with ui.element("div").classes("card").style("padding:12px 16px"):
-            ui.html(f'<div style="font-size:11px;font-weight:700;color:{_or_blue_t}">'
+            ui.html(f'<div style="font-size:11px;font-weight:700;color:{_or_blue}">'
                     f'🌐 AG HAZIRLIĞINDA OPENROUTER YEDEĞİ</div>')
             or_prep_switch = ui.switch(
                 "OpenRouter hazırlık yedeğine izin ver",
@@ -364,7 +692,7 @@ def build_translate():
                 with ui.element("div"):
                     _c2 = C["CYAN"]
                     ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_c2};margin-bottom:6px">🤖 AI MODELİ</div>')
-                    model_sel = ui.select(options=[], value=None, label="", with_input=True).style("width:100%")
+                    model_sel = ui.select(options={}, value=None, label="", with_input=True).style("width:100%")
                     model_sel.props("disable")  # Live catalog must arrive before selecting.
                     model_status = ui.label("Model kataloğu yükleniyor…").style(
                         f"font-size:10px;color:{_muted};margin-top:4px")
@@ -381,14 +709,22 @@ def build_translate():
                         else:
                             label = value
                         provider = _active_prov[0]
-                        if label != value:
-                            model_sel.set_value(preferred_model(
-                                provider, _catalogs[provider], prefs, load_trans_cfg()))
-                            return
-                        if value not in _catalogs[provider]:
+                        options = _catalogs.get(provider, ())
+                        # with dict options NiceGUI may emit the key as value
+                        if value not in options:
+                            # try to resolve by display name
+                            match = None
+                            for mid in options:
+                                if display_model_name(mid) == label or mid == label:
+                                    match = mid
+                                    break
+                            if match:
+                                model_sel.set_value(match)
+                                value = match
+                        if value not in options:
                             if value is not None:
                                 model_sel.set_value(preferred_model(
-                                    provider, _catalogs[provider], prefs, load_trans_cfg()))
+                                    provider, options, prefs, load_trans_cfg()))
                             return  # Includes programmatic clears and stale client events.
                         remember_model(prefs, provider, value)
                         if provider == "antigravity":
@@ -475,154 +811,18 @@ def build_translate():
                     rpm_sl.on("update:model-value", on_rpm_change)
                     ui.html('<span style="font-size:9px;color:#888;margin-top:2px;display:block">Yalnızca NEXUS KeyManager doğrudan API istekleri; AG proxy/hesapları için geçerli değil. Sağlayıcı kotası garantisi vermez.</span>')
 
+        async def _load_initial_catalogs():
+            # Merely viewing an AG-only setup must not query OpenRouter.
+            if _active_prov[0] == "antigravity":
+                await _refresh_catalog("antigravity")
+            elif _active_prov[0] == "openrouter":
+                await asyncio.gather(_refresh_catalog("openrouter"),
+                                     _refresh_catalog("antigravity"))
+            else:
+                # Load active provider; also warm AG in background (it was common before)
+                await _refresh_catalog(_active_prov[0])
 
-        # ── ANTİGRAVİTY PANEL ────────────────────────────────────────────────────
-        _ag_magenta   = "#d946ef"
-        _ag_magenta_d = "rgba(217,70,239,0.15)"
-
-        with ui.element("div").classes("card").style(
-            f"padding:14px 18px;border:1px solid {_ag_magenta}44;"
-            f"background:linear-gradient(135deg,rgba(217,70,239,0.08),rgba(0,0,0,0.3));"
-            "position:relative;overflow:hidden"
-        ):
-            # ── Başlık + Durum ─────────────────────────────────────────────────
-            _ag_status_dot  = [None]
-            _ag_status_lbl  = [None]
-
-            with ui.element("div").style("display:flex;align-items:center;gap:10px;margin-bottom:12px"):
-                ui.html(
-                    f'<span style="font-size:16px">⚡</span>'
-                    f'<span style="font-size:11px;font-weight:800;letter-spacing:1.5px;color:{_ag_magenta}">'
-                    f'ANTİGRAVİTY TOOLS</span>'
-                )
-                # Durum indikatörü (dinamik)
-                _ag_status_dot[0] = ui.html(
-                    '<span id="ag-dot" style="width:9px;height:9px;border-radius:50%;'
-                    'background:#6b7280;display:inline-block;margin-left:4px"></span>'
-                )
-                _ag_status_lbl[0] = ui.label("Kontrol ediliyor...").style(
-                    f"font-size:10px;color:#9ca3af;font-weight:600"
-                )
-
-            # ── API Ayarları (2 sütun) ─────────────────────────────────────
-            with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px"):
-                with ui.element("div"):
-                    ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:4px;letter-spacing:1px">🌐 API URL</div>')
-                    from ng_config import load_trans_cfg as _ltc_ag, save_trans_cfg as _stc_ag
-                    _ag_cur_url = _ltc_ag().get("antigravity_url", "http://localhost:8045/v1/chat/completions")
-                    ag_url_inp = ui.input(value=_ag_cur_url).style(
-                        f"width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;"
-                        f"border:1px solid {_ag_magenta}44;border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace"
-                    )
-                    async def on_ag_url_change(e):
-                        v = ag_url_inp.value.strip()
-                        if v:
-                            _cfg = _ltc_ag(); _cfg["antigravity_url"] = v; _stc_ag(_cfg)
-                            await _refresh_catalog("antigravity", force=True)
-                    ag_url_inp.on("blur", on_ag_url_change)
-
-                with ui.element("div"):
-                    ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:4px;letter-spacing:1px">🔑 API KEY</div>')
-                    # Never put the saved key (not even a prefix/suffix) in
-                    # NiceGUI's client-side input value or visible page text.
-                    ag_key_inp = ui.input(
-                        value="", password=True,
-                        placeholder="Yeni key girin (mevcut değer gösterilmez)"
-                    ).style(
-                        f"width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;"
-                        f"border:1px solid {_ag_magenta}44;border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace"
-                    )
-                    async def on_ag_key_change(e):
-                        v = ag_key_inp.value.strip()
-                        if v:  # An empty focus/blur must not erase a saved key.
-                            _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = v; _stc_ag(_cfg)
-                            ag_key_inp.set_value("")
-                            await _refresh_catalog("antigravity", force=True)
-                    ag_key_inp.on("blur", on_ag_key_change)
-                    async def clear_ag_key():
-                        _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = ""; _stc_ag(_cfg)
-                        ag_key_inp.set_value("")
-                        await _refresh_catalog("antigravity", force=True)
-                    nbtn("Key'i kaldır", click=clear_ag_key, variant="ghost", size="sm")
-
-            # ── AG Model Hızlı Seç (yalnızca canlı proxy kataloğundan) ───
-            ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:6px;letter-spacing:1px">🤖 AG MODEL HIZLI SEÇ</div>')
-            ag_chip_box = ui.element("div").style(
-                "display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px")
-
-            async def _select_ag_chip(model_id):
-                if _active_prov[0] != "antigravity":
-                    await _switch_provider("antigravity")
-                if _active_prov[0] != "antigravity":
-                    return  # Another provider was clicked while the proxy was loading.
-                if model_id not in _catalogs["antigravity"]:
-                    ui.notify("Model artık proxy kataloğunda yok; listeyi yenileyin.", type="warning")
-                    return
-                model_sel.set_value(model_id)
-                remember_model(prefs, "antigravity", model_id)
-                prefs["simple_mode"] = False
-                save_prefs(prefs)
-                _render_ag_chips()
-
-            def _render_ag_chips():
-                import html
-                ag_chip_box.clear()
-                models_ag = _catalogs["antigravity"]
-                with ag_chip_box:
-                    if not models_ag:
-                        ui.label("AG proxy modeli yok — proxy'yi açıp listeyi yenileyin.").style(
-                            f"font-size:10px;color:{_muted}")
-                        return
-                    # Hızlı seçim sınırlı; tüm modeller üstteki aranabilir listede.
-                    quick = list(models_ag[:12])
-                    current = model_sel.value
-                    if current in models_ag and current not in quick:
-                        quick[-1] = current
-                    for mid in quick:
-                        selected = (_active_prov[0] == "antigravity" and current == mid)
-                        style = (f"padding:5px 10px;border-radius:99px;font-size:11px;font-weight:600;"
-                                 f"cursor:pointer;border:1px solid {_ag_magenta};"
-                                 + (f"background:{_ag_magenta};color:#fff;" if selected
-                                    else f"background:{_ag_magenta_d};color:{_ag_magenta};"))
-                        chip = ui.html(f'<div style="{style}">{html.escape(mid[3:])}</div>')
-                        async def on_chip_click(e, model_id=mid):
-                            await _select_ag_chip(model_id)
-                        chip.on("click", on_chip_click)
-                    if len(models_ag) > len(quick):
-                        ui.label(f"+{len(models_ag) - len(quick)} model üstteki listede").style(
-                            f"font-size:10px;color:{_muted}")
-
-            _render_ag_chips()
-
-            async def _load_initial_catalogs():
-                # Merely viewing an AG-only setup must not query OpenRouter.
-                # Clicking its provider tile later loads the OR catalog on demand.
-                if _active_prov[0] == "antigravity":
-                    await _refresh_catalog("antigravity")
-                else:
-                    await asyncio.gather(_refresh_catalog("openrouter"),
-                                         _refresh_catalog("antigravity"))
-
-            ui.timer(0.1, _load_initial_catalogs, once=True)
-
-            # ── Sağlayıcı erişimi / kota bilgisi (garanti veya kaçınma önerisi değil) ──
-            ui.html(
-                f'<div style="background:rgba(217,70,239,0.08);border:1px solid {_ag_magenta}33;'
-                f'border-radius:8px;padding:8px 12px;font-size:10px;color:#d1d5db;line-height:1.7">'
-                f'<b style="color:{_ag_magenta}">Sağlayıcı kuralları ve kota:</b> '
-                f'Yalnızca kullanmaya yetkili olduğunuz, doğrulanmış hesabı ve modeli kullanın. '
-                f'Proxy kataloğunun açılması, sohbet erişiminin onaylandığı anlamına gelmez. '
-                f'401/403 erişim, 404 model/yol veya 429 kota yanıtında bu işlem durur; '
-                f'başka hesap/kimlikle sınırı aşmaya çalışmayın. '
-                f'Sağlayıcının doğrulama, şartlar ve Retry-After yönergelerini izleyin. '
-                f'Yerel batch gecikmesi veya KeyManager RPM ayarı AG/Google kotası garantisi değildir.'
-                f'</div>'
-            )
-
-            with ui.element("div").style("display:flex;justify-content:flex-end;align-items:center;margin-top:8px"):
-                async def _refresh_ag():
-                    await _refresh_catalog("antigravity", force=True)
-                nbtn("🔄 Kataloğu Yenile", click=_refresh_ag, variant="ghost", size="sm")
+        ui.timer(0.1, _load_initial_catalogs, once=True)
 
         _sub = C["SUB"]
 
@@ -1182,16 +1382,32 @@ def build_translate():
 
                 # Salt temizlik/QA akışını engelleme; çeviri içinse ancak canlı,
                 # sağlayıcıya ait bir model seçilmişse worker'ı başlat.
-                if prefs.get("translate", True) and (model_sel.value not in _catalogs[_active_prov[0]]
-                        or prefs.get("ai_model") != model_sel.value):
-                    ui.notify("Çeviri için önce sağlayıcının güncel model listesini yükleyin.",
-                              type="negative", timeout=4000)
-                    return
-                if (prefs.get("translate", True) and _active_prov[0] == "openrouter"
-                        and _catalog_scope.get("openrouter") == "public"):
-                    ui.notify("OpenRouter için api_keys.txt dosyasına geçerli API key ekleyin.",
-                              type="negative", timeout=4000)
-                    return
+                if prefs.get("translate", True):
+                    _sel = model_sel.value
+                    _prov = _active_prov[0]
+                    _opts = _catalogs.get(_prov, ())
+                    if (_sel not in _opts) or (prefs.get("ai_model") != _sel):
+                        ui.notify("Çeviri için önce sağlayıcının güncel model listesini yükleyin / model seçin.",
+                                  type="negative", timeout=4000)
+                        return
+                    if _prov == "openrouter" and _catalog_scope.get("openrouter") == "public":
+                        ui.notify("OpenRouter için api_keys.txt dosyasına geçerli API key ekleyin.",
+                                  type="negative", timeout=4000)
+                        return
+                    if _prov == "openai_compatible":
+                        from ng_config import load_trans_cfg as _ltc_v
+                        _oc = _ltc_v()
+                        if not (_oc.get("custom_api_url") or "").strip():
+                            ui.notify("OpenAI uyumlu sağlayıcı için Base URL girin.", type="negative", timeout=4000)
+                            return
+                    if _prov == "google":
+                        from ng_config import load_trans_cfg as _ltc_v2
+                        _gc = _ltc_v2()
+                        # key can be in config or api_keys.txt
+                        from model_catalog import google_api_key as _gk2
+                        if not _gk2(API_FILE, _gc):
+                            ui.notify("Google Gemini için API key (AIza...) girin.", type="negative", timeout=4000)
+                            return
 
                 # Butonu disable et — cift tiklama onlemek icin
                 start_btn.props(add="disabled")

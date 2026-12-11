@@ -131,26 +131,46 @@ class SubtitleTranslator:
         self._is_antigravity = is_antigravity  # CRITICAL: load_config() öncesi set et
         # A provider-qualified ID may contain "ollama" in its name but must
         # still use that provider's endpoint. Local Ollama IDs are bare names.
-        is_ollama = (not is_antigravity and "/" not in model_name and
-                     ("ollama" in model_name.lower() or
-                      model_name.startswith(("gemma2:", "llama:", "mistral:", "phi:", "qwen:"))))
+        is_ollama_native = (not is_antigravity and "/" not in model_name and
+                            ("ollama" in model_name.lower() or
+                             model_name.startswith(("gemma2:", "llama:", "mistral:", "phi:", "qwen:"))))
+        is_ollama = is_ollama_native or model_name.startswith("OL:")
         # An OpenRouter google/gemini-* model is STILL an OpenRouter model.
         # Google AI Studio is only used for explicitly configured legacy Google
         # entries or old bare Gemini IDs, never inferred from an OR model name.
-        is_google_api = (not is_antigravity and not is_ollama and "/" not in model_name and
-                         (_provider == "google" or
-                          (not _provider and model_name.startswith("gemini-"))))
+        is_google_api = (not is_antigravity and not is_ollama and
+                         (model_name.startswith("GAI:") or
+                          ("/" not in model_name and
+                           (_provider == "google" or
+                            (not _provider and model_name.startswith("gemini-"))))))
+        is_openai_compat = (not is_antigravity and not is_ollama and not is_google_api and
+                            (model_name.startswith("OAI:") or _provider == "openai_compatible"))
         self._is_google_api = is_google_api
+        self._is_openai_compat = is_openai_compat
         self._provider_route = ("antigravity" if is_antigravity else
                                 "ollama" if is_ollama else
-                                "google" if is_google_api else "openrouter")
+                                "google" if is_google_api else
+                                "openai_compatible" if is_openai_compat else "openrouter")
 
         # ── ADIM 3: API yönlendirmesi ─────────────────────────────────────────────
         if is_ollama:
-            self.api_url        = "http://localhost:11434/api/chat"
+            _ollama_cfg_url = (_ag_cfg.get("ollama_url") or "http://localhost:11434").strip().rstrip("/")
+            # Normalize to the native Ollama chat endpoint.
+            if _ollama_cfg_url.endswith("/api/chat"):
+                pass
+            elif _ollama_cfg_url.endswith("/api/tags"):
+                _ollama_cfg_url = _ollama_cfg_url[: -len("/api/tags")] + "/api/chat"
+            elif _ollama_cfg_url.endswith("/v1"):
+                # User gave an OpenAI-compat base; native ollama still uses /api/chat
+                _ollama_cfg_url = _ollama_cfg_url[: -len("/v1")] + "/api/chat"
+            else:
+                _ollama_cfg_url = _ollama_cfg_url + "/api/chat"
+            self.api_url        = _ollama_cfg_url
             self.ollama_url     = self.api_url   # FIX10: ollama dalları self.ollama_url çağırıyordu (AttributeError)
             self.key_manager    = None
             self.antigravity_key = None
+            if model_name.startswith("OL:"):
+                self.model = model_name[3:]
             print(f"{Fore.GREEN}[OLLAMA] Local model selected: {self.model} (No API key needed){Style.RESET_ALL}")
 
         elif is_antigravity:
@@ -175,8 +195,29 @@ class SubtitleTranslator:
             self.api_url        = "https://generativelanguage.googleapis.com/v1beta/models/"
             self.key_manager    = KeyManager()
             self.key_manager.keys = [k for k in self.key_manager.keys if k.startswith("AIzaSy")]
+            # Also accept a dedicated google key from config
+            _gk = (_ag_cfg.get("google_api_key") or _ag_cfg.get("gemini_api_key") or "").strip()
+            if _gk and _gk.startswith("AIza") and _gk not in self.key_manager.keys:
+                self.key_manager.keys.insert(0, _gk)
             self.antigravity_key = None
+            if model_name.startswith("GAI:"):
+                self.model = model_name[4:]
             print(f"{Fore.CYAN}[API] Google Gemini API selected: {self.model}{Style.RESET_ALL}")
+
+        elif is_openai_compat:
+            from model_catalog import openai_compat_config, openai_compat_chat_url
+            _oai = openai_compat_config(_ag_cfg)
+            self.api_url = openai_compat_chat_url(_oai["base_url"]) if _oai["base_url"] else ""
+            self.antigravity_key = _oai.get("api_key") or ""
+            self.key_manager = None
+            if model_name.startswith("OAI:"):
+                self.model = model_name[4:]
+            elif _oai.get("model"):
+                self.model = _oai["model"]
+            _pname = _oai.get("name") or "OpenAI Uyumlu"
+            print(f"{Fore.CYAN}[API] {_pname} (OpenAI uyumlu) -> {self.model} @ {self.api_url}{Style.RESET_ALL}")
+            if not self.api_url:
+                print(f"{Fore.YELLOW}[API] OpenAI uyumlu Base URL boş! Ayarlardan girin.{Style.RESET_ALL}")
 
         else:
             self.api_url        = "https://openrouter.ai/api/v1/chat/completions"
@@ -538,9 +579,9 @@ class SubtitleTranslator:
         Antigravity proxy, its accounts, or other processes using that proxy.
         """
         route = getattr(self, '_provider_route', '')
-        if route not in ('antigravity', 'google', 'openrouter'):
+        if route not in ('antigravity', 'google', 'openrouter', 'openai_compatible', 'ollama'):
             route = 'antigravity' if getattr(self, '_is_antigravity', False) else ''
-        if route:
+        if route in ('antigravity', 'google', 'openrouter', 'openai_compatible', 'ollama'):
             require_provider(route)
         if self.key_manager:
             self.key_manager.proactive_throttle()
@@ -625,13 +666,15 @@ class SubtitleTranslator:
         is_antigravity = getattr(self, '_is_antigravity', False)
         is_ollama = self._provider_route == 'ollama'
         is_google_api = getattr(self, '_is_google_api', False)
+        is_openai_compat = getattr(self, '_is_openai_compat', False) or self._provider_route == 'openai_compatible'
 
         for attempt in range(retries):
             try:
-                if is_antigravity:
+                if is_antigravity or is_openai_compat:
                     _hdrs = {"Content-Type": "application/json"}
-                    if self.antigravity_key:
-                        _hdrs["Authorization"] = f"Bearer {self.antigravity_key}"
+                    _key = self.antigravity_key
+                    if _key:
+                        _hdrs["Authorization"] = f"Bearer {_key}"
                     _data = {"model": self.model,
                              "messages": [{"role": "user", "content": _prompt}],
                              "temperature": 0.2, "max_tokens": 256}
@@ -750,6 +793,7 @@ class SubtitleTranslator:
                 is_ollama = self._provider_route == 'ollama'
                 # KRITIK: _is_antigravity flag'i __init__'de set ediliyor, buna guven
                 is_antigravity = getattr(self, '_is_antigravity', False)
+                is_openai_compat = getattr(self, '_is_openai_compat', False) or self._provider_route == 'openai_compatible'
 
                 if is_antigravity:
                     # Antigravity Manager: OpenAI uyumlu lokal proxy
@@ -763,6 +807,12 @@ class SubtitleTranslator:
                     current_key = None
                     is_google_api = False
                     headers = {"Content-Type": "application/json"}
+                elif is_openai_compat:
+                    current_key = getattr(self, 'antigravity_key', None) or ""
+                    is_google_api = False
+                    headers = {"Content-Type": "application/json"}
+                    if current_key:
+                        headers["Authorization"] = f"Bearer {current_key}"
                 else:
                     # Her denemede 402 ve cooldown listesini atlayan ilk uygun keyi seç
                     current_key = self.key_manager.get_next_available_key(self._model_402_keys)
@@ -1130,6 +1180,7 @@ class SubtitleTranslator:
                 is_ollama = self._provider_route == 'ollama'
                 # KRITIK: _is_antigravity flag'i __init__'de set ediliyor, buna guven
                 is_antigravity = getattr(self, '_is_antigravity', False)
+                is_openai_compat = getattr(self, '_is_openai_compat', False) or self._provider_route == 'openai_compatible'
 
                 if is_antigravity:
                     current_key = self.antigravity_key
@@ -1142,6 +1193,13 @@ class SubtitleTranslator:
                     current_key = None
                     is_google_api = False
                     headers = {"Content-Type": "application/json"}
+                elif is_openai_compat:
+                    # Generic OpenAI-compatible endpoint (single configured key)
+                    current_key = getattr(self, 'antigravity_key', None) or ""
+                    is_google_api = False
+                    headers = {"Content-Type": "application/json"}
+                    if current_key:
+                        headers["Authorization"] = f"Bearer {current_key}"
                 else:
                     # Use cloud APIs — 402 listesindeki keyleri atla, cooldown'dakileri bekle
                     current_key = self.key_manager.get_next_available_key(self._model_402_keys)
@@ -1434,11 +1492,13 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                         }
                         headers = {"Content-Type": "application/json"}
                     else:
-                        # OpenRouter / özel endpoint — system+user mesaj ayrımı
+                        # OpenRouter / özel endpoint / OpenAI uyumlu — system+user mesaj ayrımı
                         # FIX14: hardcoded openrouter yerine self.api_url (settings/datasources
                         # FIX1'de tcfg api_url'e taşıdı — batch yolu baypas ediyordu)
                         api_url = getattr(self, "api_url", "") or "https://openrouter.ai/api/v1/chat/completions"
-                        if "googleapis" in api_url:
+                        # Google-native endpoint yanlışlıkla buraya düşerse OpenRouter'a zorlama;
+                        # ama kullanıcı bilinçli olarak googleapis openai-compat endpoint seçtiyse koru.
+                        if "googleapis" in api_url and not getattr(self, '_is_openai_compat', False) and self._provider_route != 'openai_compatible':
                             api_url = "https://openrouter.ai/api/v1/chat/completions"
                         # max_tokens: batch boyutuna gore dinamik hesapla
                         # Her satir icin: ortalama 60 token ceviri + yapisal overhead
@@ -1985,10 +2045,13 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
             try:
                 is_ollama = self._provider_route == 'ollama'
                 is_antigravity = self._is_antigravity
+                is_openai_compat = getattr(self, '_is_openai_compat', False) or self._provider_route == 'openai_compatible'
                 if is_antigravity:
                     current_key = self.antigravity_key
                 elif is_ollama:
                     current_key = None
+                elif is_openai_compat:
+                    current_key = getattr(self, 'antigravity_key', None) or ""
                 else:
                     current_key = self.key_manager.get_valid_key()
                     if not current_key:

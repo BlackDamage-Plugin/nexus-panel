@@ -739,7 +739,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
     # An arbitrary local delay/RPM is not a guarantee of proxy/account access.
     # Verify the provider's actual model list *before* creating a translator;
     # do not launch third-party executables or probe an unsupported GET / route.
-    if prefs.get('translate', True) and _provider in ('openrouter', 'antigravity'):
+    if prefs.get('translate', True) and _provider in ('openrouter', 'antigravity', 'google', 'openai_compatible', 'ollama'):
         verify_choice(model, _provider, _tcfg, API_FILE)
     _response_route = (_provider if _provider in ('antigravity', 'google', 'openrouter') else
                        'google' if not _provider and model.startswith('gemini-') else '')
@@ -1643,7 +1643,7 @@ def manual_test_mode(prefs):
         cfg = load_translator_config()
         model, _, _ = translation_choice(prefs.get('ai_model', ''), prefs, cfg)
         provider = provider_for_model(model, cfg)
-        if provider in ('openrouter', 'antigravity'):
+        if provider in ('openrouter', 'antigravity', 'google', 'openai_compatible', 'ollama'):
             verify_choice(model, provider, cfg, API_FILE)
         if not model:
             raise ValueError('Önce canlı katalogdan model seçin')
@@ -1849,21 +1849,44 @@ def configure_ai_api(prefs):
             cfg_live = load_translator_config()
             available = []
             print("\nGüncel modeller (model listeleri sağlayıcıdan çekiliyor):")
-            for provider, heading in (("openrouter", "🌐 OpenRouter"),
-                                      ("antigravity", "⚡ Antigravity Tools")):
+            providers_menu = [
+                ("openrouter", "🌐 OpenRouter"),
+                ("antigravity", "⚡ Antigravity Tools"),
+                ("google", "🔷 Google Gemini"),
+                ("openai_compatible", "🧩 OpenAI Uyumlu (Özel)"),
+                ("ollama", "🦙 Ollama (Yerel)"),
+            ]
+            for provider, heading in providers_menu:
+                # Skip unconfigured optional providers to keep the menu clean.
+                if provider == "openai_compatible" and not (cfg_live.get("custom_api_url") or cfg_live.get("custom_model")):
+                    continue
+                if provider == "google" and not (cfg_live.get("google_api_key") or cfg_live.get("google_model")):
+                    # Still try if there is an AIza key in api_keys.txt
+                    try:
+                        from model_catalog import google_api_key as _gk
+                        if not _gk(API_FILE, cfg_live):
+                            continue
+                    except Exception:
+                        continue
                 print(f"\n{heading}:")
                 try:
                     catalog = fetch_catalog(provider, cfg_live, API_FILE)
                     if catalog.scope == "public":
-                        print("  API key yok; genel katalog (çeviri için key gerekir).")
+                        print("  API key yok; genel katalog (çeviri için key gerekebilir).")
+                    if catalog.scope == "manual":
+                        print("  Manuel yapılandırılmış model.")
                     if not catalog.models:
-                        print("  Kullanılabilir metin modeli yok.")
+                        print("  Kullanılabilir model yok.")
                     for mid in catalog.models:
                         available.append((provider, mid))
                         selected = "*" if mid == prefs.get('ai_model') else " "
                         print(f" {selected}{len(available)}. {mid}")
                 except CatalogError as exc:
-                    print(f"  Katalog erişilemiyor: {exc}")
+                    # Optional providers may not be configured; show brief note.
+                    if provider in ("openrouter", "antigravity"):
+                        print(f"  Katalog erişilemiyor: {exc}")
+                    else:
+                        print(f"  (atlanıyor: {exc})")
             if not available:
                 input("\nENTER ile geri dönün...")
                 continue
