@@ -1,0 +1,116 @@
+name: Subtitle research intake
+description: Submit cited, privacy-safe research for a subtitle syntax or format finding
+title: "[Subtitle research] "
+labels: ["documentation", "needs-reproduction"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is an **evidence intake**, not an instruction to change runtime behavior. Do not paste a full subtitle cue, line, file, filename, series title, local path, private corpus data, provider prompt/response, personal data, or credentials. Use synthetic shapes and public sources. Security vulnerabilities belong in private reporting, not this issue.
+  - type: input
+    id: source_author
+    attributes:
+      label: Researcher / source organization
+      description: Who performed the research or published the primary source?
+      placeholder: "Researcher handle or standards body"
+    validations:
+      required: true
+  - type: input
+    id: source_date
+    attributes:
+      label: Research date and source version
+      description: Use an ISO date and a spec version, release, or commit where possible.
+      placeholder: "2026-12-11; WebVTT spec snapshot / project release"
+    validations:
+      required: true
+  - type: dropdown
+    id: dialect
+    attributes:
+      label: Format / dialect
+      options:
+        - ASS
+        - SSA
+        - SRT
+        - WebVTT
+        - MicroDVD
+        - SubViewer 2
+        - SAMI
+        - Other / unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Proposed finding category
+      options:
+        - Document structure / metadata
+        - Timing / position
+        - Inline formatting / rendering control
+        - Separator / escape
+        - Placeholder / token
+        - Karaoke / synchronization
+        - Drawing / vector data
+        - Visible semantic text (SDH / song / speaker / sign)
+        - Unknown structural candidate
+        - Format / encoding / parser behavior
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: Claim and structural context
+      description: State one testable claim. Use a short synthetic token shape, not a real subtitle line. Say where in the dialect the syntax is valid.
+      placeholder: |
+        Claim: ...
+        Synthetic shape: ...
+        Valid context/boundary: ...
+    validations:
+      required: true
+  - type: dropdown
+    id: action
+    attributes:
+      label: Suggested handling (proposal only)
+      options:
+        - Opaque preserve — keep exact span outside the model
+        - Semantic separator — preserve separator semantics
+        - Preserve block — metadata/comment/header
+        - Special pipeline — e.g. karaoke or drawing processor
+        - Quarantine — syntax/context uncertain
+        - Skip cue — only if the entire cue is unsafe
+        - Translatable text — visible language, requires evidence
+    validations:
+      required: true
+  - type: textarea
+    id: counterexamples
+    attributes:
+      label: Negative, malformed, or lookalike cases
+      description: Include at least one case that must NOT match (synthetic text only), plus malformed behavior if relevant. Explain likely false positives.
+      placeholder: "Example: x < y is ordinary visible text, not a tag."
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources and reproducibility
+      description: Give HTTPS source URLs, title/publisher, accessed date, spec/release/commit, license status, and a short attributed claim summary. Never link to a private Drive corpus.
+      placeholder: |
+        - Source title / publisher:
+          URL:
+          Accessed UTC:
+          Version / commit:
+          License status:
+          Claim supported:
+        - Synthetic test idea or command:
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy and evidence declaration
+      options:
+        - label: This submission contains no subtitle dialogue/full cue, private corpus excerpt, filename, path, series title, personal data, provider prompt/response, or credential.
+          required: true
+        - label: I have distinguished source claims from my own inference and included a counterexample / false-positive case.
+          required: true
+        - label: I understand this is not a runtime rule; review, synthetic tests, approval, and a separate PR are required before implementation.
+          required: true

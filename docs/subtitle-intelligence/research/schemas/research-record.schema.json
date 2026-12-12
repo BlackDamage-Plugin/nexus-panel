@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/BlackDamage-Plugin/nexus-panel/blob/main/docs/subtitle-intelligence/research/schemas/research-record.schema.json",
+  "title": "NEXUS Subtitle Intelligence Research Record",
+  "description": "A public, sanitized, cited and reviewable research finding. It is not an executable runtime rule.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "record_id",
+    "status",
+    "github_issue",
+    "submitted_utc",
+    "researcher",
+    "subject",
+    "finding",
+    "evidence",
+    "validation",
+    "privacy",
+    "decision"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "record_id": { "type": "string", "pattern": "^NXS-R-[0-9]+-[0-9]{2}$", "maxLength": 40 },
+    "status": {
+      "type": "string",
+      "enum": ["intake", "triaged", "reproduced", "accepted", "rejected", "deferred", "implemented"]
+    },
+    "github_issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "url"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "url": { "type": "string", "pattern": "^https://github\\.com/BlackDamage-Plugin/nexus-panel/issues/[0-9]+$", "maxLength": 200 }
+      }
+    },
+    "submitted_utc": { "type": "string", "format": "date-time", "maxLength": 40 },
+    "researcher": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dialect", "category"],
+      "properties": {
+        "dialect": {
+          "type": "string",
+          "enum": ["ass", "ssa", "srt", "webvtt", "microdvd", "subviewer2", "sami", "other"]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "document_structure",
+            "timing_position",
+            "inline_format_control",
+            "style_render_control",
+            "separator_escape",
+            "placeholder_token",
+            "metadata_comment",
+            "karaoke_sync",
+            "drawing_vector",
+            "visible_semantic_annotation",
+            "dialogue_sign",
+            "unknown_candidate"
+          ]
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "token_shape", "context", "proposed_action"],
+      "properties": {
+        "summary": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "token_shape": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "context": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "proposed_action": {
+          "type": "string",
+          "enum": [
+            "opaque_preserve",
+            "semantic_separator",
+            "translatable_text",
+            "special_pipeline",
+            "skip_cue",
+            "preserve_block",
+            "quarantine"
+          ]
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "publisher", "url", "accessed_utc", "version_or_commit", "license_status", "claim_summary"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "publisher": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "url": { "type": "string", "pattern": "^https://", "maxLength": 500 },
+          "accessed_utc": { "type": "string", "format": "date-time", "maxLength": 40 },
+          "version_or_commit": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "license_status": { "type": "string", "enum": ["documented", "unknown", "not_applicable"] },
+          "claim_summary": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["positive_case_ids", "negative_case_ids", "malformed_case_ids", "counterexample_summary", "test_command"],
+      "properties": {
+        "positive_case_ids": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 100 } },
+        "negative_case_ids": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 100 } },
+        "malformed_case_ids": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 100 } },
+        "counterexample_summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "test_command": { "type": "string", "minLength": 1, "maxLength": 300 }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contains_subtitle_text", "contains_personal_data", "contains_credentials", "sample_is_synthetic", "redistribution_status"],
+      "properties": {
+        "contains_subtitle_text": { "const": false },
+        "contains_personal_data": { "const": false },
+        "contains_credentials": { "const": false },
+        "sample_is_synthetic": { "type": "boolean" },
+        "redistribution_status": { "type": "string", "enum": ["documented", "unknown", "not_applicable", "restricted"] }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "reason", "reviewer", "reviewed_utc", "implementation_reference"],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["pending", "accepted", "rejected", "deferred"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "reviewer": { "type": ["string", "null"], "maxLength": 80 },
+        "reviewed_utc": { "type": ["string", "null"], "format": "date-time", "maxLength": 40 },
+        "implementation_reference": { "type": ["string", "null"], "maxLength": 200 }
+      }
+    }
+  }
+}

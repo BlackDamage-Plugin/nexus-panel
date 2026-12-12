@@ -290,10 +290,9 @@ def classify_line(
             clean_text, tag_map, 0.97
         )
 
-    # A15: Oğrenilmış pattern kontrolü (ass_skip_learner adaptif DB)
-    # Sistem önceki dosyalardan öğrendiği pattern'leri burada kontrol eder.
-    # action='skip'    → metin yok / saf kod → direkt skip
-    # action='protect' → kod var ama metin de var → placeholder koru, çevir
+    # A15: Legacy learned patterns are quarantined in ass_skip_learner.
+    # The compatibility hook always returns no learned decision until a
+    # reviewed, versioned candidate-to-rule workflow replaces it.
     if _LEARNER_OK:
         _sl_action, _sl_reason = _sl_check(raw_text, pure_stripped)
         if _sl_action == 'skip':

@@ -497,11 +497,14 @@ class DiagnosticIntegrationTests(unittest.TestCase):
                             done()
                         self.assertTrue(any(c.kwargs.get("type") == "negative"
                                             for c in notify.call_args_list))
-                        browser_and_log = (str(state["log_lines"]) +
-                                           str(js.call_args_list) + str(notify.call_args_list))
-                        self.assertNotIn("PRIVATE-", browser_and_log)
-                        self.assertNotIn("Traceback (most recent call last):", browser_and_log)
-                        self.assertIn("returncode=1", browser_and_log)
+                        browser_calls = str(js.call_args_list)
+                        # Raw worker text is visible live in the DOM, but does not
+                        # enter persisted page history or user-facing notifications.
+                        self.assertIn("PRIVATE-SUBTITLE-SENTENCE-ALPHA", browser_calls)
+                        self.assertIn("Traceback (most recent call last):", browser_calls)
+                        self.assertNotIn("PRIVATE-", str(state["log_lines"]))
+                        self.assertNotIn("PRIVATE-", str(notify.call_args_list))
+                        self.assertIn("returncode=1", str(state["log_lines"]))
             try:
                 asyncio.run(scenario())
             finally:

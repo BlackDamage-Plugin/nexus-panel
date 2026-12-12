@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "record_id": "NXS-R-123-01",
+  "status": "reproduced",
+  "github_issue": {
+    "number": 123,
+    "url": "https://github.com/BlackDamage-Plugin/nexus-panel/issues/123"
+  },
+  "submitted_utc": "2026-12-11T00:00:00Z",
+  "researcher": "github-handle",
+  "subject": {
+    "dialect": "webvtt",
+    "category": "inline_format_control"
+  },
+  "finding": {
+    "summary": "One sentence describing the structural behavior, not subtitle dialogue.",
+    "token_shape": "Synthetic notation or grammar name only; never paste a full cue.",
+    "context": "Where the construct is valid in this dialect.",
+    "proposed_action": "opaque_preserve"
+  },
+  "evidence": [
+    {
+      "title": "Specification or technical reference",
+      "publisher": "Standards body or project",
+      "url": "https://example.org/specification",
+      "accessed_utc": "2026-12-11T00:00:00Z",
+      "version_or_commit": "version, section, release, or commit",
+      "license_status": "documented",
+      "claim_summary": "Short attributed summary of the relevant rule; not a copied subtitle line."
+    }
+  ],
+  "validation": {
+    "positive_case_ids": ["synthetic-vtt-001"],
+    "negative_case_ids": ["synthetic-vtt-002"],
+    "malformed_case_ids": ["synthetic-vtt-003"],
+    "counterexample_summary": "Describe a similar-looking natural-language or malformed case.",
+    "test_command": "python -m pytest tests/test_subtitle_safety.py -q"
+  },
+  "privacy": {
+    "contains_subtitle_text": false,
+    "contains_personal_data": false,
+    "contains_credentials": false,
+    "sample_is_synthetic": true,
+    "redistribution_status": "not_applicable"
+  },
+  "decision": {
+    "outcome": "pending",
+    "reason": "Maintainer decision is required before runtime use.",
+    "reviewer": null,
+    "reviewed_utc": null,
+    "implementation_reference": null
+  }
+}

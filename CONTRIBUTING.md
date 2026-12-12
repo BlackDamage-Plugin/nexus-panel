@@ -58,6 +58,8 @@ Attach a small subtitle snippet if possible (scrub personal data).
 
 ## 🇹🇷 Altyazı Kod Kayıt Sistemi / 🇬🇧 Subtitle Syntax Registry
 
+- Yeni genel format/kod araştırması önce [Subtitle Research Intake issue formu](.github/ISSUE_TEMPLATE/subtitle-research-intake.yml) ile gelir. Ayrıntılı kanıt, karşı-örnek, privacy ve issue→PR→release akışı [`docs/subtitle-intelligence/research/PROTOCOL.md`](docs/subtitle-intelligence/research/PROTOCOL.md) içindedir. Araştırma issue'su tek başına runtime kuralı değildir.
+- Kabul edilmiş, temizlenmiş research JSON kayıtlarını `docs/subtitle-intelligence/research/records/` içine ekleyin; `python tools/validate_subtitle_research_records.py` ile stdlib validator'dan geçirin. Yeni parser/skip/translate behavior yine ayrı code PR, synthetic regression ve review gerektirir.
 - Ortak, çalıştırılabilir olmayan kayıt `data/subtitle_syntax_registry.json` içindedir. Yeni kayıt yalnızca desteklenen formatı, dar kapsamlı bir belirteci ve regresyon testini içerir; uzaktan Python/regex çalıştırılmaz.
 - Uygulamadaki **Altyazı Kodları** sayfasından kullanıcılar yalnızca bu bilgisayarda geçerli özel belirteç ekleyebilir ve altyazı satırı içermeyen bir öneri JSON'u dışa aktarabilir. Dışa aktarılan belirteç adları özel bilgi içerebilir; paylaşmadan önce inceleyin.
 - Katkı için Subtitle Syntax Registry issue şablonunu kullanın. Tam cue, altyazı metni, dosya yolu, seri adı, hesap bilgisi veya API anahtarı göndermeyin. Öneriler test edilip incelenmeden ortak manifestoya alınmaz.

@@ -46,6 +46,129 @@ def test_protect_unknown_and_known_control_spans(text, fragments, reason):
         assert protect_inline(text).rebuild(['TR_' + chunk for chunk in fragments]) != text
 
 
+def test_webvtt_class_markup_stays_opaque_while_caption_text_translates():
+    spy = Spy()
+    source = '<c.japanese>Hello</c> world'
+
+    result = translate_cues(spy, [source], dialect='vtt')
+
+    assert result == ['<c.japanese>TR_Hello</c> TR_world']
+    assert spy.calls == [['Hello', 'world']]
+
+
+def test_explicit_srt_dialogue_that_looks_like_a_format_label_is_still_text():
+    protected = protect_inline('Dialogue: tell me what happened', dialect='srt')
+    assert protected.chunks == ('Dialogue: tell me what happened',)
+    assert protected.reason is None
+
+
+def test_quarantined_w16_ass_extension_candidates_remain_opaque():
+    spy = Spy()
+    source = r'{\xblur2\yblur1}Hello{\f}world'
+
+    result = translate_cues(spy, [source], dialect='ass')
+
+    assert result == [r'{\xblur2\yblur1}TR_Hello{\f}TR_world']
+    assert spy.calls == [['Hello', 'world']]
+
+
+def test_quarantined_unknown_markup_and_webvtt_close_candidates_are_restored():
+    srt_spy = Spy()
+    srt_source = '<whispers>Stay here</whispers>'
+    srt_result = translate_cues(srt_spy, [srt_source], dialect='srt')
+    assert srt_result == ['<whispers>TR_Stay here</whispers>']
+    assert srt_spy.calls == [['Stay here']]
+
+    vtt_spy = Spy()
+    vtt_source = '<c.japanese>Read this</c.japanese>'
+    vtt_result = translate_cues(vtt_spy, [vtt_source], dialect='vtt')
+    assert vtt_result == ['<c.japanese>TR_Read this</c.japanese>']
+    assert vtt_spy.calls == [['Read this']]
+
+
+def test_v4_corpus_angle_signature_stays_opaque_and_out_of_provider_payload():
+    # The v4 catalogue adds this rare angle-delimited form. It is kept as an
+    # opaque span by the existing ASS path, rather than learned as executable syntax.
+    spy = Spy()
+    source = 'Hello <omggg ...>world'
+
+    result = translate_cues(spy, [source], dialect='ass')
+
+    assert result == ['TR_Hello <omggg ...>TR_world']
+    assert spy.calls == [['Hello', 'world']]
+
+
+def test_v5_corpus_ass_extensions_and_extreme_rotation_stay_opaque():
+    # These v5-only high-frequency ASS forms are data values within override
+    # blocks. They are never provider text, regardless of registry membership.
+    spy = Spy()
+    source = r'{\\fnLeckerliOne\\frz900}Hello{\\fnAshley}world'
+
+    result = translate_cues(spy, [source], dialect='ass')
+
+    assert result == [r'{\\fnLeckerliOne\\frz900}TR_Hello{\\fnAshley}TR_world']
+    assert spy.calls == [['Hello', 'world']]
+
+
+@pytest.mark.parametrize('adjacent_text', ['Beautiful', 'Football', 'the next word'])
+def test_corpus_reported_ass_newline_escape_is_not_greedily_absorbed_into_text(adjacent_text):
+    # v2 flags forms like \NBeautiful and \NFootball as rare tokens;
+    # ASS defines only the two-character escape, leaving adjacent dialogue intact.
+    escape = chr(92) + 'N'
+    source = 'First' + escape + adjacent_text
+    protected = protect_inline(source, dialect='ass')
+
+    assert protected.reason is None
+    assert protected.parts == (('text', 'First'), ('opaque', escape),
+                               ('text', adjacent_text))
+    assert protected.chunks == ('First', adjacent_text)
+    assert protected.rebuild(['Birinci', 'Çevrilmiş']) == 'Birinci' + escape + 'Çevrilmiş'
+
+
+
+@pytest.mark.parametrize(('escape', 'tail'), [
+    (r'\N', 'to'), (r'\N', 'the'), (r'\N', 'and'),
+    (r'\N', 'world'), (r'\n', 'you'), (r'\h', 'I'),
+])
+def test_ass_separator_suffix_words_remain_translatable_dialogue(escape, tail):
+    spy = Spy()
+    source = 'Hello' + escape + tail
+
+    result = translate_cues(spy, [source], dialect='ass')
+
+    assert spy.calls == [['Hello', tail]]
+    assert result == ['TR_Hello' + escape + 'TR_' + tail]
+    assert protect_inline(source, dialect='ass').parts == (
+        ('text', 'Hello'), ('opaque', escape), ('text', tail))
+
+
+def test_real_corpus_ass_tag_families_are_opaque_and_restored_in_place():
+    spy = Spy()
+    source = (r'{\an8\pos(320,40)\move(1,2,3,4)\org(5,6)'
+              r'\blur0.6\bord2\xbord1\ybord1\shad2\xshad-1\yshad1'
+              r'\fs42\fscx110\fscy95\fsp1\fnArial\c&H00FF00&'
+              r'\1c&H0000FF&\2c&H000000&\3c&HFFFFFF&\4c&H112233&'
+              r'\alpha&H00&\1a&H00&\fade(0,255,0,100,200,300,400)'
+              r'\t(0,500,\frz10)}Hello{\i1}world{\i0}\Nagain\hfriend')
+    protected = protect_inline(source, dialect='ass')
+    assert protected.reason is None
+    assert protected.chunks == ('Hello', 'world', 'again', 'friend')
+    translations = ['Merhaba', 'dünya', 'tekrar', 'dostum']
+    assert protected.rebuild(translations) == (
+        source.replace('Hello', 'Merhaba').replace('world', 'dünya')
+              .replace('again', 'tekrar').replace('friend', 'dostum'))
+    assert translate_cues(spy, [source], dialect='ass') == [
+        protected.rebuild(['TR_Hello', 'TR_world', 'TR_again', 'TR_friend'])]
+    assert spy.calls == [['Hello', 'world', 'again', 'friend']]
+
+
+def test_sdh_bracket_music_and_parenthetical_cues_are_dialogue_not_markup():
+    spy = Spy()
+    source = '[DOOR SLAMS] ♪ I am here ♫ (whispering)'
+    assert translate_cues(spy, [source], dialect='srt') == ['TR_' + source]
+    assert spy.calls == [[source]]
+
+
 def test_no_ass_or_internal_markers_reach_any_translator():
     spy = Spy()
     source = (r'{\an7\pos(160,300)\fade(0,255,0,100,200,800,900)}Hello'

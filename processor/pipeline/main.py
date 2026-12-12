@@ -14,7 +14,7 @@ from subtitle_safety import (protect_inline as _protect_inline,
                              control_spans as _control_spans,
                              visible_text as _visible_text)
 from subtitle_document import (SubtitleDocumentError,
-                               translate_document as _translate_document)
+                               DOCUMENT_ADAPTERS as _DOCUMENT_ADAPTERS)
 from ass_lossless_writer import save_ass_keeping_source as _save_ass_keeping_source
 from provider_guard import ProviderHalt, require_translator
 from nexus_diagnostics import record
@@ -124,21 +124,24 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         output_path = filepath
     
     try:
-        if prefs.get('translate', True):
-            require_translator(translator)
         _input_ext = os.path.splitext(filepath)[1].lower()
-        if _input_ext not in ('.ass', '.ssa', '.srt', '.vtt'):
+        supported_exts = {'.ass', '.ssa', * _DOCUMENT_ADAPTERS}
+        if _input_ext not in supported_exts:
+            print("[NEXUS] Desteklenmeyen biçim reddedildi; provider çağrısı yapılmayacak.")
             return {'success': False, 'error':
                     f'Unsupported subtitle format {_input_ext or "(no extension)"}; '
                     'input was not sent to the translation API'}
-        # Preserve SRT/VTT at the document boundary. The legacy ASS conversion
-        # dropped WebVTT cue settings, NOTE/STYLE/REGION and inline styling.
-        # Cross-format output needs an explicit lossy conversion workflow;
-        # silently writing ASS into a .srt/.vtt file is not acceptable.
-        if os.path.splitext(filepath)[1].lower() in ('.srt', '.vtt'):
+        print(f"[NEXUS] Girdi kabul edildi; biçim rotası={_input_ext}. Kaynak metin loga yazılmaz.")
+        if prefs.get('translate', True):
+            require_translator(translator)
+        # Keep each text subtitle in its source format. Legacy ASS conversion
+        # dropped cue metadata/markup, and TTML/SAMI/LRC have distinct structure.
+        # Cross-format output needs an explicit lossy conversion workflow.
+        if _input_ext in ('.srt', '.vtt', '.sbv', '.sub', '.smi', '.sami',
+                          '.lrc', '.elrc', '.ttml', '.dfxp', '.xml'):
             if time_offset:
                 return {'success': False, 'error':
-                        'SRT/WebVTT safety adapter does not shift timecodes; input untouched'}
+                        'Lossless text subtitle adapters do not shift timecodes; input untouched'}
             if not prefs.get('translate', True):
                 return {'success': False, 'error': 'Document adapter requires translation mode'}
             if translator is None:
@@ -147,10 +150,14 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     nsfw_enabled=prefs.get('nsfw_mode', False),
                     simple_mode=prefs.get('simple_mode', True),
                 )
-            _doc_stats = _translate_document(
+            _document_adapter = _DOCUMENT_ADAPTERS[_input_ext]
+            print("[NEXUS] Belge adaptörü parse/protect aşamasında; zaman ve kontrol span'ları provider dışı kalır.")
+            _doc_stats = _document_adapter(
                 filepath, output_path, translator,
                 require_translation=bool(prefs.get('fail_safe_translation', False)),
             )
+            print(f"[NEXUS] Belge rotası tamamlandı: cues={_doc_stats.get('cues', 0)} "
+                  f"translated={_doc_stats['translated']} skipped={_doc_stats['skipped']}.")
             return {'success': True, 'translated': _doc_stats['translated'],
                     'skipped': _doc_stats['skipped'], 'details': dict(_doc_stats['reasons'])}
 
@@ -223,7 +230,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 idx_text,
                 format_line_string,
                 encoding_used,
-            ) = build_structured_events_pysubs2(filepath, font_size_mode, custom_font_size)
+            ) = build_structured_events_pysubs2(
+                filepath, font_size_mode, custom_font_size,
+                repair_mojibake=False,
+            )
             _using_pysubs2 = True
 
             # Do not collapse karaoke here. That operation removes timing
@@ -276,6 +286,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 dry_run=True,
             )
             _source_signatures = _preflight['source_signatures']
+            print("[NEXUS] ASS/SSA kaynak-event preflight geçti; format alanları ve zamanlar sabit.")
         except Exception as _preflight_error:
             record("worker_error", stage="translation", exc=_preflight_error)
             return {'success': False,
@@ -352,9 +363,24 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         # Source rows and parsed events have already been aligned by preflight.
         _event_source = _pysubs2_parts_list
 
+        _mojibake_review_ids = getattr(
+            _ass_reader, 'mojibake_candidate_event_ids', set())
         for _ev_item in _event_source:
             parts    = _ev_item['parts']
             line     = _ev_item['line']
+            _event_obj = _ev_item.get('_ev')
+            if _event_obj is not None and id(_event_obj) in _mojibake_review_ids:
+                # Keep the exact source text in the document. An automatic
+                # mojibake repair can change user content, so only this cue is
+                # skipped for human review; other lossless cues may proceed.
+                structured_events.append({
+                    'line': line, 'parts': parts,
+                    'text': parts[9] if len(parts) > 9 else '',
+                    'type': 'dialogue', 'skip_translation': True,
+                    'reason': 'mojibake_review_required',
+                    '_pysubs2_ev': _event_obj,
+                })
+                continue
             # Comment satirlari — akilli filtre:
             # lead-in / lead-out / efekt Comment'leri gec, ama
             # actor='' ve Ingilizce metin iceren "referans" Comment'leri cevir

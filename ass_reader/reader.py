@@ -188,9 +188,14 @@ class ASSFileReader:
         reader.save("output.tr.ass")
     """
 
-    def __init__(self, filepath: str, encoding: str = 'utf-8-sig'):
+    def __init__(self, filepath: str, encoding: str = 'utf-8-sig', *,
+                 repair_mojibake: bool = True):
         self.filepath = filepath
         self.encoding = encoding
+        self.repair_mojibake = bool(repair_mojibake)
+        # Event identities whose text would change under ftfy. Lossless
+        # translation can skip these cues without mutating the parsed source.
+        self.mojibake_candidate_event_ids: set[int] = set()
         self._subs: Optional['pysubs2.SSAFile'] = None
         self.events: list[dict] = []
         self.styles: dict = {}
@@ -259,8 +264,10 @@ class ASSFileReader:
                 original = ev.text or ''
                 fixed = _ftfy.fix_text(original)
                 if fixed != original:
-                    ev.text = fixed
-                    _ftfy_fixed += 1
+                    self.mojibake_candidate_event_ids.add(id(ev))
+                    if self.repair_mojibake:
+                        ev.text = fixed
+                        _ftfy_fixed += 1
             if _ftfy_fixed > 0:
                 print(f"   [ftfy] {_ftfy_fixed} event'te mojibake onarıldı")
 

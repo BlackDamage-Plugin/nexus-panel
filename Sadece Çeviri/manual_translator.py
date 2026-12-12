@@ -562,14 +562,14 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             '*.vtt',                   # WebVTT (web/streaming)
             '*.sub',                   # MicroDVD / SubViewer
             '*.sbv',                   # YouTube altyazı
-            '*.ttml', '*.dfxp',        # Timed Text (Netflix/Amazon)
-            '*.lrc',                   # LRC (müzik/karaoke)
+            '*.ttml', '*.dfxp', '*.xml',  # Timed Text / validated TTML XML
+            '*.lrc', '*.elrc',         # LRC / Enhanced LRC (karaoke word timing)
             '*.cap',                   # NiCom / çeşitli
             '*.smi', '*.sami',         # SAMI (Microsoft)
             '*.stl',                   # EBU STL (yayın)
             '*.rt',                    # RealText
             # ── Video (Gömülü Track) ──────────────────────────────
-            '*.mkv', '*.mp4', '*.avi', '*.webm',
+            '*.mkv', '*.mp4', '*.avi', '*.webm', '*.mov', '*.m4v', '*.ts', '*.m2ts',
         ]
         
         safe_path = glob.escape(path)
@@ -674,7 +674,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
         name = os.path.basename(filepath).lower()
         return any(name.startswith(p) for p in BONUS_PREFIXES)
 
-    video_exts = ('.mkv', '.mp4', '.avi', '.webm')
+    video_exts = ('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v', '.mov', '.ts')
     bonus_skipped = [t for t in targets if t.lower().endswith(video_exts) and _is_bonus(t)]
     if bonus_skipped:
         targets = [t for t in targets if t not in bonus_skipped]
@@ -932,7 +932,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                     _media_meta = identify_from_file(filepath, None)
                 if _media_meta:
                     # Video dosyasıysa kalite skoru atlansın (MKV/MP4 binary dosyasını text okuma!)
-                    _is_video_src = filepath.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
+                    _is_video_src = filepath.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v', '.mov', '.ts'))
                     if not _is_video_src:
                         _qscore = score_subtitle_file(filepath)
                         print(f"{Fore.CYAN}   [Kalite] Kaynak skor: {_qscore['label']} ({_qscore['score']}/100)"
@@ -984,7 +984,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                             elif _pending_meta:
                                 try:
                                     from media_identifier import build_translation_context as _btc_ov
-                                    _is_video_src2 = filepath.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
+                                    _is_video_src2 = filepath.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v', '.mov', '.ts'))
                                     _ctx_fp2 = None if _is_video_src2 else filepath
                                     _pending_ctx = _btc_ov(_pending_meta, source_filepath=_ctx_fp2)
                                 except Exception:
@@ -1005,7 +1005,7 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             # ────────────────────────────────────────────────────────────────
 
             # ── ViBEO: ÇOK TRACK Lİ AKIŞ ────────────────────────────────────────
-            is_video = filepath.lower().endswith(('.mkv', '.mp4', '.avi', '.webm'))
+            is_video = filepath.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v', '.mov', '.ts'))
             _original_video_path = filepath if is_video else None  # Sidecar için sakla
             _ref_lines         = None     # dual-source için referans satırlar
             _ref_lang          = "Japanese"
@@ -1106,7 +1106,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                 target_ext = ext.lower()
             else:
                 target_ext = f'.{output_format}'
-            if ext.lower() in ('.ass', '.ssa', '.srt', '.vtt') and target_ext != ext.lower():
+            if ext.lower() in ('.ass', '.ssa', '.srt', '.vtt', '.sbv', '.sub',
+                                '.smi', '.sami', '.lrc', '.elrc', '.ttml', '.dfxp', '.xml') and target_ext != ext.lower():
                 # Cross-format export silently loses styling/notes/regions;
                 # always keep the primary translated subtitle in its source
                 # format. The ASS pipeline's explicit ALL exports remain
@@ -2248,7 +2249,7 @@ def main():
                 if not path:
                     path = filedialog.askopenfilename(
                         title="Çevrilecek Dosyayı Seç",
-                        filetypes=[("Altyazı/Video", "*.ass *.ssa *.srt *.vtt *.mkv *.mp4 *.avi *.webm"), ("Tümü", "*.*")]
+                        filetypes=[("Altyazı/Video", "*.ass *.ssa *.srt *.vtt *.sbv *.sub *.smi *.sami *.lrc *.elrc *.ttml *.dfxp *.xml *.cap *.stl *.rt *.mkv *.mp4 *.avi *.webm *.mov *.m4v *.ts *.m2ts"), ("Tümü", "*.*")]
                     )
                 _root.destroy()
             except Exception:

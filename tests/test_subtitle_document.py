@@ -87,6 +87,18 @@ def test_srt_legacy_turkish_cp1254_decodes_without_mojibake(tmp_path):
     assert source.read_bytes() == original
 
 
+def test_srt_cp1252_is_used_when_cp1254_is_invalid(tmp_path):
+    source = tmp_path / 'legacy-cp1252.srt'
+    target = tmp_path / 'translated.srt'
+    original = '1\n00:00:01,000 --> 00:00:02,000\nŽlutý živel\n'.encode('cp1252')
+    source.write_bytes(original)
+    spy = CapturingTranslator(lambda _fragments: ['Žlutý result'])
+    translate_document(str(source), str(target), spy)
+    assert spy.calls == [['Žlutý živel']]
+    assert target.read_bytes().decode('cp1252').endswith('Žlutý result\n')
+    assert source.read_bytes() == original
+
+
 def test_srt_nonrepresentable_output_upgrades_to_utf8_bom(tmp_path):
     source = tmp_path / 'legacy.srt'
     target = tmp_path / 'translated.srt'
@@ -96,6 +108,22 @@ def test_srt_nonrepresentable_output_upgrades_to_utf8_bom(tmp_path):
     assert target.read_bytes().startswith(b'\xef\xbb\xbf')
     assert '🎬 Işık geri geldi.' in target.read_text(encoding='utf-8-sig')
     assert info['reasons']['upgraded source encoding to UTF-8'] == 1
+
+
+def test_srt_parser_recovers_blank_lines_between_every_record_row(tmp_path):
+    source = tmp_path / 'irregular.srt'
+    target = tmp_path / 'translated.srt'
+    original = ('1\n\n00:00:01,000 --> 00:00:02,000\n\nHello there\n\n\n'
+                '2\n\n00:00:02,000 --> 00:00:03,000\n\nGoodbye\n\n\n')
+    source.write_text(original, encoding='utf-8')
+    spy = CapturingTranslator()
+
+    stats = translate_document(str(source), str(target), spy)
+
+    assert stats['cues'] == 2 and stats['translated'] == 2
+    assert spy.calls == [['Hello there', 'Goodbye']]
+    assert target.read_text(encoding='utf-8') == original.replace(
+        'Hello there', 'TR_Hello there').replace('Goodbye', 'TR_Goodbye')
 
 
 def test_failed_alignment_and_malformed_cue_are_not_modified(tmp_path):

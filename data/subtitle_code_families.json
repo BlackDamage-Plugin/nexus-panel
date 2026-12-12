@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "registry_version": 1,
+  "evidence_baseline": {
+    "dataset": "V10",
+    "checked_subtitle_files": 30367,
+    "pattern_rows": 127825,
+    "observed_occurrences": 178701146,
+    "source_artifact": "google_drive/NEXUS_PATTERN_CATALOG_FINAL_30367files_v10.jsonl",
+    "manifest_artifact": "google_drive/NEXUS_CHECKED_MANIFEST_FINAL_30367_v10.jsonl",
+    "derived_inventory": "google_drive/NEXUS_CODE_INVENTORY_FINAL_V10.jsonl",
+    "derived_inventory_sha256": "17b5a7854c507e7c06d5ea53a13d7107d63e6f1e1383d342067b27f83f67047c",
+    "limitations": "Scanner-derived observations; not independent proof of exhaustive syntax extraction or correct pattern classification."
+  },
+  "runtime_families": [
+    {
+      "id": "ass.event_record",
+      "format": "ass_ssa",
+      "description": "Dialogue/Comment event prefix, declared Format fields, and final Text field boundary.",
+      "translation_action": "translate_text_field_only",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "processor.pipeline.main.process_and_replace_subtitle"
+    },
+    {
+      "id": "ass.override_block",
+      "format": "ass_ssa",
+      "description": "Balanced brace-delimited override block; preserve the complete source block including unknown tags and arguments.",
+      "translation_action": "opaque_preserve",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline"
+    },
+    {
+      "id": "ass.text_escape",
+      "format": "ass_ssa",
+      "description": "ASS line/hard-space escapes \\N, \\n, and \\h; distinguish the two-character escape from following dialogue text.",
+      "translation_action": "preserve_separator_and_translate_adjacent_text",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline"
+    },
+    {
+      "id": "ass.drawing_mode",
+      "format": "ass_ssa",
+      "description": "\\p drawing mode and vector drawing payloads.",
+      "translation_action": "preserve_cue_fail_closed",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline"
+    },
+    {
+      "id": "ass.karaoke_timing",
+      "format": "ass_ssa",
+      "description": "\\k, \\K, \\kf, \\ko, and \\kt timing controls; no timing rewrite without a dedicated rebuilder.",
+      "translation_action": "preserve_cue_fail_closed",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline"
+    },
+    {
+      "id": "ass.position_animation_clip_style",
+      "format": "ass_ssa",
+      "description": "Position, transform, clip, font, color, alpha, border, shadow, rotation, and style tags within override blocks.",
+      "translation_action": "opaque_preserve",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline"
+    },
+    {
+      "id": "srt.vtt.sbv.cue_structure",
+      "format": "srt_vtt_sbv",
+      "description": "Cue IDs, timestamps, settings, separators, and document boundaries.",
+      "translation_action": "preserve_document_structure_translate_payload_only",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_document.translate_document"
+    },
+    {
+      "id": "inline.markup_entities",
+      "format": "srt_vtt_ass",
+      "description": "Recognized inline tags, entities, comments, and source-positioned markup; unknown/malformed shapes fail closed.",
+      "translation_action": "opaque_preserve_or_fail_closed",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline"
+    },
+    {
+      "id": "sami.xml_structure",
+      "format": "sami",
+      "description": "SAMI tags, attributes, sync timing, and text-node boundaries.",
+      "translation_action": "preserve_markup_translate_allowed_text_nodes",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_document.translate_sami_document"
+    },
+    {
+      "id": "ttml.xml_timing_structure",
+      "format": "ttml_dfxp_xml",
+      "description": "XML elements/attributes, timing, regions, styles, namespaces, and validated text nodes.",
+      "translation_action": "preserve_markup_translate_allowed_text_nodes",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_document.translate_ttml_document"
+    },
+    {
+      "id": "microdvd.frame_controls",
+      "format": "microdvd",
+      "description": "Frame ranges, formatting controls, and pipe line separators.",
+      "translation_action": "preserve_controls_translate_payload_segments",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_document.translate_microdvd_document"
+    },
+    {
+      "id": "subviewer2.timing_controls",
+      "format": "subviewer2",
+      "description": "Information/subtitle headers, time ranges, and [br] separators.",
+      "translation_action": "preserve_controls_translate_payload_segments",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_document.translate_subviewer2_document"
+    },
+    {
+      "id": "lrc.elrc.timing",
+      "format": "lrc_elrc",
+      "description": "Line, word, and phoneme timestamps and metadata tags.",
+      "translation_action": "preserve_timing_translate_approved_lyric_text",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_document.translate_lrc_document"
+    },
+    {
+      "id": "content.music_symbols",
+      "format": "multiple",
+      "description": "Music-note glyphs are content cues, not structural syntax by themselves.",
+      "translation_action": "content_policy_not_code_protection",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_document.translate_document"
+    },
+    {
+      "id": "unknown_or_ambiguous_candidate",
+      "format": "multiple",
+      "description": "Unreviewed code-shaped observations, malformed syntax, and unsupported dialects.",
+      "translation_action": "preserve_in_recognized_container_or_fail_closed_outside",
+      "runtime_status": "generic_protection_not_promoted_as_specific_rule",
+      "runtime_entrypoint": "subtitle_safety.protect_inline"
+    },
+    {
+      "id": "broadcast_binary_or_unimplemented",
+      "format": "scc_stl_pac_itt_mpl_tmp",
+      "description": "Broadcast/binary formats without a verified lossless same-format parser.",
+      "translation_action": "reject_translation_preserve_source",
+      "runtime_status": "not_supported",
+      "runtime_entrypoint": "processor.pipeline.main.process_and_replace_subtitle"
+    }
+  ],
+  "corpus_observation_policy": {
+    "unknown_or_rare_ass_token": "candidate_only_until_tag-root and adjacent-text collision analysis; never create a literal runtime rule from the full observed string",
+    "angle_tag": "candidate unless valid lexical tag and supported format context; dialogue-like and malformed examples remain review candidates",
+    "runtime_promotion": "Only reviewed family-level grammar and tested parser behavior may affect translation. Per-corpus signatures stay evidence, not executable instructions."
+  }
+}

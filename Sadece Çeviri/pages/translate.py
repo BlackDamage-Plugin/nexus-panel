@@ -43,6 +43,21 @@ def build_translate():
         if _q:
             _q.put(msg)
 
+    # Show the child's combined stdout/stderr by default. The readable view
+    # removes ANSI color/control sequences only; text is not redacted or clipped.
+    # Raw output is live-DOM-only, not persisted in page history or diagnostics.
+    state.setdefault("show_worker_output", True)
+    def _worker_output_for_display(raw):
+        import re as _re
+        line = str(raw)
+        line = _re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)
+        return line.replace("\x00", "�")
+
+    def _queue_worker_raw(raw):
+        q = state.get("log_q")
+        if q is not None and state.get("show_worker_output"):
+            q.put(("worker_raw", str(raw)))
+
     # ── Quasar ve özel bileşenler — tema renkleriyle uyumlu CSS ────────────────
     ui.add_head_html("""<style>
     /* ── Dropdown menu ── */
@@ -110,7 +125,8 @@ def build_translate():
                     r = tk.Tk(); r.withdraw(); r.attributes("-topmost", True)
                     p = filedialog.askopenfilenames(title="Dosya Seç", filetypes=[
                         ("Tüm Desteklenenler","*.ass *.srt *.mkv *.mp4 *.avi *.mov *.wmv *.ts *.m2ts *.flv *.webm *.m4v"),
-                        ("Altyazı","*.ass *.srt"),("Video","*.mkv *.mp4 *.avi *.mov"),("Tüm","*.*")
+                        ("Altyazı","*.ass *.ssa *.srt *.vtt *.sbv *.sub *.smi *.sami *.lrc *.elrc *.ttml *.dfxp *.xml *.cap *.stl *.rt"),
+                        ("Video","*.mkv *.mp4 *.avi *.mov"),("Tüm","*.*")
                     ]); r.destroy()
                     if p:
                         joined = p[0] if len(p) == 1 else ";".join(p)
@@ -137,7 +153,7 @@ def build_translate():
         _ol_orange  = "#f59e0b"
 
         PROVIDER_UI = [
-            {"id": "openrouter",      "icon": "🌐", "label": "OpenRouter",     "color": _or_blue,   "desc": "Ücretsiz/ücretli modeller"},
+            {"id": "openrouter",      "icon": "🌐", "label": "OpenRouter",     "color": _or_blue,   "desc": "Ücretsiz / ücretli keyler"},
             {"id": "antigravity",     "icon": "⚡", "label": "Antigravity",    "color": _ag_magenta, "desc": "Yerel proxy · canlı katalog"},
             {"id": "google",          "icon": "🔷", "label": "Google Gemini",  "color": _gg_blue,   "desc": "AI Studio (Gemini API)"},
             {"id": "openai_compatible","icon": "🧩", "label": "OpenAI Uyumlu", "color": _oa_green,  "desc": "Özel endpoint / tüm API'ler"},
@@ -336,7 +352,7 @@ def build_translate():
             # wire clicks
             for _meta in PROVIDER_UI:
                 _pid = _meta["id"]
-                async def _mk_click(e, p=_pid):
+                async def _mk_click(e=None, p=_pid):
                     await _switch_provider(p)
                 _prov_cards[_pid].on("click", _mk_click)
 
@@ -710,17 +726,25 @@ def build_translate():
                             label = value
                         provider = _active_prov[0]
                         options = _catalogs.get(provider, ())
-                        # with dict options NiceGUI may emit the key as value
-                        if value not in options:
-                            # try to resolve by display name
-                            match = None
-                            for mid in options:
-                                if display_model_name(mid) == label or mid == label:
-                                    match = mid
-                                    break
-                            if match:
-                                model_sel.set_value(match)
+                        # NiceGUI can report a stale option index/value after
+                        # provider switches. When it supplies a label, resolve
+                        # against the active provider's current catalog instead
+                        # of trusting the stale value (which may still be valid).
+                        if isinstance(event_args, dict) and label is not None:
+                            match = next((mid for mid in options
+                                          if display_model_name(mid) == label or mid == label), None)
+                            if match is None:
+                                model_sel.set_value(preferred_model(
+                                    provider, options, prefs, load_trans_cfg()))
+                                return
+                            value = match
+                            model_sel.set_value(match)
+                        elif value not in options:
+                            match = next((mid for mid in options
+                                          if display_model_name(mid) == label or mid == label), None)
+                            if match is not None:
                                 value = match
+                                model_sel.set_value(match)
                         if value not in options:
                             if value is not None:
                                 model_sel.set_value(preferred_model(
@@ -1138,6 +1162,17 @@ def build_translate():
 
         # ── 7. CANLI LOG ──────────────────────────────────────────────────────────
         import html as _html_mod, json as _json_mod
+        with ui.element("div").style("display:flex;align-items:center;gap:12px;flex-wrap:wrap"):
+            _raw_output_switch = ui.switch(
+                "Canlı işçi stdout/stderr çıktısını göster",
+                value=bool(state.get("show_worker_output", True)),
+            )
+            _raw_output_switch.on_value_change(
+                lambda e: state.__setitem__("show_worker_output", bool(e.value)))
+            ui.label(
+                "stdout/stderr birleşik; ANSI renk kodları kaldırılır, metin maskelenmez. "
+                "Canlı görünüm son 5.000 satırı tutar; yollar/anahtarlar görünebilir."
+            ).style("font-size:10px;color:#fbbf24")
         _existing = state.get("log_lines", [])
         _init_text = "\n".join(_existing[-500:]) if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]"
         _init_html = _html_mod.escape(_init_text)
@@ -1149,7 +1184,7 @@ def build_translate():
             f'<span style="width:10px;height:10px;border-radius:50%;background:#ef4444;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#10b981;flex-shrink:0"></span>'
-            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 iş durumu — güvenli özet (ham çıktı gizli)</span>'
+            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 birleşik işçi çıktısı — canlı, maskesiz; son 5.000 satır</span>'
             f'<span style="font-size:10px;color:#374151;margin-left:auto">(metin seç → CTRL+C)</span>'
             f'<button id="nx-autoscroll-btn" '
             f'title="Otomatik kaydırmayı aç/kapat" '
@@ -1210,7 +1245,7 @@ def build_translate():
                 "if(!p||!w)return;"
                 "p.textContent+=(p.textContent?'\\n':'')+t;"
                 "var l=p.textContent.split('\\n');"
-                "if(l.length>520){p.textContent=l.slice(l.length-500).join('\\n');}"
+                "if(l.length>5020){p.textContent=l.slice(l.length-5000).join('\\n');}"
                 "if(window.nxAutoScroll !== false) w.scrollTop=w.scrollHeight;"
                 "};"
                 "var w=document.getElementById('nx-log-wrap');if(w)w.scrollTop=w.scrollHeight;"
@@ -1222,17 +1257,28 @@ def build_translate():
             q = state.get("log_q")
             if not q: return
             batch = []
+            display_batch = []
             try:
-                for _ in range(200):
+                for _ in range(1000):
                     raw = q.get_nowait()
+                    if (isinstance(raw, tuple) and len(raw) == 2 and
+                            raw[0] == "worker_raw"):
+                        if state.get("show_worker_output"):
+                            shown = _worker_output_for_display(raw[1])
+                            display_batch.append("[İŞÇİ HAM] " + shown)
+                        continue  # Raw output is DOM-only; never store it in page history.
                     line = public_page_status_line(raw)
-                    if line: batch.append(line)
+                    if line:
+                        batch.append(line)
+                        display_batch.append(line)
             except Exception: pass
+            if display_batch:
+                ui.run_javascript(
+                    f"if(window.nxLogPush) window.nxLogPush({_j.dumps(chr(10).join(display_batch))})")
             if batch:
                 ll = state.setdefault("log_lines", [])
                 ll.extend(batch)
                 if len(ll) > 800: del ll[:len(ll)-800]
-                ui.run_javascript(f"if(window.nxLogPush) window.nxLogPush({_j.dumps(chr(10).join(batch))})")
 
                 # ── Ses tetikleyici — log pattern → NexusSound ──────────────
                 _sound_js = None
@@ -1331,15 +1377,17 @@ def build_translate():
                                 buf += chunk
                                 while b"\n" in buf:
                                     lb, buf = buf.split(b"\n", 1)
-                                    ls = _ansi2.sub(b"", lb).decode("utf-8", errors="replace").strip()
-                                    if ls:
+                                    ls = _ansi2.sub(b"", lb).decode("utf-8", errors="replace").rstrip("\r")
+                                    _queue_worker_raw(ls)
+                                    if ls.strip():
                                         stream2.feed(ls)
                                         status = public_worker_status_line(ls, "manual")
                                         if status:
                                             state["log_q"].put(status)
                             if buf:
-                                ls = _ansi2.sub(b"", buf).decode("utf-8", errors="replace").strip()
-                                if ls:
+                                ls = _ansi2.sub(b"", buf).decode("utf-8", errors="replace").rstrip("\r")
+                                _queue_worker_raw(ls)
+                                if ls.strip():
                                     stream2.feed(ls)
                                     status = public_worker_status_line(ls, "manual")
                                     if status:
@@ -1457,7 +1505,7 @@ def build_translate():
                     _mt = "unknown"
                 ctx = ""
                 try:
-                    _is_video_src = target_path.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
+                    _is_video_src = target_path.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v', '.mov', '.ts'))
                     ctx = _btc(meta or {}, source_filepath=None if _is_video_src else target_path, media_type=_mt) if meta else ""
                 except Exception:
                     ctx = ""
@@ -1556,7 +1604,7 @@ def build_translate():
                     _mt = "unknown"
                 ctx = ""
                 try:
-                    _is_video_src = target_path.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
+                    _is_video_src = target_path.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v', '.mov', '.ts'))
                     ctx = _btc(meta or {}, source_filepath=None if _is_video_src else target_path, media_type=_mt) if meta else ""
                 except Exception:
                     ctx = ""
@@ -1769,7 +1817,7 @@ def build_translate():
                         from media_identifier import build_translation_context as _btc2
                         fm = _build_filtered_meta()
                         tp = S["target"]
-                        _is_video_src = tp.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v'))
+                        _is_video_src = tp.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v', '.mov', '.ts'))
                         new_ctx = _btc2(fm, source_filepath=None if _is_video_src else tp, media_type=fm.get('type') or S.get('media_type'))
                         ctx_preview.value = new_ctx or ''
                         ui.notify("Bağlam önizlemesi yenilendi.", type="positive", timeout=1500)
@@ -2029,16 +2077,17 @@ def build_translate():
                             while b"\n" in buf:
                                 line_b, buf = buf.split(b"\n", 1)
                                 line_b = _ansi.sub(b"", line_b)
-                                line_s = line_b.decode("utf-8", errors="replace").strip()
-                                line_s = line_s.replace("\x0c", "").replace("\r", "")
-                                if line_s:
+                                line_s = line_b.decode("utf-8", errors="replace").rstrip("\r")
+                                _queue_worker_raw(line_s)
+                                if line_s.strip():
                                     stream.feed(line_s)
                                     status = public_worker_status_line(line_s, "manual")
                                     if status:
                                         state["log_q"].put(status)
                         if buf:
-                            line_s = _ansi.sub(b"", buf).decode("utf-8", errors="replace").strip()
-                            if line_s:
+                            line_s = _ansi.sub(b"", buf).decode("utf-8", errors="replace").rstrip("\r")
+                            _queue_worker_raw(line_s)
+                            if line_s.strip():
                                 stream.feed(line_s)
                                 status = public_worker_status_line(line_s, "manual")
                                 if status:
@@ -2158,6 +2207,7 @@ def build_translate():
             def _reader():
                 try:
                     for raw in proc.stdout:
+                        _queue_worker_raw(raw.rstrip("\r\n"))
                         stream.feed(raw)
                         status = public_worker_status_line(raw, "qa")
                         if status:
