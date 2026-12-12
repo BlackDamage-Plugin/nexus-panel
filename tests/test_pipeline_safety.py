@@ -70,6 +70,31 @@ def _run(tmp_path, texts, spy, monkeypatch, prefs_override=None):
     return source, output, result
 
 
+def test_mojibake_repair_candidate_is_skipped_without_blocking_other_cues(
+        monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    import ass_reader.reader as ass_reader_module
+
+    # Deterministically model a repair candidate without relying on locale or
+    # the ftfy release's heuristics; the production pipeline must not apply it.
+    monkeypatch.setattr(ass_reader_module, '_FTFY_OK', True)
+    monkeypatch.setattr(ass_reader_module, '_ftfy', SimpleNamespace(
+        fix_text=lambda value: value.replace('cafÃ©', 'café')), raising=False)
+    spy = SpyTranslator()
+
+    source, output, result = _run(
+        tmp_path, ['cafÃ©', 'Hello there.'], spy, monkeypatch)
+
+    assert result['skipped'] == 1
+    assert lines(source) == ['cafÃ©', 'Hello there.']
+    translated = lines(output)
+    assert translated[0] == 'cafÃ©'
+    assert translated[1] != 'Hello there.'
+    sent = [chunk for call in spy.calls for chunk in call]
+    assert all('cafÃ©' not in chunk and 'café' not in chunk for chunk in sent)
+    assert any('Hello' in chunk for chunk in sent)
+
+
 def test_ass_pipeline_never_sends_opaque_codes(monkeypatch, tmp_path):
     from subtitle_safety import same_control_spans
     texts = [
@@ -95,6 +120,42 @@ def test_ass_pipeline_never_sends_opaque_codes(monkeypatch, tmp_path):
                      '__T', '__NL__', '__ASSNL__', '⟦SEP⟧', '<font', '<c.'))
     assert any('Come quickly' in chunk for call in spy.calls for chunk in call)
     assert os.path.getsize(source) > 0
+
+
+def test_unbalanced_override_candidate_is_restored_without_provider_call(monkeypatch, tmp_path):
+    source_text = r'{\xblur2}Visible{unfinished'
+    spy = SpyTranslator()
+
+    source, output, result = _run(tmp_path, [source_text], spy, monkeypatch)
+
+    assert lines(source) == [source_text]
+    assert lines(output) == [source_text]
+    assert spy.calls == []
+    assert result['skipped'] >= 1
+
+
+def test_malformed_ass_event_candidate_never_reaches_provider(tmp_path, monkeypatch):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    original = ('[Script Info]\n[Events]\nFormat: Text\n'
+                'Dialogue: code-shaped content\n')
+    source = tmp_path / 'malformed.ass'
+    output = tmp_path / 'malformed-out.ass'
+    source.write_text(original, encoding='utf-8')
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'generate_html_report': False,
+                  'use_fandom_glossary': False, 'qa_rescue_pass': False})
+    spy = SpyTranslator()
+
+    pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(output))
+
+    assert spy.calls == []
+    assert source.read_text(encoding='utf-8') == original
+    if output.exists():
+        assert output.read_text(encoding='utf-8') == original
 
 
 def test_injected_control_or_missing_fragment_keeps_entire_original_cue(monkeypatch, tmp_path):
@@ -134,13 +195,86 @@ def test_srt_vtt_pipeline_entry_keeps_format_and_rejects_cross_format(monkeypatc
     failure = pipeline.process_and_replace_subtitle(
         str(source), prefs, translator=spy, output_path=str(cross))
     assert failure['success'] is False and not cross.exists()
-    unsupported = tmp_path / 'source.ttml'
-    unsupported.write_text('<tt xmlns="http://www.w3.org/ns/ttml">'
-                           '<body><p begin="00:00:01.000">Hello</p></body></tt>')
     before = list(spy.calls)
-    rejected = pipeline.process_and_replace_subtitle(
-        str(unsupported), prefs, translator=spy, output_path=str(tmp_path / 'out.ttml'))
-    assert rejected['success'] is False and spy.calls == before
+    for extension, data in (('.stl', b'\x00EBU-STL binary sample'),
+                            ('.cap', b'caption data'), ('.rt', b'<window>text</window>'),
+                            ('.txt', b'{unclassified-brace-candidate}'),
+                            ('.scc', b'SCC1\n00:00:01:00;9420'),
+                            ('.ytt', b'<?xml version="1.0"?><timedtext format="3"/>')):
+        unsupported = tmp_path / ('source' + extension)
+        unsupported.write_bytes(data)
+        rejected = pipeline.process_and_replace_subtitle(
+            str(unsupported), prefs, translator=spy,
+            output_path=str(tmp_path / ('out' + extension)))
+        assert rejected['success'] is False and spy.calls == before
+        assert not (tmp_path / ('out' + extension)).exists()
+
+
+@pytest.mark.parametrize('extension,source_text,expected_payload', [
+    ('.sub', '{1}{1}23.976\n{10}{20}{y:i}Hello world|again{y:i}\n',
+     '{10}{20}{y:i}'),
+    ('.smi', '<SAMI><BODY><SYNC Start=1><P Class=ENCC><i>Hello world</i></BODY></SAMI>',
+     '<SYNC Start=1><P Class=ENCC><i>'),
+    ('.sami', '<SAMI><BODY><SYNC Start=1><P Class=ENCC>Hello world</P></BODY></SAMI>',
+     '<SYNC Start=1><P Class=ENCC>TR Hello world'),
+    ('.sbv', '0:00:01.000,0:00:02.000\nHello world\n',
+     '0:00:01.000,0:00:02.000\nTR Hello world'),
+    ('.lrc', '[ti:Song]\n[00:12.34]Hello world\n',
+     '[00:12.34]TR Hello world'),
+    ('.ttml', '<tt><body><p begin="1s" end="2s">Hello world</p></body></tt>',
+     '<p begin="1s" end="2s">TR Hello world</p>'),
+    ('.dfxp', '<tt><body><p begin="1s" end="2s">Hello world</p></body></tt>',
+     '<p begin="1s" end="2s">TR Hello world</p>'),
+    ('.xml', '<tt xmlns="http://www.w3.org/ns/ttml"><body>'
+             '<p begin="1s" end="2s">Hello world</p></body></tt>',
+     '<p begin="1s" end="2s">TR Hello world</p>'),
+])
+def test_pipeline_routes_legacy_corpus_formats_through_safe_adapters(
+        tmp_path, extension, source_text, expected_payload):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    source = tmp_path / ('source' + extension)
+    output = tmp_path / ('output' + extension)
+    source.write_text(source_text, encoding='utf-8')
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'force_translate': True,
+                  'use_fandom_glossary': False, 'qa_rescue_pass': False,
+                  'generate_html_report': False, 'fail_safe_translation': False})
+    spy = SpyTranslator(lambda chunks: ['TR ' + chunk for chunk in chunks])
+
+    result = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(output))
+
+    assert result['success'] is True, result
+    assert output.exists() and expected_payload in output.read_text(encoding='utf-8')
+    assert spy.calls and all('\n' not in chunk for call in spy.calls for chunk in call)
+    assert source.read_text(encoding='utf-8') == source_text
+
+
+def test_pipeline_rejects_enhanced_lrc_before_provider_without_alignment(tmp_path):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    source = tmp_path / 'song.elrc'
+    output = tmp_path / 'song-tr.elrc'
+    original = '[00:12.34]<00:12.34>We <00:12.80>made <00:13.10>it!\n'
+    source.write_text(original, encoding='utf-8')
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'force_translate': True,
+                  'use_fandom_glossary': False, 'qa_rescue_pass': False,
+                  'generate_html_report': False, 'fail_safe_translation': False})
+    spy = SpyTranslator()
+
+    result = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(output))
+
+    assert result['success'] is False
+    assert spy.calls == []
+    assert not output.exists()
+    assert source.read_text(encoding='utf-8') == original
 
 
 def test_pipeline_webvtt_fail_safe_keeps_existing_output(tmp_path):

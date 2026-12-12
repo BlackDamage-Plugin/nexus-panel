@@ -778,7 +778,7 @@ if __name__ == "__main__":
         print("Kullanım: python subtitle_tracks.py <video_veya_ass_dosyası>")
         sys.exit(0)
     path = sys.argv[1]
-    if path.lower().endswith(('.mkv', '.mp4', '.avi', '.webm')):
+    if path.lower().endswith(('.mkv', '.mp4', '.avi', '.webm', '.m2ts', '.m4v', '.mov', '.ts')):
         out_dir = os.path.join(os.path.dirname(path), "_tracks_test")
         all_tracks = extract_all_tracks(path, out_dir, verbose=True)
         best_en  = select_best_english(all_tracks)

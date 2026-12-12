@@ -45,6 +45,8 @@ def build_structured_events_pysubs2(
     filepath: str,
     font_size_mode: str = 'preserve',
     custom_font_size: int = 80,
+    *,
+    repair_mojibake: bool = True,
 ) -> tuple:
     """
     subtitle_processor.py ile tam uyumlu event parse.
@@ -62,7 +64,7 @@ def build_structured_events_pysubs2(
     Bu fonksiyon subtitle_processor.py'nin events parsing kısmının
     (satır 1002-1013) tamamen yerini alır.
     """
-    reader = ASSFileReader(filepath)
+    reader = ASSFileReader(filepath, repair_mojibake=repair_mojibake)
     subs   = reader._subs
 
     # Dosya içeriğini ham string olarak al (header/styles/events tekrar parse için)

@@ -27,8 +27,8 @@ body:
     id: file
     attributes:
       label: Altyazı dosyası / Subtitle file
-      description: Format (.ass/.srt/.vtt), satır sayısı, varsa örnek satır (kişisel veriyi temizleyin)
-      placeholder: ".ass, 480 satır, {\\i1}örnek{\\i0}"
+      description: Yalnızca format (.ass/.srt/.vtt) ve satır sayısı. Gerçek altyazı satırı, dosya adı/yolu veya seri adı paylaşmayın; gerekirse sentetik bir örnek kullanın.
+      placeholder: ".ass, yaklaşık 480 satır; sentetik örnek: {\\i1}TEXT{\\i0}"
   - type: input
     id: version
     attributes:

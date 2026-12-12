@@ -25,6 +25,9 @@ jobs:
       - name: Run golden + contract tests
         run: python -m pytest tests/ -q
 
+      - name: Validate sanitized subtitle research records (stdlib only)
+        run: python tools/validate_subtitle_research_records.py
+
       - name: UI import smoke (no window)
         run: |
           pip install "pywebview>=5.0.0"

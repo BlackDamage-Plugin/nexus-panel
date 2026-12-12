@@ -9,8 +9,17 @@
 ## Test / Testing
 
 - [ ] `python -m pytest tests/ -q` **yeşil** / **green**
+- [ ] `python tools/validate_subtitle_research_records.py` **yeşil** / **green**
 - [ ] Davranış değiştiyse `tests/golden/expected/` güncellendi ve gerekçelendirildi
       / Behavior changed: `tests/golden/expected/` updated and justified above
+
+## Research linkage (subtitle syntax / format changes only)
+
+- Research issue: `#____` / N/A
+- Record ID(s): `NXS-R-...` / N/A
+- Source version, date, and license status cited: yes / N/A
+- Synthetic positive, negative, malformed, and false-positive cases: yes / N/A
+- If runtime behavior changes: corpus regression, provider-spy boundary, rollback, and package-data impact addressed: yes / N/A
 
 ## Kontrol listesi / Checklist
 

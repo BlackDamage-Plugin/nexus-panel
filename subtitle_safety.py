@@ -21,6 +21,8 @@ from provider_guard import ProviderHalt
 _PLACEHOLDER = re.compile(r'__(?:[A-Za-z][A-Za-z0-9_]*|T\s*\d+)__|⟦SEP⟧|§§\d+§§|\[(?:SIGN|SONG|SPOILER|CONTEXT)\]')
 _ENTITY = re.compile(r'&(?:#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9_-]*);')
 _ASS_COLOR = re.compile(r'&H[0-9A-Fa-f]{2,8}&?', re.IGNORECASE)
+# Consume only the two-character ASS escape. Adjacent letters remain dialogue (\\Nto),
+# even when a scanner or catalogue previously emitted the whole run as one token.
 _ASS_ESCAPE = re.compile(r'\\[Nnh]')
 _KARAOKE = re.compile(r'\\(?:k(?:f|o)?|K|kt)(?=\d|\b)')
 _DRAWING = re.compile(r'\\p\s*[1-9]\d*(?!\d)')
@@ -116,7 +118,10 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
     from subtitle_syntax_registry import (automatic_marker_at, has_unregistered_marker_candidate,
                                            registered_markers)
     custom_markers = registered_markers(dialect)
-    if (_FILE_CONTROL.search(source) or
+    # Whole-file headers are only meaningful in auto mode. Within an explicit
+    # cue payload, strings such as "Dialogue:", "WEBVTT", or "[Events]" may be
+    # legitimate spoken/sign text and must not be mistaken for file metadata.
+    if ((dialect == 'auto' and _FILE_CONTROL.search(source)) or
             '-->' in source and _CUE_TIME.search(source)):
         return ProtectedText(source, (), 'file-level metadata, not cue text')
     if '\n' in source or '\r' in source:
