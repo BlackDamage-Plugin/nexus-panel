@@ -72,6 +72,16 @@ BATCHES = [
     ('/tmp/scan_retro_f22stl.jsonl', '22_wave5_exotic_broadcast_pro_72subs.zip', 4, False),
     ('/tmp/scan_retro_f24ytt.jsonl', '24_wave5_ytt_imsc_vtt_xml_144subs.zip', 30, False),
     ('/tmp/scan_retro_f27scc.jsonl', '27_w6_vtt_engines_104subs.zip', 1, True),
+    # wave16
+    ('/tmp/scan_w16_batch1.jsonl', '64_w16_ytssubs_en_a_584subs.zip', 584, False),
+    ('/tmp/scan_w16_batch2.jsonl', '64_w16_ytssubs_en_b_675subs.zip', 675, False),
+    ('/tmp/scan_w16_batch3.jsonl', '65_w16_sc_anime_muxes_342subs.zip', 342, False),
+    ('/tmp/scan_w16_batch4.jsonl', '65_w16_sc_boutique_bluray_277subs.zip', 277, False),
+    ('/tmp/scan_w16_batch5.jsonl', '65_w16_sc_niche_platforms_478subs.zip', 478, False),
+    ('/tmp/scan_w16_batch6.jsonl', '66_w16_fresh_movies_os_tsdb_610subs.zip', 610, False),
+    ('/tmp/scan_w16_batch7.jsonl', '66_w16_gestdown_deep_s8_1000subs.zip', 1000, False),
+    ('/tmp/scan_w16_batch8.jsonl', '67_w16_jimaku_fresh_1_800subs.zip', 800, False),
+    ('/tmp/scan_w16_batch9.jsonl', '67_w16_jimaku_fresh_2_800subs.zip', 800, False),
 ]
 
 KIND_DEFAULTS = {
@@ -289,6 +299,7 @@ def main():
     new_rows = {}
     ledger_new = []
     dup_skipped = 0
+    rescan_applied = 0
     rescan_updated = 0
     wave_stats = collections.defaultdict(lambda: {
         'batches': 0, 'rows': 0, 'uniq': 0, 'missing': 0, 'dup_in_batch': 0,
@@ -301,6 +312,8 @@ def main():
             return 'WAVE14'
         if 'w15' in path:
             return 'WAVE15'
+        if 'w16' in path:
+            return 'WAVE16'
         return 'RETRO'
 
     for path, zipname, expected, rescan in BATCHES:
@@ -319,6 +332,9 @@ def main():
                         dup_skipped += 1
                         continue
                     lrow = by_sha[sha]
+                    if lrow['kind_counts'] == row['kind_counts']:
+                        rescan_applied += 1  # already merged in a previous run
+                        continue
                     if lrow['kind_counts']:
                         raise SystemExit(
                             f'rescan row {sha} has base findings {lrow["kind_counts"]}; '
@@ -427,12 +443,16 @@ def main():
         f'{len(final_ledger)}/{len(final_ledger)} rows have source_zip '
         f'({zip_rows} Drive zips incl. synthetic, {e21_rows} E21 Drive files, '
         f'{local_rows} local repo fixtures)')
-    new_man_meta['wave13_14_15_retro_reviewer_records'] = (
+    new_man_meta['reviewer_records'] = (
         'WAVE13_REVIEWER_RECORD.jsonl, WAVE14_REVIEWER_RECORD.jsonl, '
-        'WAVE15_REVIEWER_RECORD.jsonl, RETRO_REVIEWER_RECORD.jsonl')
-    new_man_meta['v11_delta'] = (
+        'WAVE15_REVIEWER_RECORD.jsonl, WAVE16_REVIEWER_RECORD.jsonl, '
+        'RETRO_REVIEWER_RECORD.jsonl')
+    new_man_meta.pop('wave13_14_15_retro_reviewer_records', None)
+    new_man_meta.pop('v11_delta', None)
+    new_man_meta['last_merge_delta'] = (
         f'+{len(ledger_new)} new unique files, +{len(new_rows)} new signatures, '
-        f'{dup_skipped} cross-wave dupes skipped, {rescan_updated} scc rescan rows updated')
+        f'{dup_skipped} rows already in ledger skipped, '
+        f'{rescan_applied} rescan rows already applied, {rescan_updated} rescan rows updated')
     with open(MANIFEST, 'w', encoding='utf-8') as f:
         f.write(json.dumps(new_man_meta, ensure_ascii=False) + '\n')
         for r in final_ledger:
@@ -471,10 +491,10 @@ def main():
     lines.append(f'- Files scanned (unique by SHA256): **{len(final_ledger)}**')
     lines.append(f'- Unique pattern signatures: **{len(final_cat_rows)}**')
     lines.append(f'- Total pattern occurrences: **{total_occ}**')
-    lines.append(f'- v11 delta: +{len(ledger_new)} new unique files '
-                 f'(w13 5125 + w14 7093 + w15 6574 + retro 43 raw, '
+    lines.append(f'- last merge delta: +{len(ledger_new)} new unique files '
+                 f'(raw batch rows {sum(b[2] for b in BATCHES)} across {len(BATCHES)} batches, '
                  f'{dup_skipped} cross-wave dupes skipped), '
-                 f'+{len(new_rows)} new signatures, {rescan_updated} scc rescan rows')
+                 f'+{len(new_rows)} new signatures, {rescan_updated} rescan rows')
     lines.append('')
     lines.append('> Full per-pattern detail (every unique signature) is in `PATTERN_CATALOG_DEDUPED.jsonl`.')
     lines.append('> Per-file ledger (name/hash/lines/format/counts) is in `SCANNED_FILES_LEDGER.jsonl`.')
