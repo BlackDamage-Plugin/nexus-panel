@@ -531,7 +531,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 # OR tile still allows explicit model selection even with AG
                 # preparation fallback off; its catalog is fetched on click.
                 or_btn = next(e for e in container.descendants() if isinstance(e, Html)
-                              and "Ücretsiz / ücretli keyler" in e.content)
+                              and "Ücretsiz/ücretli modeller" in e.content)
                 click = next(l.handler for l in or_btn._event_listeners.values() if l.type == "click")
                 with container:
                     await click()
@@ -628,7 +628,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 ag_btn = next(e for e in elements if isinstance(e, Html) and
                               "Yerel proxy · canlı katalog" in e.content)
                 or_btn = next(e for e in elements if isinstance(e, Html) and
-                              "Ücretsiz / ücretli keyler" in e.content)
+                              "Ücretsiz/ücretli modeller" in e.content)
 
                 def callback(element):
                     return next(l.handler for l in element._event_listeners.values()
@@ -767,7 +767,7 @@ class NiceGUIModelSelectorTests(unittest.TestCase):
                 ag_btn = next(e for e in elements if isinstance(e, Html) and
                               "Yerel proxy · canlı katalog" in e.content)
                 or_btn = next(e for e in elements if isinstance(e, Html) and
-                              "Ücretsiz / ücretli keyler" in e.content)
+                              "Ücretsiz/ücretli modeller" in e.content)
                 refresh = next(e for e in elements if e.tag == "button" and any(
                     isinstance(c, Html) and "Modelleri Yenile" in c.content
                     for c in e.default_slot.children))

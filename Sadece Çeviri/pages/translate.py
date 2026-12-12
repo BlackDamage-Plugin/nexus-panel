@@ -153,7 +153,7 @@ def build_translate():
         _ol_orange  = "#f59e0b"
 
         PROVIDER_UI = [
-            {"id": "openrouter",      "icon": "🌐", "label": "OpenRouter",     "color": _or_blue,   "desc": "Ücretsiz / ücretli keyler"},
+            {"id": "openrouter",      "icon": "🌐", "label": "OpenRouter",     "color": _or_blue,   "desc": "Ücretsiz/ücretli modeller"},
             {"id": "antigravity",     "icon": "⚡", "label": "Antigravity",    "color": _ag_magenta, "desc": "Yerel proxy · canlı katalog"},
             {"id": "google",          "icon": "🔷", "label": "Google Gemini",  "color": _gg_blue,   "desc": "AI Studio (Gemini API)"},
             {"id": "openai_compatible","icon": "🧩", "label": "OpenAI Uyumlu", "color": _oa_green,  "desc": "Özel endpoint / tüm API'ler"},
@@ -726,16 +726,19 @@ def build_translate():
                             label = value
                         provider = _active_prov[0]
                         options = _catalogs.get(provider, ())
-                        # NiceGUI can report a stale option index/value after
-                        # provider switches. When it supplies a label, resolve
-                        # against the active provider's current catalog instead
-                        # of trusting the stale value (which may still be valid).
+                        # NiceGUI may map an event queued for the previous provider to an index in the current list.
+                        # Reject a mismatched stale label before accepting the mapped value.
+                        if isinstance(event_args, dict) and isinstance(event_args.get("value"), int):
+                            if (isinstance(label, str) and label != value and
+                                    display_model_name(str(value or "")) != label):
+                                model_sel.set_value(preferred_model(provider, options, prefs, load_trans_cfg()))
+                                return
+                        # Resolve the event label against the active provider, not a stale option index.
                         if isinstance(event_args, dict) and label is not None:
                             match = next((mid for mid in options
                                           if display_model_name(mid) == label or mid == label), None)
                             if match is None:
-                                model_sel.set_value(preferred_model(
-                                    provider, options, prefs, load_trans_cfg()))
+                                model_sel.set_value(preferred_model(provider, options, prefs, load_trans_cfg()))
                                 return
                             value = match
                             model_sel.set_value(match)
