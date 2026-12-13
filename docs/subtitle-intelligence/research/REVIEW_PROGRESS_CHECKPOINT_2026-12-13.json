@@ -149,7 +149,7 @@
   "follow_up_worktree_delta": {
     "recorded_date_utc": "2026-12-13",
     "branch": "arena/8ce6e569-nexus-panel",
-    "publication_status": "implementation pushed to current branch; evidence record uploaded to Drive; pull request remains open",
+    "publication_status": "implementation and differential scanner evidence pushed to current branch; Drive delta revision updated; PR remains open",
     "implementation_commit": "09380ed",
     "verification_commit": "d6e4130",
     "pull_request": "https://github.com/BlackDamage-Plugin/nexus-panel/pull/16",
@@ -190,7 +190,8 @@
       "No new source corpus/archive was scanned in this delta.",
       "No human line-by-line SRT corpus review or renderer-level validation is claimed.",
       "The change protects inline cue markup; it does not establish completion of all SRT timing, parsing, or corpus-coverage work."
-    ]
+    ],
+    "evidence_update_commit": "d247162"
   },
   "privacy": {
     "contains_raw_subtitle_dialogue": false,
