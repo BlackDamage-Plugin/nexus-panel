@@ -151,7 +151,6 @@
     "branch": "arena/8ce6e569-nexus-panel",
     "publication_status": "implementation pushed to current branch; evidence record uploaded to Drive; pull request remains open",
     "implementation_commit": "09380ed",
-    "evidence_record_commit": "66fecb7",
     "verification_commit": "d6e4130",
     "pull_request": "https://github.com/BlackDamage-Plugin/nexus-panel/pull/16",
     "drive_evidence_record": {
@@ -169,7 +168,8 @@
       "The production pipeline dispatch was exercised end-to-end for .srt: it routes through DOCUMENT_ADAPTERS to translate_document, sends only visible dialogue to translate_batch, restores valid controls, and skips malformed/unknown/unsafe-attribute cues while safe neighboring cues translate.",
       "Scanner/runtime crosswalk fixtures cover known markup, unknown vendor markup, SRT braced-control candidates, and malformed nesting/closures; observed code-like syntax is either opaque-preserved or causes fail-closed protection.",
       "The TTML adapter now uses an explicit XML text-node protection dialect rather than inheriting SRT tag restrictions; legacy TTML regression coverage passes.",
-      "Loose row-separated SRT now treats any malformed arrow-bearing row inside an inferred cue region as an ambiguous timing boundary and skips that region rather than forwarding it as dialogue; regression tests preserve numeric dialogue and prevent following-cue shifts."
+      "Loose row-separated SRT now treats any malformed arrow-bearing row inside an inferred cue region as an ambiguous timing boundary and skips that region rather than forwarding it as dialogue; regression tests preserve numeric dialogue and prevent following-cue shifts.",
+      "The repository qa_smoke.srt fixture was replayed through production dispatch with the deterministic fake: successful output, source unchanged, one bounded provider payload; this is fixture runtime evidence only."
     ],
     "verification": {
       "focused_tests": "148 passed",
@@ -188,8 +188,7 @@
       "No new source corpus/archive was scanned in this delta.",
       "No human line-by-line SRT corpus review or renderer-level validation is claimed.",
       "The change protects inline cue markup; it does not establish completion of all SRT timing, parsing, or corpus-coverage work."
-    ],
-    "verification_commit": "d6e4130"
+    ]
   },
   "privacy": {
     "contains_raw_subtitle_dialogue": false,

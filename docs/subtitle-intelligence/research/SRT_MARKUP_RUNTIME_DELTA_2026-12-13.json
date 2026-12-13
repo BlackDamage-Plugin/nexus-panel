@@ -56,7 +56,8 @@
     "focused_pytest": "148 passed",
     "full_pytest": "362 passed, 69 subtests passed",
     "python_compile": "passed",
-    "git_diff_check": "passed"
+    "git_diff_check": "passed",
+    "runtime_replay": "1 SRT fixture: success; source unchanged; 1 batch / 1 dialogue fragment / 15 UTF-8 bytes"
   },
   "publication": {
     "branch": "arena/8ce6e569-nexus-panel",
@@ -70,5 +71,21 @@
     "No source corpus/archive was rescanned.",
     "No per-file corpus SHA-256 reconciliation or human line-by-line SRT review is claimed.",
     "Renderer-level compatibility and translation quality were not evaluated."
-  ]
+  ],
+  "runtime_replay": {
+    "source_identity": {
+      "path": "tests/fixtures/qa_smoke.srt",
+      "sha256": "146ba9415ce155a98714b0734b8f8b943d37f20ba30669de4ad192c997c8a6ee"
+    },
+    "scope": "single repository SRT smoke fixture; not a corpus replay",
+    "production_dispatch": "processor.pipeline.main.process_and_replace_subtitle -> DOCUMENT_ADAPTERS[.srt] -> subtitle_document.translate_document",
+    "status": "success",
+    "source_unchanged": true,
+    "output_byte_identical": false,
+    "provider": "deterministic fake only; no real provider",
+    "provider_batch_calls": 1,
+    "provider_items": 1,
+    "provider_utf8_bytes": 15,
+    "report_contains_raw_text_or_member_paths": false
+  }
 }
