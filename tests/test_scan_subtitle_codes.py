@@ -97,6 +97,18 @@ class SubtitleCodeScannerTests(unittest.TestCase):
         self.assertTrue(any(x['classification'] == 'translatable_text' for x in report['segments']))
         self.assertTrue(report['partition_complete'])
 
+    def test_srt_inline_timestamp_is_candidate_and_runtime_fails_closed(self):
+        payload = 'Before <00:00:01.000>after'
+        report = scan_bytes(
+            ('1\n00:00:01,000 --> 00:00:02,000\n' + payload + '\n').encode(),
+            'inline-time.srt')['report']
+        self.assertTrue(any(item['kind'] == 'srt_inline_timestamp_candidate' and
+                            item['classification'] == 'candidate_code'
+                            for item in report['findings']))
+        protected = protect_inline(payload, dialect='srt')
+        self.assertEqual(protected.chunks, ())
+        self.assertEqual(protected.reason, 'timed WebVTT cue')
+
     def test_vtt_header_note_cue_settings_and_inline_timestamp(self):
         source = (b'WEBVTT\n\nNOTE timing-looking note\n00:00:01.000 --> 00:00:02.000\nkeep as note\n\n'
                   b'cue-1\n00:00:03.000 --> 00:00:04.000 align:start\n<v Amy>Hello <00:00:03.500>world</v>\n')

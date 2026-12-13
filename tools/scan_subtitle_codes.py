@@ -432,6 +432,17 @@ def _inline_labels(text: str, start: int, end: int, fmt: str,
                       'vtt_inline_timestamp', 'webvtt-inline-timestamp', source_hash, line_no)
                 i = inline_time.end()
                 continue
+        if fmt == 'srt' and ch == '<':
+            # Inline timestamps are specified by WebVTT, not SubRip. Keep a
+            # timestamp-shaped SRT payload visible to reviewers as unresolved
+            # syntax; runtime protection independently rejects the whole cue.
+            inline_time = VTT_INLINE_TIME.match(text, i, end)
+            if inline_time:
+                _push(findings, text, i, inline_time.end(), 'candidate_code',
+                      'srt_inline_timestamp_candidate', 'unresolved-srt-inline-timestamp',
+                      source_hash, line_no)
+                i = inline_time.end()
+                continue
         if ch == '<' and (xml_mode or _looks_markup(text, i, end)):
             stop = _markup_end(text, i)
             if stop is None or stop > end:

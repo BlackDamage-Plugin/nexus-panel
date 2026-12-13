@@ -6,9 +6,9 @@
   "source_hash_identity": "No new real-corpus source file scanned in this delta; do not treat fixture hashes as corpus coverage.",
   "scanner_version_identity": {
     "path": "tools/scan_subtitle_codes.py",
-    "sha256": "3faf9a6a4726dda2d2de05860253cf2ea4e996f305cf14fbcecd094a73a2b845",
+    "sha256": "8ca7452fc735f27d10146b8f06ca80fa10038eb97270f015428555c524f01bfd",
     "scan_performed": false,
-    "reason": "This delta validates known SRT scanner categories against runtime gates using synthetic regression fixtures; no corpus rescanned."
+    "reason": "Scanner classification was updated and regression-tested against one synthetic SRT inline timestamp; no source corpus was scanned."
   },
   "runtime_mechanics": [
     "SRT cue controls and timing remain outside translator payloads through subtitle_document.translate_document.",
@@ -18,22 +18,28 @@
     "Provider-injected markup is rejected during local rebuild.",
     "TTML text nodes use the explicit xml protection dialect and retain legacy XML attributes.",
     "Production processor dispatch for .srt was exercised and confirmed to select DOCUMENT_ADAPTERS[.srt] and the markup-safe document translation route.",
-    "Loose row-separated SRT treats malformed arrow-bearing rows as ambiguous timing boundaries and preserves/skips the inferred region; numeric dialogue and adjacent cue alignment are regression-tested."
+    "Loose row-separated SRT treats malformed arrow-bearing rows as ambiguous timing boundaries and preserves/skips the inferred region; numeric dialogue and adjacent cue alignment are regression-tested.",
+    "WebVTT-style inline timestamp syntax in SRT is recorded as an unresolved scanner candidate (not identified SRT syntax); the SRT runtime rejects the cue as a timed WebVTT cue, preserving it unchanged."
   ],
   "files": [
-    {
-      "path": "subtitle_safety.py",
-      "sha256": "8dc2f825d7cd43c8d9f627e53fb1d24f0b3e0a626c0ddbbb4aec70b75f9f9592",
-      "role": "runtime"
-    },
     {
       "path": "subtitle_document.py",
       "sha256": "33dff8fc16829c62d97e0b3b2fa707af84f9ecb9f1f79fa6ca1c414bd2688937",
       "role": "runtime"
     },
     {
-      "path": "tests/test_subtitle_safety.py",
-      "sha256": "869117359ce46d81f047ea67280f4e156cac81e1c8d63d5a6ce832b7a7c1d90a",
+      "path": "subtitle_safety.py",
+      "sha256": "8dc2f825d7cd43c8d9f627e53fb1d24f0b3e0a626c0ddbbb4aec70b75f9f9592",
+      "role": "runtime"
+    },
+    {
+      "path": "tests/test_pipeline_safety.py",
+      "sha256": "f48b4167f03e7c6dfa82fa58b9ed5e193c6dee260c6793c58fc73a797894d4d7",
+      "role": "regression_test"
+    },
+    {
+      "path": "tests/test_scan_subtitle_codes.py",
+      "sha256": "13fba56c1000bfc15d4194296deedd98cd7bc1e1efe05d5dde863ffc9a2d6cf3",
       "role": "regression_test"
     },
     {
@@ -42,19 +48,19 @@
       "role": "regression_test"
     },
     {
-      "path": "tests/test_scan_subtitle_codes.py",
-      "sha256": "bfd75862cb8528bdb7b1c114974fc2c1d7199734e498ebbb1959b1ceaf0e0d13",
+      "path": "tests/test_subtitle_safety.py",
+      "sha256": "869117359ce46d81f047ea67280f4e156cac81e1c8d63d5a6ce832b7a7c1d90a",
       "role": "regression_test"
     },
     {
-      "path": "tests/test_pipeline_safety.py",
-      "sha256": "f48b4167f03e7c6dfa82fa58b9ed5e193c6dee260c6793c58fc73a797894d4d7",
-      "role": "regression_test"
+      "path": "tools/scan_subtitle_codes.py",
+      "sha256": "8ca7452fc735f27d10146b8f06ca80fa10038eb97270f015428555c524f01bfd",
+      "role": "scanner"
     }
   ],
   "verification": {
-    "focused_pytest": "148 passed",
-    "full_pytest": "362 passed, 69 subtests passed",
+    "focused_pytest": "149 passed",
+    "full_pytest": "363 passed, 69 subtests passed",
     "python_compile": "passed",
     "git_diff_check": "passed",
     "runtime_replay": "1 SRT fixture: success; source unchanged; 1 batch / 1 dialogue fragment / 15 UTF-8 bytes"
@@ -70,7 +76,8 @@
   "evidence_limits": [
     "No source corpus/archive was rescanned.",
     "No per-file corpus SHA-256 reconciliation or human line-by-line SRT review is claimed.",
-    "Renderer-level compatibility and translation quality were not evaluated."
+    "Renderer-level compatibility and translation quality were not evaluated.",
+    "SRT inline timestamps are treated as unresolved syntax; the experiment does not establish a SubRip-standard inline timestamp feature."
   ],
   "runtime_replay": {
     "source_identity": {

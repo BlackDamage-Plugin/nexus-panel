@@ -169,11 +169,12 @@
       "Scanner/runtime crosswalk fixtures cover known markup, unknown vendor markup, SRT braced-control candidates, and malformed nesting/closures; observed code-like syntax is either opaque-preserved or causes fail-closed protection.",
       "The TTML adapter now uses an explicit XML text-node protection dialect rather than inheriting SRT tag restrictions; legacy TTML regression coverage passes.",
       "Loose row-separated SRT now treats any malformed arrow-bearing row inside an inferred cue region as an ambiguous timing boundary and skips that region rather than forwarding it as dialogue; regression tests preserve numeric dialogue and prevent following-cue shifts.",
-      "The repository qa_smoke.srt fixture was replayed through production dispatch with the deterministic fake: successful output, source unchanged, one bounded provider payload; this is fixture runtime evidence only."
+      "The repository qa_smoke.srt fixture was replayed through production dispatch with the deterministic fake: successful output, source unchanged, one bounded provider payload; this is fixture runtime evidence only.",
+      "A WebVTT-shaped inline timestamp inside SRT now receives an explicit unresolved-candidate scanner finding; runtime protection already rejects this cue as a timed WebVTT cue. Added a scanner/runtime regression case; no corpus scan implied."
     ],
     "verification": {
-      "focused_tests": "148 passed",
-      "full_pytest": "362 passed, 69 subtests passed",
+      "focused_tests": "149 passed",
+      "full_pytest": "363 passed, 69 subtests passed",
       "git_diff_check": "passed"
     },
     "evidence_paths": [
@@ -182,7 +183,8 @@
       "tests/test_subtitle_document.py",
       "tests/test_pipeline_safety.py",
       "tests/test_legacy_text_subtitle_documents.py",
-      "tests/test_scan_subtitle_codes.py"
+      "tests/test_scan_subtitle_codes.py",
+      "tools/scan_subtitle_codes.py"
     ],
     "limitations": [
       "No new source corpus/archive was scanned in this delta.",
