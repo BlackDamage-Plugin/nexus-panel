@@ -64,7 +64,7 @@
     "pull_request": "https://github.com/BlackDamage-Plugin/nexus-panel/pull/16",
     "drive_parent_folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx",
     "implementation_commit": "09380ed",
-    "verification_commit": "7289146 (pending this follow-up edge-case commit)"
+    "verification_commit": "d6e4130"
   },
   "evidence_limits": [
     "No source corpus/archive was rescanned.",

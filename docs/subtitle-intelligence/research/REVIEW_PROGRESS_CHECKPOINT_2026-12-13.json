@@ -77,7 +77,10 @@
       "historical_known_family_observations_v1": 108,
       "historical_quarantined_candidates_v1": 18,
       "current_crosswalk_v2": {
-        "resolved_to_existing_opaque_preserve_behavior": ["\\\\xblur", "\\\\yblur"],
+        "resolved_to_existing_opaque_preserve_behavior": [
+          "\\\\xblur",
+          "\\\\yblur"
+        ],
         "remaining_historical_candidates": 16,
         "is_rescan": false
       },
@@ -128,7 +131,10 @@
     {
       "scope_id": "sequential-source-coverage-gap",
       "status": "open_source_records_missing",
-      "available_research_artifacts": ["items 1-15", "items 44-67"],
+      "available_research_artifacts": [
+        "items 1-15",
+        "items 44-67"
+      ],
       "unrepresented_item_range": "16-43",
       "drive_search_result": "No files with ITEM_16 through ITEM_43 in their names were found in the linked source folder search.",
       "next_wave": "No WAVE17/Item68 reviewer record found; do not invent or infer its source batch."
@@ -145,7 +151,7 @@
     "branch": "arena/8ce6e569-nexus-panel",
     "publication_status": "implementation pushed to current branch; evidence record uploaded to Drive; pull request remains open",
     "implementation_commit": "09380ed",
-    "evidence_record_commit": "c74a15a",
+    "evidence_record_commit": "d6e4130",
     "pull_request": "https://github.com/BlackDamage-Plugin/nexus-panel/pull/16",
     "drive_evidence_record": {
       "name": "NEXUS_SRT_MARKUP_RUNTIME_DELTA_2026-12-13.json",
@@ -181,7 +187,8 @@
       "No new source corpus/archive was scanned in this delta.",
       "No human line-by-line SRT corpus review or renderer-level validation is claimed.",
       "The change protects inline cue markup; it does not establish completion of all SRT timing, parsing, or corpus-coverage work."
-    ]
+    ],
+    "verification_commit": "d6e4130"
   },
   "privacy": {
     "contains_raw_subtitle_dialogue": false,
