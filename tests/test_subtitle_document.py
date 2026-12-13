@@ -202,6 +202,53 @@ def test_srt_parser_recovers_blank_lines_between_every_record_row(tmp_path):
         'Hello there', 'TR_Hello there').replace('Goodbye', 'TR_Goodbye')
 
 
+def test_loose_srt_numeric_dialogue_never_shifts_following_cue(tmp_path):
+    source = tmp_path / 'numeric-dialogue.srt'
+    target = tmp_path / 'numeric-dialogue-translated.srt'
+    original = (
+        '1\n\n00:00:01,000 --> 00:00:02,000\n\n'
+        'First spoken line\n\n42\n\n'
+        '2\n\n00:00:02,000 --> 00:00:03,000\n\n'
+        'Second spoken line\n'
+    )
+    source.write_text(original, encoding='utf-8')
+    spy = CapturingTranslator()
+
+    stats = translate_document(str(source), str(target), spy)
+
+    output = target.read_text(encoding='utf-8')
+    assert stats['cues'] == 2 and stats['translated'] == 2
+    assert 'TR_First spoken line\n\n42\n\n2\n' in output
+    assert 'TR_Second spoken line' in output
+    assert spy.calls == [['First spoken line', 'Second spoken line']]
+    assert source.read_text(encoding='utf-8') == original
+
+
+def test_loose_srt_malformed_timing_region_is_unchanged_and_cannot_shift_next_cue(tmp_path):
+    source = tmp_path / 'broken-irregular.srt'
+    target = tmp_path / 'broken-irregular-translated.srt'
+    original = (
+        '1\n\n00:00:01,000 --> 00:00:02,000\n\n'
+        'First safe cue\n\n'
+        '2\n\n00:00:BAD --> 00:00:03,000\n\n'
+        'Malformed cue text\n\n'
+        '3\n\n00:00:03,000 --> 00:00:04,000\n\n'
+        'Last safe cue\n'
+    )
+    source.write_text(original, encoding='utf-8')
+    spy = CapturingTranslator()
+
+    stats = translate_document(str(source), str(target), spy)
+
+    output = target.read_text(encoding='utf-8')
+    assert stats['cues'] == 2 and stats['translated'] == 1 and stats['skipped'] == 1
+    assert 'First safe cue\n\n2\n\n00:00:BAD --> 00:00:03,000' in output
+    assert 'Malformed cue text' in output
+    assert 'TR_Last safe cue' in output
+    assert spy.calls == [['Last safe cue']]
+    assert source.read_text(encoding='utf-8') == original
+
+
 def test_failed_alignment_and_malformed_cue_are_not_modified(tmp_path):
     source = tmp_path / 'original.srt'
     target = tmp_path / 'translated.srt'

@@ -17,7 +17,8 @@
     "Known SRT/WebVTT-style c.class, v and lang markers are handled using bounded grammar; unsupported markup remains unchanged.",
     "Provider-injected markup is rejected during local rebuild.",
     "TTML text nodes use the explicit xml protection dialect and retain legacy XML attributes.",
-    "Production processor dispatch for .srt was exercised and confirmed to select DOCUMENT_ADAPTERS[.srt] and the markup-safe document translation route."
+    "Production processor dispatch for .srt was exercised and confirmed to select DOCUMENT_ADAPTERS[.srt] and the markup-safe document translation route.",
+    "Loose row-separated SRT treats malformed arrow-bearing rows as ambiguous timing boundaries and preserves/skips the inferred region; numeric dialogue and adjacent cue alignment are regression-tested."
   ],
   "files": [
     {
@@ -27,7 +28,7 @@
     },
     {
       "path": "subtitle_document.py",
-      "sha256": "0e5b784f288727ca663cccda426333e723b1eb58e17c50835dde3af89a645e63",
+      "sha256": "33dff8fc16829c62d97e0b3b2fa707af84f9ecb9f1f79fa6ca1c414bd2688937",
       "role": "runtime"
     },
     {
@@ -37,7 +38,7 @@
     },
     {
       "path": "tests/test_subtitle_document.py",
-      "sha256": "3a8bce1e023a4c4343272d2fccce496df2a5941437bedb0d85818fb92b3d349a",
+      "sha256": "863f2cdb38c3d2f190798764730f1b580e1899758a169665a47ee366c5a23d66",
       "role": "regression_test"
     },
     {
@@ -52,8 +53,8 @@
     }
   ],
   "verification": {
-    "focused_pytest": "146 passed",
-    "full_pytest": "360 passed, 69 subtests passed",
+    "focused_pytest": "148 passed",
+    "full_pytest": "362 passed, 69 subtests passed",
     "python_compile": "passed",
     "git_diff_check": "passed"
   },
@@ -62,7 +63,8 @@
     "pushed": true,
     "pull_request": "https://github.com/BlackDamage-Plugin/nexus-panel/pull/16",
     "drive_parent_folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx",
-    "implementation_commit": "09380ed"
+    "implementation_commit": "09380ed",
+    "verification_commit": "7289146 (pending this follow-up edge-case commit)"
   },
   "evidence_limits": [
     "No source corpus/archive was rescanned.",

@@ -161,11 +161,12 @@
       "Valid nested SRT controls, br void tag, quoted > in an allowed attribute, malformed nesting, and provider-injected markup have regression coverage; source controls remain opaque.",
       "The production pipeline dispatch was exercised end-to-end for .srt: it routes through DOCUMENT_ADAPTERS to translate_document, sends only visible dialogue to translate_batch, restores valid controls, and skips malformed/unknown/unsafe-attribute cues while safe neighboring cues translate.",
       "Scanner/runtime crosswalk fixtures cover known markup, unknown vendor markup, SRT braced-control candidates, and malformed nesting/closures; observed code-like syntax is either opaque-preserved or causes fail-closed protection.",
-      "The TTML adapter now uses an explicit XML text-node protection dialect rather than inheriting SRT tag restrictions; legacy TTML regression coverage passes."
+      "The TTML adapter now uses an explicit XML text-node protection dialect rather than inheriting SRT tag restrictions; legacy TTML regression coverage passes.",
+      "Loose row-separated SRT now treats any malformed arrow-bearing row inside an inferred cue region as an ambiguous timing boundary and skips that region rather than forwarding it as dialogue; regression tests preserve numeric dialogue and prevent following-cue shifts."
     ],
     "verification": {
-      "focused_tests": "146 passed",
-      "full_pytest": "360 passed, 69 subtests passed",
+      "focused_tests": "148 passed",
+      "full_pytest": "362 passed, 69 subtests passed",
       "git_diff_check": "passed"
     },
     "evidence_paths": [

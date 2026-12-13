@@ -124,6 +124,16 @@ def _translate_loose_srt_document(source_path: str, target_path: str, translator
             # separators untouched rather than treating it as prior dialogue.
             if lines[prior].strip().isdigit():
                 end = prior
+        if any('-->' in lines[line_idx] and
+               not _SRT_CUE.fullmatch(lines[line_idx].rstrip('\r\n'))
+               for line_idx in range(timing_idx + 1, end)):
+            # In the loose row-separated fallback, a malformed arrow-bearing
+            # row could be a broken cue boundary. Never reinterpret it as
+            # dialogue or let the next valid cue inherit its text.
+            cue_count += 1
+            skipped += 1
+            reasons['malformed cue-like timing row'] += 1
+            continue
         payload_rows = []
         for line_idx in range(timing_idx + 1, end):
             raw = lines[line_idx].rstrip('\r\n')
