@@ -159,19 +159,20 @@
       "SRT/VTT use passive format-specific tag allowlists; SRT font attributes are limited to unique color/face/size attributes, non-void self-closing tags fail closed, and c.class/v/lang annotations use their bounded grammar in both relevant cue paths.",
       "Ruby rt/rp annotation outside a ruby container fails closed for explicit SRT/VTT parsing; nonstandard class-qualified WebVTT closing tags fail closed.",
       "Valid nested SRT controls, br void tag, quoted > in an allowed attribute, malformed nesting, and provider-injected markup have regression coverage; source controls remain opaque.",
-      "The production translate_document SRT path was exercised end-to-end: only visible dialogue fragments reached translate_batch, valid controls were restored, and malformed/unknown/unsafe-attribute cues were skipped while neighboring safe cues translated.",
+      "The production pipeline dispatch was exercised end-to-end for .srt: it routes through DOCUMENT_ADAPTERS to translate_document, sends only visible dialogue to translate_batch, restores valid controls, and skips malformed/unknown/unsafe-attribute cues while safe neighboring cues translate.",
       "Scanner/runtime crosswalk fixtures cover known markup, unknown vendor markup, SRT braced-control candidates, and malformed nesting/closures; observed code-like syntax is either opaque-preserved or causes fail-closed protection.",
       "The TTML adapter now uses an explicit XML text-node protection dialect rather than inheriting SRT tag restrictions; legacy TTML regression coverage passes."
     ],
     "verification": {
-      "focused_tests": "119 passed",
-      "full_pytest": "359 passed, 69 subtests passed",
+      "focused_tests": "146 passed",
+      "full_pytest": "360 passed, 69 subtests passed",
       "git_diff_check": "passed"
     },
     "evidence_paths": [
       "subtitle_safety.py",
       "tests/test_subtitle_safety.py",
       "tests/test_subtitle_document.py",
+      "tests/test_pipeline_safety.py",
       "tests/test_legacy_text_subtitle_documents.py",
       "tests/test_scan_subtitle_codes.py"
     ],
