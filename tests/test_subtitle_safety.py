@@ -57,6 +57,32 @@ def test_protect_unknown_and_known_control_spans(text, fragments, reason):
         assert protect_inline(text).rebuild(['TR_' + chunk for chunk in fragments]) != text
 
 
+def test_v12_unknown_ass_extension_stays_out_of_provider_and_records_aggregate_root():
+    import subtitle_syntax_registry as registry
+
+    spy = Spy()
+    source = r'{\vr40}Hello'
+
+    result = translate_cues(spy, [source], dialect='ass')
+
+    assert spy.calls == [['Hello']]
+    assert result == [r'{\vr40}TR_Hello']
+    assert same_control_spans(source, result[0])
+    candidates = registry.local_ass_tag_candidates()
+    assert any(item['value'] == 'vr' for item in candidates)
+
+
+def test_v12_known_rotation_family_remains_opaque_and_restores_exactly():
+    spy = Spy()
+    source = r'{\fry-10}Hello'
+
+    result = translate_cues(spy, [source], dialect='ass')
+
+    assert spy.calls == [['Hello']]
+    assert result == [r'{\fry-10}TR_Hello']
+    assert same_control_spans(source, result[0])
+
+
 def test_webvtt_class_markup_stays_opaque_while_caption_text_translates():
     spy = Spy()
     source = '<c.japanese>Hello</c> world'

@@ -1,1 +1,178 @@
-{"schema_version":1,"title":"ASS code review no-repeat ledger","raw_subtitle_text_included":false,"member_names_included":false,"policy":{"completion_key":["source file ID/path and hash","disposition hash","relevant runtime fingerprints"],"reopen_only_if":"A key fingerprint changes, a new source manifest adds evidence, or a test/disposition is invalidated. Completed rows otherwise stay closed."},"records":[{"id":"W16_ASS_REGISTER_V1","status":"complete","source":"docs/subtitle-intelligence/research/W16_CODE_SIGNATURE_REGISTER_V1.jsonl","source_sha256":"eae66bf3083ef785d52daad1f214338b257ca4cd44a76346fe1d215efb9e6087","dispositions":"docs/subtitle-intelligence/research/ASS_SIGNATURE_DISPOSITIONS_W16_V1.jsonl","dispositions_sha256":"946957609c562e17f0d10119957915a631e0b839e4b03b022a55c6f70db2a766","reviewed":63,"pending":0,"no_repeat":"Skip unless source, disposition, relevant runtime fingerprint, or evidence changes."},{"id":"V12_ASS_PRIORITY_EXCERPT_V1","status":"complete_for_declared_subset","source_drive_id":"1W1WqDjFxh8lw_0seS2vCMz54O1jvXl2z","source_md5":"71b634873b7384ef3621288df9be12b3","dispositions":"docs/subtitle-intelligence/research/ASS_V12_PRIORITY_DISPOSITIONS_V1.jsonl","dispositions_sha256":"c29a4c8dfaf0e9e619828b6b3077e5a89ca950d17b6eabb392b12851f03d87ba","reviewed":17,"pending":0,"scope":"Visible priority excerpt only, not full V12. Do not repeat unchanged rows."},{"id":"V12_FULL_CATALOG_ASS_REVIEW","status":"in_progress","catalog_drive_id":"1cPWrL73DDC4ozvq8GBIY8z2basTsjtn7","catalog_md5":"296d2504ae44f229f375d987404e4450","catalog_size_bytes":82540622,"manifest_drive_id":"1Nkb7PDe9Sd3lwAtZLd5VyMdONbtmddue","manifest_md5":"0e73a84712fa98c06656c6a420b696d4","all_format_signatures":108917,"ass_reviewed":0,"ass_total":"unknown until validated ASS slice is extracted","cursor":"Acquire/validate ASS-only slice; then review in stable order. Text extraction cap 25MB; do not infer denominator."}],"other_discovered_ass_sources":[{"drive_file_id":"1fPTiJ0T0holNmlYSB6eHez8VyK89wgNr","name":"16_github_vtt_ass_ttml_107subs.zip"},{"drive_file_id":"1LdBzWA04xXwpuU5My_nsMq1o5ku6rKQv","name":"56_w14_gh_ass_vtt_fx_720subs.zip"},{"drive_folder_id":"1v1V1Q1ahwApY_ZbvFnEnwJQtwLt6FdaF","name":"18_wave4_torrent_fansub_ass"},{"drive_folder_id":"1uzUcii2rrLkOiirRwnp86R3qCwAT_djd","name":"35_raw_en_hq_anime_ass_mega"},{"drive_folder_id":"1doAZbaBtGOVZ_ttL8M6WyL-KjbfBsZT8","name":"38_raw_en_hq_anime_ass_super"}],"runtime_fingerprints":{"subtitle_safety.py":"04723830e55154070839875fcefccc97c1976a6ebb5cc1177bcda298e280b9f6","subtitle_syntax_registry.py":"95c6e33ea8c7790ae0841921580fce36482f87a51a52c32299d39fb8865ffe5d","Sadece Çeviri/pages/subtitle_syntax.py":"2bd4c3be4bbe756a7f74f49ea20b61a732beadc317754cbbf8b92fc48f1f2edb","processor/pipeline/main.py":"84b56d170090c52100510322505dcd680a5d0956c7c018a035c82f5bdb96f750","subtitle_document.py":"ee0d8c5548b24f787b08be04a84e227060bdbeddd04e4645070f166b83bcae4f"},"github":{"branch":"arena/6437e099-nexus-panel","path":"docs/subtitle-intelligence/research/ASS_CODE_IMPLEMENTATION_LEDGER_V1.json"},"drive":{"file_id":"1bnbss1-nbp_VI4ijeNZgIEbkh-TeiQs1","folder_id":"1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx","web_view_link":"https://drive.google.com/file/d/1bnbss1-nbp_VI4ijeNZgIEbkh-TeiQs1/view?usp=drivesdk"}}
+{
+  "schema_version": 1,
+  "title": "ASS code review no-repeat ledger",
+  "raw_subtitle_text_included": false,
+  "member_names_included": false,
+  "policy": {
+    "completion_key": [
+      "source file ID/path and hash",
+      "disposition hash",
+      "relevant runtime fingerprints"
+    ],
+    "reopen_only_if": "A key fingerprint changes, a new source manifest adds evidence, or a test/disposition is invalidated. Completed rows otherwise stay closed."
+  },
+  "records": [
+    {
+      "id": "W16_ASS_REGISTER_V1",
+      "status": "complete",
+      "source": "docs/subtitle-intelligence/research/W16_CODE_SIGNATURE_REGISTER_V1.jsonl",
+      "source_sha256": "eae66bf3083ef785d52daad1f214338b257ca4cd44a76346fe1d215efb9e6087",
+      "dispositions": "docs/subtitle-intelligence/research/ASS_SIGNATURE_DISPOSITIONS_W16_V1.jsonl",
+      "dispositions_sha256": "946957609c562e17f0d10119957915a631e0b839e4b03b022a55c6f70db2a766",
+      "reviewed": 63,
+      "pending": 0,
+      "no_repeat": "Skip unless source, disposition, relevant runtime fingerprint, or evidence changes."
+    },
+    {
+      "id": "V12_ASS_PRIORITY_EXCERPT_V1",
+      "status": "complete_for_declared_subset",
+      "source_drive_id": "1W1WqDjFxh8lw_0seS2vCMz54O1jvXl2z",
+      "source_md5": "71b634873b7384ef3621288df9be12b3",
+      "dispositions": "docs/subtitle-intelligence/research/ASS_V12_PRIORITY_DISPOSITIONS_V1.jsonl",
+      "dispositions_sha256": "c29a4c8dfaf0e9e619828b6b3077e5a89ca950d17b6eabb392b12851f03d87ba",
+      "reviewed": 17,
+      "pending": 0,
+      "scope": "Visible priority excerpt only, not full V12. Do not repeat unchanged rows."
+    },
+    {
+      "id": "V12_FULL_CATALOG_ASS_REVIEW",
+      "status": "in_progress_ordered_catalog_review",
+      "catalog_drive_id": "1cPWrL73DDC4ozvq8GBIY8z2basTsjtn7",
+      "catalog_md5": "296d2504ae44f229f375d987404e4450",
+      "catalog_size_bytes": 82540622,
+      "manifest_drive_id": "1Nkb7PDe9Sd3lwAtZLd5VyMdONbtmddue",
+      "manifest_md5": "0e73a84712fa98c06656c6a420b696d4",
+      "all_format_signatures": 108917,
+      "ass_reviewed": 2,
+      "ass_total": 108065,
+      "cursor": "Next review ordinal 272 in the checked V12 full-catalog worklist; only two new context dispositions are complete. Continue in catalog order; no full-corpus-to-manifest claim.",
+      "catalog_sha256": "eb24baf923879fc20d409543a2f25cc0e223a250017ad9a7b3c8c2c28f948829",
+      "manifest_sha256": "f7ed1e99b1b4af6c4a655f7c28c0f36d79bd22dc60405724bf3acb947163239d",
+      "ass_signature_rows": 108065,
+      "ass_occurrences": 243847230,
+      "manual_context_reviews": 2,
+      "exact_prior_dispositions": 78,
+      "ordered_context_dispositions": "docs/subtitle-intelligence/research/ASS_V12_ORDERED_CONTEXT_DISPOSITIONS_V1.jsonl",
+      "ordered_context_dispositions_sha256": "64d6e37e89ba21f669a4aab4e7954705c3d75a0b7a1fd9c11480b7da641356f2",
+      "full_catalog_worklist": "docs/subtitle-intelligence/research/ASS_V12_FULL_CATALOG_WORKLIST_V1.jsonl.gz",
+      "full_catalog_worklist_sha256": "5a773271078dd382af888eaae2359553a4e93247185efbd1367fb6aa34c045e8",
+      "runtime_replays": [
+        "docs/subtitle-intelligence/research/ASS_V12_FILE15_RUNTIME_REPLAY_V1.jsonl",
+        "docs/subtitle-intelligence/research/ASS_V12_FILE16_RUNTIME_REPLAY_V1.jsonl"
+      ],
+      "reviewed_scope_note": "Only two contextually reviewed signatures so far. 78 exact-pattern W16/V12 excerpt matches are existing dispositions; they are not additional reviews of new signatures. Mapped family rows require batch validation; unknown roots and markup candidates remain pending. Full V12 catalog-to-manifest reconciliation is not established.",
+      "drive_files": {
+        "worklist": "1CQpGE01N4EAK7L4-OQSW5U3CFdk4PAFN",
+        "ordered_context_dispositions": "1ZB0CGVQ1wg5vJFic5pJMwLUsoqcBy2vv",
+        "file15_runtime_replay": "18DzY0ZjxNFos4b03NBegjaIROK_kPh7V",
+        "file16_runtime_replay": "1kVJIvA7z43cQWTE7Ga7SuQb_ZeGMuEMh"
+      }
+    }
+  ],
+  "other_discovered_ass_sources": [
+    {
+      "drive_file_id": "1fPTiJ0T0holNmlYSB6eHez8VyK89wgNr",
+      "name": "16_github_vtt_ass_ttml_107subs.zip"
+    },
+    {
+      "drive_file_id": "1LdBzWA04xXwpuU5My_nsMq1o5ku6rKQv",
+      "name": "56_w14_gh_ass_vtt_fx_720subs.zip"
+    },
+    {
+      "drive_folder_id": "1v1V1Q1ahwApY_ZbvFnEnwJQtwLt6FdaF",
+      "name": "18_wave4_torrent_fansub_ass"
+    },
+    {
+      "drive_folder_id": "1uzUcii2rrLkOiirRwnp86R3qCwAT_djd",
+      "name": "35_raw_en_hq_anime_ass_mega"
+    },
+    {
+      "drive_folder_id": "1doAZbaBtGOVZ_ttL8M6WyL-KjbfBsZT8",
+      "name": "38_raw_en_hq_anime_ass_super"
+    }
+  ],
+  "runtime_fingerprints": {
+    "subtitle_safety.py": "04723830e55154070839875fcefccc97c1976a6ebb5cc1177bcda298e280b9f6",
+    "subtitle_syntax_registry.py": "95c6e33ea8c7790ae0841921580fce36482f87a51a52c32299d39fb8865ffe5d",
+    "Sadece Çeviri/pages/subtitle_syntax.py": "2bd4c3be4bbe756a7f74f49ea20b61a732beadc317754cbbf8b92fc48f1f2edb",
+    "processor/pipeline/main.py": "84b56d170090c52100510322505dcd680a5d0956c7c018a035c82f5bdb96f750",
+    "subtitle_document.py": "ee0d8c5548b24f787b08be04a84e227060bdbeddd04e4645070f166b83bcae4f",
+    "tests/test_subtitle_safety.py": "c85929535e44ab028308f437ccb42134ebed424cf96489147f37d17320b4a45e",
+    "tools/validate_ass_signature_dispositions.py": "409fcdc167aba75d5a4848390c0e6a7f74c4ec7ad54f4fd73b44a0eaabd43bd2",
+    "ASS_V12_FULL_CATALOG_WORKLIST_V1.jsonl.gz": "5a773271078dd382af888eaae2359553a4e93247185efbd1367fb6aa34c045e8",
+    "ASS_V12_ORDERED_CONTEXT_DISPOSITIONS_V1.jsonl": "64d6e37e89ba21f669a4aab4e7954705c3d75a0b7a1fd9c11480b7da641356f2"
+  },
+  "github": {
+    "branch": "arena/6437e099-nexus-panel",
+    "path": "docs/subtitle-intelligence/research/ASS_CODE_IMPLEMENTATION_LEDGER_V1.json"
+  },
+  "drive": {
+    "file_id": "1bnbss1-nbp_VI4ijeNZgIEbkh-TeiQs1",
+    "folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx",
+    "web_view_link": "https://drive.google.com/file/d/1bnbss1-nbp_VI4ijeNZgIEbkh-TeiQs1/view?usp=drivesdk"
+  },
+  "runtime_replay_reports": [
+    {
+      "id": "V12_FILE15_RUNTIME_REPLAY",
+      "archive_drive_id": "1NKL_cKixTo1cKTVSNDDtCW8k3tW5Qy-g",
+      "archive_sha256": "00ed54b1afec616e14acaf02ce440a61e52df34c19291271ca96f314fddc5f26",
+      "report": "docs/subtitle-intelligence/research/ASS_V12_FILE15_RUNTIME_REPLAY_V1.jsonl",
+      "report_sha256": "ca62695d762d99ab12baae04fb74792c94483d1a435cc7405b8530c55cb36595",
+      "archive_members": 150,
+      "manifest_hash_byte_matched": 150,
+      "ass_ssa_members": 89,
+      "replayed_success": 69,
+      "failed_closed": 20,
+      "provider_fragments": 41796,
+      "provider_code_fragments": 0,
+      "event_and_control_preserved_successes": 69,
+      "coverage": "validated archive subset only"
+    },
+    {
+      "id": "V12_FILE16_RUNTIME_REPLAY",
+      "archive_drive_id": "1fPTiJ0T0holNmlYSB6eHez8VyK89wgNr",
+      "archive_sha256": "61c26d139ec895f19e2d20180edf9d7129fafacd6a9fb2882be9ef11735ddaec",
+      "report": "docs/subtitle-intelligence/research/ASS_V12_FILE16_RUNTIME_REPLAY_V1.jsonl",
+      "report_sha256": "5eff574bed30b4bb3272daa35d06aad94d2b618b924ca4ebbed30c4b9923710c",
+      "archive_members": 107,
+      "manifest_hash_byte_matched": 107,
+      "ass_ssa_members": 29,
+      "replayed_success": 25,
+      "failed_closed": 4,
+      "provider_fragments": 205,
+      "provider_code_fragments": 0,
+      "event_and_control_preserved_successes": 25,
+      "coverage": "validated archive subset only"
+    }
+  ],
+  "ordered_context_review": {
+    "status": "two exact signatures reviewed; no parser changes required",
+    "record_file": "docs/subtitle-intelligence/research/ASS_V12_ORDERED_CONTEXT_DISPOSITIONS_V1.jsonl",
+    "record_sha256": "64d6e37e89ba21f669a4aab4e7954705c3d75a0b7a1fd9c11480b7da641356f2",
+    "decision": "existing generic ASS override-block opaque-preservation mechanic covers the sampled unknown extension when it occurs inside balanced braces",
+    "test": "tests/test_subtitle_safety.py::test_v12_unknown_ass_extension_stays_out_of_provider_and_records_aggregate_root",
+    "raw_subtitle_text_stored": false,
+    "member_names_stored": false
+  },
+  "drive_sync": {
+    "status": "Latest worklist, two-record context disposition, two runtime reports, and checkpoint uploaded successfully; this ledger version is the final synced index.",
+    "folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx",
+    "current_worklist_file_id": "1CQpGE01N4EAK7L4-OQSW5U3CFdk4PAFN",
+    "context_disposition_file_id": "1ZB0CGVQ1wg5vJFic5pJMwLUsoqcBy2vv",
+    "file15_replay_file_id": "18DzY0ZjxNFos4b03NBegjaIROK_kPh7V",
+    "file16_replay_file_id": "1kVJIvA7z43cQWTE7Ga7SuQb_ZeGMuEMh",
+    "checkpoint_file_id": "1kfJM8rUL0tX6G1WUCV_h1BJz0IE4Hzpr",
+    "superseded_worklist_file_ids": [
+      "11Jc15rvuxEJ0PDxvMHJJblhxd41wtf5B",
+      "1rxfxl_9x9qWYlllNPprKXN1s2hlf3NbI"
+    ],
+    "superseded_context_disposition_file_ids": [
+      "1eQ4yXcZ8pEWdXwOIv3JKg8GjJHQafavt"
+    ],
+    "previous_ledger_file_ids": [
+      "1bnbss1-nbp_VI4ijeNZgIEbkh-TeiQs1",
+      "1GKmYXUwADTA95Z_XItXK8YWudqVvtW5W",
+      "1ld9-beBg45KN8DRoeApl74HxbW8TKrt3"
+    ]
+  }
+}

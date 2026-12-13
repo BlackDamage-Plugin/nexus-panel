@@ -20,7 +20,7 @@
     "reviewed_existing_inline_mechanic": 1
   },
   "pending_runtime_trace_signature_ids": [],
-  "next_input": "Drive v12 full pattern catalog is 82,540,622 bytes and is not in the repo; continue from sanitized/retrievable ASS-only slices. Do not claim v12 signature coverage from its summary alone.",
+  "next_input": "Continue ordered V12 context/runtime review from signature ordinal 272; validate remaining unknown-root candidates by manifest-matched examples and batch-validate family mappings. Full-catalog-to-manifest reconciliation remains open.",
   "raw_subtitle_text_stored": false,
   "implementation_delta": "Unknown ASS root names are now counted locally without arguments/dialogue; names remain quarantined and are not executable rules.",
   "v12_priority_review": {
@@ -31,5 +31,67 @@
     "disposition_sha256": "c29a4c8dfaf0e9e619828b6b3077e5a89ca950d17b6eabb392b12851f03d87ba",
     "reviewed_patterns": 17,
     "next_unreviewed_item": "Full V12 ASS signature catalog (82,540,622 bytes), needs retrievable ASS-only slices; summary sample is not exhaustive."
+  },
+  "v12_full_catalog_review": {
+    "catalog_drive_id": "1cPWrL73DDC4ozvq8GBIY8z2basTsjtn7",
+    "catalog_md5": "296d2504ae44f229f375d987404e4450",
+    "catalog_sha256": "eb24baf923879fc20d409543a2f25cc0e223a250017ad9a7b3c8c2c28f948829",
+    "manifest_drive_id": "1Nkb7PDe9Sd3lwAtZLd5VyMdONbtmddue",
+    "manifest_md5": "0e73a84712fa98c06656c6a420b696d4",
+    "manifest_sha256": "f7ed1e99b1b4af6c4a655f7c28c0f36d79bd22dc60405724bf3acb947163239d",
+    "catalog_signatures_all_formats": 108917,
+    "ass_signatures": 108065,
+    "ass_occurrences": 243847230,
+    "full_catalog_worklist": "docs/subtitle-intelligence/research/ASS_V12_FULL_CATALOG_WORKLIST_V1.jsonl.gz",
+    "full_catalog_worklist_sha256": "5a773271078dd382af888eaae2359553a4e93247185efbd1367fb6aa34c045e8",
+    "ordered_context_dispositions": "docs/subtitle-intelligence/research/ASS_V12_ORDERED_CONTEXT_DISPOSITIONS_V1.jsonl",
+    "ordered_context_dispositions_sha256": "64d6e37e89ba21f669a4aab4e7954705c3d75a0b7a1fd9c11480b7da641356f2",
+    "exact_prior_w16_v12_matches": 78,
+    "new_context_reviews_completed": 2,
+    "cursor_next_signature_ordinal": 272,
+    "worklist_state_counts": {
+      "already_dispositioned_exact_pattern": 78,
+      "known_markup_waiting_ass_context": 1743,
+      "mapped_existing_ass_escape_mechanic_pending_batch_validation": 49966,
+      "mapped_existing_ass_family_mechanic_pending_batch_validation": 33185,
+      "not_in_ass_code_worklist": 852,
+      "reviewed_existing_ass_rotation_family_opaque_preservation": 1,
+      "reviewed_existing_generic_opaque_override_mechanic": 1,
+      "unknown_ass_candidate_quarantined_pending_context": 2762,
+      "unknown_markup_waiting_ass_context": 20329
+    },
+    "completion_claim": "Worklist and ordered cursor only. The full ASS catalog review and full-corpus-to-manifest reconciliation are not complete."
+  },
+  "runtime_replay_reports": [
+    {
+      "path": "docs/subtitle-intelligence/research/ASS_V12_FILE15_RUNTIME_REPLAY_V1.jsonl",
+      "sha256": "ca62695d762d99ab12baae04fb74792c94483d1a435cc7405b8530c55cb36595",
+      "archive_members": 150,
+      "manifest_matched": 150,
+      "ass_ssa_members": 89,
+      "success": 69,
+      "failed_closed": 20,
+      "provider_fragments": 41796,
+      "provider_code_fragments": 0
+    },
+    {
+      "path": "docs/subtitle-intelligence/research/ASS_V12_FILE16_RUNTIME_REPLAY_V1.jsonl",
+      "sha256": "5eff574bed30b4bb3272daa35d06aad94d2b618b924ca4ebbed30c4b9923710c",
+      "archive_members": 107,
+      "manifest_matched": 107,
+      "ass_ssa_members": 29,
+      "success": 25,
+      "failed_closed": 4,
+      "provider_fragments": 205,
+      "provider_code_fragments": 0
+    }
+  ],
+  "drive_sync": {
+    "status": "latest worklist, context disposition, and replay reports uploaded; checkpoint is being synchronized",
+    "folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx",
+    "worklist_file_id": "1CQpGE01N4EAK7L4-OQSW5U3CFdk4PAFN",
+    "context_disposition_file_id": "1ZB0CGVQ1wg5vJFic5pJMwLUsoqcBy2vv",
+    "file15_replay_file_id": "18DzY0ZjxNFos4b03NBegjaIROK_kPh7V",
+    "file16_replay_file_id": "1kVJIvA7z43cQWTE7Ga7SuQb_ZeGMuEMh"
   }
 }
