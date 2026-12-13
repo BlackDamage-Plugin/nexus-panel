@@ -143,7 +143,15 @@
   "follow_up_worktree_delta": {
     "recorded_date_utc": "2026-12-13",
     "branch": "arena/8ce6e569-nexus-panel",
-    "publication_status": "uncommitted local changes; no commit or push claimed",
+    "publication_status": "implementation pushed to current branch; evidence record uploaded to Drive; pull request remains open",
+    "implementation_commit": "09380ed",
+    "evidence_record_commit": "c74a15a",
+    "pull_request": "https://github.com/BlackDamage-Plugin/nexus-panel/pull/16",
+    "drive_evidence_record": {
+      "name": "NEXUS_SRT_MARKUP_RUNTIME_DELTA_2026-12-13.json",
+      "id": "1i_nY7ggcU8opZrrIBproSQRrDUoBqTWR",
+      "folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx"
+    },
     "scope_id": "srt-inline-markup-safety-delta",
     "status": "implemented_and_full_suite_tested; not_full_corpus_complete",
     "changes": [
