@@ -61,6 +61,46 @@ SUB_EXTS = {
 TIMESTAMP_ARROW = re.compile(
     r'^\s*(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{2,3}\s*-->\s*'
     r'(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{2,3}(?:\s+.*)?\s*$')
+# SRT coordinate suffix: "X1:10 X2:20 Y1:30 Y2:40" after end time (SubRip extension).
+SRT_COORD_SUFFIX = re.compile(
+    r'\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+\s*$')
+# WebVTT cue settings after end time: vertical/line/position/size/align/region.
+VTT_CUE_SETTING = re.compile(
+    r'(?P<name>vertical|line|position|size|align|region):(?P<value>[^\s]+)')
+CUE_TIMING_PARTS = re.compile(
+    r'^\s*(?P<start>(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{2,3})\s*-->\s*'
+    r'(?P<end>(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{2,3})(?P<suffix>.*)$')
+
+def _valid_vtt_setting(name: str, value: str) -> bool:
+    def percentage(raw: str) -> bool:
+        if not raw.endswith('%'):
+            return False
+        try:
+            amount = float(raw[:-1])
+        except ValueError:
+            return False
+        return 0 <= amount <= 100
+
+    if name == 'vertical':
+        return value in {'rl', 'lr'}
+    if name == 'line':
+        parts = value.split(',')
+        if len(parts) > 2 or (len(parts) == 2 and parts[1] not in {'start', 'center', 'end'}):
+            return False
+        return (parts[0] == 'auto' or bool(re.fullmatch(r'-?\d+', parts[0])
+                or (parts[0].endswith('%') and percentage(parts[0]))))
+    if name == 'position':
+        parts = value.split(',')
+        return (len(parts) in (1, 2) and percentage(parts[0]) and
+                (len(parts) == 1 or parts[1] in {'line-left', 'center', 'line-right'}))
+    if name == 'size':
+        return percentage(value)
+    if name == 'align':
+        return value in {'start', 'center', 'end', 'left', 'right'}
+    if name == 'region':
+        return bool(re.fullmatch(r'[A-Za-z0-9_-]+', value))
+    return False
+
 SBV_TIME = re.compile(
     r'^\s*\d{1,3}:\d{2}:\d{2}\.\d{3},\s*\d{1,3}:\d{2}:\d{2}\.\d{3}\s*$')
 ASS_CLOCK = re.compile(r'^\s*\d+:\d{2}:\d{2}\.\d{2}\s*$')
@@ -76,6 +116,52 @@ MARKUP_START = re.compile(r'(?:/?[A-Za-z]|!--|!DOCTYPE|\?[A-Za-z])', re.I)
 ENTITY = re.compile(r'&(?:#[xX][0-9a-fA-F]+|#\d+|[A-Za-z][A-Za-z0-9_-]*);')
 ASS_ESCAPES = {'N', 'n', 'h'}
 ASS_KARAOKE = {'k', 'K', 'kf', 'ko', 'kt'}
+# MicroDVD controls (Wikipedia + Micro DVD Player docs):
+# y/Y style (b/i/u/s), c/C color ($BBGGRR), f/F font, s/S size, P position,
+# o coordinates, H charset (DEFAULT only). Uppercase = whole cue, lowercase = line.
+MICRODVD_CONTROL_LETTERS = set('yYcCfFsSPoH')
+def _microdvd_control_prefix(prefix: str) -> bool:
+    cursor = 0
+    while cursor < len(prefix):
+        whitespace = re.match(r'\s*', prefix[cursor:]).end()
+        cursor += whitespace
+        if cursor == len(prefix):
+            return True
+        match = re.match(r'\{[A-Za-z]:[^{}]*\}', prefix[cursor:])
+        if not match or not _is_valid_microdvd_control(match.group()):
+            return False
+        cursor += match.end()
+    return True
+
+
+def _is_valid_microdvd_control(token: str, *, default_line: bool = False) -> bool:
+    # token like "{y:i}" or "{C:$FF0000}"
+    m = re.fullmatch(r'\{([A-Za-z]):(.*)\}', token)
+    if not m:
+        return False
+    letter, value = m.group(1), m.group(2)
+    if letter not in MICRODVD_CONTROL_LETTERS:
+        return False
+    v = value.strip()
+    if not v:
+        return False
+    if letter in ('y', 'Y'):
+        # Only b/i/u/s letters, commas, spaces (case-insensitive).
+        return bool(re.fullmatch(r'[bBiIuUsS,\s]+', v)) and any(c in 'bBiIuUsS' for c in v)
+    if letter in ('c', 'C'):
+        return bool(re.fullmatch(r'\$[0-9A-Fa-f]{6}', v))
+    if letter in ('s', 'S'):
+        return bool(re.fullmatch(r'\d{1,3}', v))
+    if letter == 'P':
+        return bool(re.fullmatch(r'(?:[01]|[+-]?\d+\s*,\s*[+-]?\d+)', v))
+    if letter == 'o':
+        return bool(re.fullmatch(r'[+-]?\d+\s*,\s*[+-]?\d+', v))
+    if letter == 'H':
+        return default_line and letter.isupper() and bool(re.fullmatch(r'[A-Za-z0-9_-]+', v))
+    if letter in ('f', 'F'):
+        # Font name: no braces, reasonable length.
+        return len(v) <= 80 and '{' not in v and '}' not in v
+    return False
 MARKUP_NAMES = {
     'a', 'b', 'br', 'c', 'div', 'em', 'font', 'i', 'lang', 'p', 'rp', 'rt',
     'ruby', 's', 'small', 'span', 'strong', 'sub', 'sup', 'u', 'v',
@@ -266,7 +352,7 @@ def _canonical(kind: str, surface: str, fmt: str) -> str:
         match = re.match(r'\\([A-Za-z]+)', surface)
         return f'<UNKNOWN_ASS_TAG:{match.group(1)}>' if match else '<UNKNOWN_ASS_TAG>'
     if kind in {'unknown_microdvd_control', 'microdvd_control'}:
-        m = re.match(r'\{([yYcfsp]):', surface)
+        m = re.match(r'\{([A-Za-z]):', surface)
         return '{' + m.group(1).lower() + ':…}' if m else '{unrecognized-microdvd-control}'
     if kind == 'unknown_candidate':
         if surface.startswith('\\'):
@@ -290,6 +376,27 @@ def _inline_labels(text: str, start: int, end: int, fmt: str,
     xml_mode = fmt in {'sami', 'ttml_dfxp'}
     while i < end:
         ch = text[i]
+        if fmt == 'srt' and ch == '{':
+            close = text.find('}', i + 1, end)
+            nested = text.find('{', i + 1, close if close >= 0 else end)
+            if close >= 0 and nested < 0:
+                surface = text[i:close + 1]
+                alignment_only = bool(re.fullmatch(
+                    r'\{\\(?:an[1-9]|a(?:[1-9]|10|11))\}', surface))
+                if alignment_only:
+                    _push(findings, text, i, close + 1, 'identified_code',
+                          'srt_ass_alignment', 'srt-braced-ass-alignment', source_hash, line_no)
+                else:
+                    _push(findings, text, i, close + 1, 'candidate_code',
+                          'srt_ass_override_candidate', 'opaque-srt-braced-control',
+                          source_hash, line_no)
+                i = close + 1
+                continue
+            if close < 0 or nested >= 0:
+                _push(findings, text, i, end, 'candidate_code',
+                      'srt_ass_override_candidate', 'unbalanced-srt-braced-control',
+                      source_hash, line_no)
+                break
         if ass_mode and ch == '{':
             close = text.find('}', i + 1, end)
             nested = text.find('{', i + 1, close if close >= 0 else end)
@@ -339,10 +446,10 @@ def _inline_labels(text: str, start: int, end: int, fmt: str,
                 kind = 'xml_tag' if recognized else 'unknown_markup_tag'
                 status = 'identified_code' if recognized else 'candidate_code'
             else:
-                # WebVTT class spans use <c.class-name> to open and </c> to
+                # WebVTT/SRT class spans use <c.class-name> to open and </c> to
                 # close. The class-qualified closing form is not part of that
                 # grammar, so keep it quarantined as an unknown tag.
-                vtt_class_open = (fmt == 'webvtt' and bool(re.fullmatch(
+                vtt_class_open = (fmt in ('webvtt', 'srt') and bool(re.fullmatch(
                     r'<c(?:\.[A-Za-z0-9_-]+)+\s*>', surface, re.IGNORECASE)))
                 recognized = name in MARKUP_NAMES or vtt_class_open
                 kind = 'markup_tag' if recognized else 'unknown_markup_tag'
@@ -376,9 +483,11 @@ def _inline_labels(text: str, start: int, end: int, fmt: str,
             close = text.find('}', i + 1, end)
             if close >= 0:
                 token = text[i:close + 1]
-                if re.match(r'\{[yYcfsp]:', token):
+                line_start = max(text.rfind('|', start, i), start - 1) + 1
+                at_control_prefix = _microdvd_control_prefix(text[line_start:i])
+                if at_control_prefix and _is_valid_microdvd_control(token):
                     _push(findings, text, i, close + 1, 'identified_code', 'microdvd_control',
-                          'microdvd-inline-control', source_hash, line_no)
+                          'microdvd-leading-control', source_hash, line_no)
                     i = close + 1
                     continue
                 if re.match(r'\{[^{}]{1,80}\}', token):
@@ -391,11 +500,17 @@ def _inline_labels(text: str, start: int, end: int, fmt: str,
                   'microdvd-pipe-separator', source_hash, line_no)
             i += 1
             continue
-        if fmt == 'subviewer2' and text.startswith('[br]', i):
-            _push(findings, text, i, i + 4, 'identified_code', 'semantic_line_separator',
-                  'subviewer-br-separator', source_hash, line_no)
-            i += 4
-            continue
+        if fmt == 'subviewer2' and text[i] == '[':
+            m = re.match(r'\[(br|colf|style|size|font)\]', text[i:end], re.IGNORECASE)
+            if m:
+                if m.group(1).lower() == 'br':
+                    _push(findings, text, i, i + m.end(), 'identified_code', 'semantic_line_separator',
+                          'subviewer-br-separator', source_hash, line_no)
+                else:
+                    _push(findings, text, i, i + m.end(), 'identified_code', 'subviewer_style_control',
+                          'subviewer-style-control', source_hash, line_no)
+                i += m.end()
+                continue
         i += 1
 
 
@@ -565,6 +680,43 @@ def _parse_timed_blocks(text, lines, findings, source_hash, fmt):
         ts = group[timing_idx]
         _push(findings, text, ts[0], ts[1], 'identified_code', 'cue_timestamp',
               f'{fmt}-timing-line', source_hash, ts[3])
+        # The timestamp line is never sent to translation. Inventory its optional
+        # format-specific suffix independently so coordinates/settings are not
+        # mistaken for dialogue and malformed suffixes remain quarantined.
+        timing_parts = CUE_TIMING_PARTS.fullmatch(ts[2])
+        if timing_parts:
+            suffix = timing_parts.group('suffix')
+            suffix_abs = ts[0] + timing_parts.start('suffix')
+            if fmt == 'srt' and suffix:
+                if SRT_COORD_SUFFIX.fullmatch(suffix):
+                    left = len(suffix) - len(suffix.lstrip())
+                    right = len(suffix.rstrip())
+                    if right > left:
+                        _push(findings, text, suffix_abs + left, suffix_abs + right,
+                              'identified_code', 'srt_coordinates', 'srt-coordinate-suffix',
+                              source_hash, ts[3])
+                else:
+                    _push(findings, text, suffix_abs, ts[1], 'candidate_code',
+                          'srt_timing_suffix_candidate', 'unrecognized-srt-timing-suffix',
+                          source_hash, ts[3])
+            elif fmt == 'webvtt' and suffix.strip():
+                trimmed = suffix.strip()
+                trim_offset = len(suffix) - len(suffix.lstrip())
+                matches = list(VTT_CUE_SETTING.finditer(trimmed))
+                tokens = trimmed.split()
+                valid = (len(matches) == len(tokens) and len({m.group('name').lower() for m in matches}) == len(matches)
+                         and all(_valid_vtt_setting(m.group('name').lower(), m.group('value'))
+                                 for m in matches))
+                if valid:
+                    for setting in matches:
+                        a = suffix_abs + trim_offset + setting.start()
+                        b = suffix_abs + trim_offset + setting.end()
+                        _push(findings, text, a, b, 'identified_code', 'webvtt_cue_setting',
+                              'webvtt-cue-setting', source_hash, ts[3])
+                else:
+                    _push(findings, text, suffix_abs, ts[1], 'candidate_code',
+                          'webvtt_cue_setting_candidate', 'unrecognized-webvtt-cue-setting',
+                          source_hash, ts[3])
         for start, end, _, number in group[timing_idx + 1:]:
             _payload(findings, text, start, end, fmt, source_hash, number)
 
@@ -607,6 +759,30 @@ def _parse_microdvd(text, lines, findings, source_hash):
     for start, end, line, number in lines:
         if not line:
             continue
+        default = re.match(r'^\{DEFAULT\}', line, re.IGNORECASE)
+        if default:
+            _push(findings, text, start, start + default.end(), 'identified_code',
+                  'microdvd_default_directive', 'microdvd-default-directive', source_hash, number)
+            cursor = default.end()
+            while cursor < len(line):
+                token_match = re.match(r'\{[A-Za-z]:[^{}]*\}', line[cursor:])
+                if not token_match:
+                    if line[cursor:].strip():
+                        _push(findings, text, start + cursor, end, 'candidate_code',
+                              'unknown_microdvd_control', 'malformed-microdvd-default-control',
+                              source_hash, number)
+                    break
+                token = token_match.group()
+                if _is_valid_microdvd_control(token, default_line=True) and token[1].isupper():
+                    _push(findings, text, start + cursor, start + cursor + len(token),
+                          'identified_code', 'microdvd_control', 'microdvd-default-control',
+                          source_hash, number)
+                else:
+                    _push(findings, text, start + cursor, start + cursor + len(token),
+                          'candidate_code', 'unknown_microdvd_control',
+                          'invalid-microdvd-default-control', source_hash, number)
+                cursor += len(token)
+            continue
         m = MICRODVD_PREFIX.match(line)
         if not m:
             # A lone FPS header is structural; other non-frame lines are uncertain.
@@ -639,6 +815,9 @@ def _parse_subviewer(text, lines, findings, source_hash):
             in_payload = True
         elif in_payload:
             _payload(findings, text, start, end, 'subviewer2', source_hash, number)
+        elif re.match(r'^\[(?:COLF|STYLE|SIZE|FONT)\]', stripped, re.IGNORECASE):
+            _push(findings, text, start, end, 'identified_code', 'subviewer_style_control',
+                  'subviewer-header-style-control', source_hash, number)
         else:
             _push(findings, text, start, end, 'identified_code', 'subviewer_metadata',
                   'subviewer-header-metadata', source_hash, number)

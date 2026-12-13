@@ -4,6 +4,7 @@ import pytest
 
 from subtitle_safety import (protect_inline, same_control_spans, translate_cues,
                              visible_text)
+from ass_tags_database import classify_by_tag_content
 
 
 class Spy:
@@ -56,6 +57,14 @@ def test_webvtt_class_markup_stays_opaque_while_caption_text_translates():
     assert spy.calls == [['Hello', 'world']]
 
 
+def test_srt_ass_alignment_override_is_opaque_and_survives_translation():
+    spy = Spy()
+    source = r'{\an8}<i>Hello</i> world'
+    result = translate_cues(spy, [source], dialect='srt')
+    assert result == [r'{\an8}<i>TR_Hello</i> TR_world']
+    assert spy.calls == [['Hello', 'world']]
+
+
 def test_explicit_srt_dialogue_that_looks_like_a_format_label_is_still_text():
     protected = protect_inline('Dialogue: tell me what happened', dialect='srt')
     assert protected.chunks == ('Dialogue: tell me what happened',)
@@ -70,6 +79,51 @@ def test_quarantined_w16_ass_extension_candidates_remain_opaque():
 
     assert result == [r'{\xblur2\yblur1}TR_Hello{\f}TR_world']
     assert spy.calls == [['Hello', 'world']]
+
+
+def test_youtube_shake_chroma_and_ruby_spans_preserve_format_specific_mechanics():
+    spy = Spy()
+    result = translate_cues(spy, [r'{\ytshake(20)\ytchroma}Hello world'], dialect='ass')
+    assert result == [r'{\ytshake(20)\ytchroma}TR_Hello world']
+    assert spy.calls == [['Hello world']]
+
+    ruby_spy = Spy()
+    ruby = r'{\ytruby}Start [漢/かん] middle [字/じ] end'
+    ruby_result = translate_cues(ruby_spy, [ruby], dialect='ass')
+    assert ruby_result == [r'{\ytruby}TR_Start [漢/かん] TR_middle [字/じ] TR_end']
+    assert ruby_spy.calls == [['Start', 'middle', 'end']]
+    assert same_control_spans(ruby, ruby_result[0])
+
+    for variant in ('2', '8'):
+        variant_source = r'{\\ytruby' + variant + r'}[漢/かん] tail'
+        variant_spy = Spy()
+        assert translate_cues(variant_spy, [variant_source], dialect='ass') == [
+            r'{\\ytruby' + variant + r'}[漢/かん] TR_tail']
+        assert variant_spy.calls == [['tail']]
+
+    malformed_spy = Spy()
+    malformed_ruby = r'{\ytruby}Visible [unfinished'
+    assert translate_cues(malformed_spy, [malformed_ruby], dialect='ass') == [malformed_ruby]
+    assert malformed_spy.calls == []
+    assert protect_inline(malformed_ruby, dialect='ass').reason == 'malformed ASS ruby annotation'
+
+    injected_spy = Spy(lambda _: [r'[forged/annotation]'])
+    source = r'{\ytruby}Visible text'
+    assert translate_cues(injected_spy, [source], dialect='ass') == [source]
+
+    karaoke_spy = Spy()
+    karaoke = r'{\ytktFade}syllables'
+    assert translate_cues(karaoke_spy, [karaoke], dialect='ass') == [karaoke]
+    assert karaoke_spy.calls == []
+    assert classify_by_tag_content(karaoke) == 'karaoke'
+
+
+def test_unverified_ass_roots_stay_inside_opaque_block_and_never_reach_provider():
+    spy = Spy()
+    source = r'{\vr40\facx65\ofrz265\fap-1}Visible words'
+    result = translate_cues(spy, [source], dialect='ass')
+    assert result == [r'{\vr40\facx65\ofrz265\fap-1}TR_Visible words']
+    assert spy.calls == [['Visible words']]
 
 
 def test_quarantined_unknown_markup_and_webvtt_close_candidates_are_restored():
@@ -160,6 +214,17 @@ def test_real_corpus_ass_tag_families_are_opaque_and_restored_in_place():
     assert translate_cues(spy, [source], dialect='ass') == [
         protected.rebuild(['TR_Hello', 'TR_world', 'TR_again', 'TR_friend'])]
     assert spy.calls == [['Hello', 'world', 'again', 'friend']]
+
+
+def test_html_break_controls_and_empty_adjacent_slots_are_preserved():
+    spy = Spy()
+    source = 'first<br><br>, second'
+
+    result = translate_cues(spy, [source], dialect='srt')
+
+    assert result == ['TR_first<br><br>TR_, second']
+    assert spy.calls == [['first', ', second']]
+    assert same_control_spans(source, result[0])
 
 
 def test_sdh_bracket_music_and_parenthetical_cues_are_dialogue_not_markup():

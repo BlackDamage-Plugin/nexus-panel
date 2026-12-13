@@ -9,6 +9,9 @@ import unittest
 REGISTER = (Path(__file__).resolve().parents[1] /
             'docs' / 'subtitle-intelligence' / 'research' /
             'W16_CODE_SIGNATURE_REGISTER_V1.jsonl')
+RECONCILIATION = (Path(__file__).resolve().parents[1] /
+                  'docs' / 'subtitle-intelligence' / 'research' /
+                  'W16_CODE_SIGNATURE_RECONCILIATION_V2.jsonl')
 FAMILIES = (Path(__file__).resolve().parents[1] / 'data' / 'subtitle_code_families.json')
 EXPECTED_QUARANTINED = {
     ('ass_ssa', 'ass_unbalanced_brace', '<ASS_UNBALANCED_BRACE>'),
@@ -33,6 +36,26 @@ EXPECTED_QUARANTINED = {
 
 
 class W16CandidateSafetyRegisterTests(unittest.TestCase):
+    def test_current_knowledge_crosswalk_resolves_only_documented_extension_roots(self):
+        rows = [json.loads(line) for line in RECONCILIATION.read_text(encoding='utf-8').splitlines()]
+        meta, signatures = rows[0], rows[1:]
+        self.assertTrue(meta['reconciliation_only_not_rescan'])
+        self.assertEqual(meta['derived_from'], 'W16_CODE_SIGNATURE_REGISTER_V1.jsonl')
+        self.assertEqual(meta['unique_normalized_signatures'], 126)
+        self.assertEqual(meta['known_family_observation_count'], 110)
+        self.assertEqual(meta['remaining_historical_candidate_count'], 16)
+        self.assertEqual(meta['resolved_historical_ass_candidates'], [r'\xblur', r'\yblur'])
+        self.assertEqual(sum(row.get('review_state') == 'quarantined_candidate' for row in signatures), 16)
+        for row in signatures:
+            key = (row['format_detected'], row['classification'], row['kind'], row['canonical_pattern'])
+            self.assertEqual(row['signature_id'], hashlib.sha256('\x1f'.join(key).encode()).hexdigest())
+            if row['canonical_pattern'] in {r'\xblur', r'\yblur'}:
+                self.assertEqual(row['kind'], 'ass_tag')
+                self.assertEqual(row['classification'], 'identified_code')
+                self.assertEqual(row['family_id'], 'ass.position_animation_clip_style')
+                self.assertEqual(row['mechanical_action'], 'opaque_preserve')
+                self.assertEqual(row['review_state'], 'known_family_observation')
+
     def test_all_snapshot_candidates_remain_quarantined_and_have_a_safe_action(self):
         rows = [json.loads(line) for line in REGISTER.read_text(encoding='utf-8').splitlines()]
         meta, signatures = rows[0], rows[1:]

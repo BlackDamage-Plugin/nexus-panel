@@ -105,6 +105,58 @@ class SubtitleCodeScannerTests(unittest.TestCase):
         self.assertTrue(any(x['kind'] == 'vtt_inline_timestamp' for x in report['findings']))
         self.assertTrue(any(x['kind'] == 'cue_timestamp' for x in report['findings']))
 
+    def test_ass_vsfiltermod_extensions_are_identified_and_normalized_by_root(self):
+        source = (b'[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+                  + r'Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\xblur15\1vc(&H000000&,&H111111&,&H222222&,&H333333&)\jitter(1,2,3,4,50)}Hello\n'.encode())
+        report = scan_bytes(source, 'vendor.ass')['report']
+        codes = [x for x in report['findings'] if x['kind'] == 'ass_tag']
+        roots = {source[x['start']:x['end']].decode() for x in codes}
+        self.assertTrue({r'\xblur', r'\1vc', r'\jitter'} <= roots)
+        self.assertFalse(any(x['kind'] == 'unknown_ass_tag' for x in report['findings']))
+        self.assertTrue(report['partition_complete'])
+
+    def test_ytsubconverter_extensions_are_catalogued_as_renderer_or_karaoke_controls(self):
+        source = (b'[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+                  + r'Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\ytshake(20)\ytchroma\ytruby\ytktFade}words\n'.encode())
+        report = scan_bytes(source, 'youtube-ass.ass')['report']
+        roots = {source[x['start']:x['end']].decode() for x in report['findings'] if x['kind'] == 'ass_tag'}
+        self.assertTrue({r'\ytshake', r'\ytchroma', r'\ytruby', r'\ytktFade'} <= roots)
+        self.assertFalse(any(x['kind'] == 'unknown_ass_tag' for x in report['findings']))
+
+    def test_srt_coordinates_and_webvtt_settings_are_separated_from_dialogue(self):
+        srt = (b'1\n00:00:01,000 --> 00:00:02,000 X1:10 X2:20 Y1:30 Y2:40\nHello\n')
+        srt_findings = scan_bytes(srt, 'coords.srt')['report']['findings']
+        self.assertTrue(any(x['kind'] == 'srt_coordinates' and
+                            x['classification'] == 'identified_code' for x in srt_findings))
+
+        vtt = (b'WEBVTT\n\n00:00:01.000 --> 00:00:02.000 vertical:rl line:90% position:25% size:80% align:start region:bottom\nHi\n')
+        vtt_findings = scan_bytes(vtt, 'settings.vtt')['report']['findings']
+        settings = [x for x in vtt_findings if x['kind'] == 'webvtt_cue_setting']
+        self.assertEqual(len(settings), 6)
+        self.assertFalse(any(x['kind'] == 'webvtt_cue_setting_candidate' for x in vtt_findings))
+        invalid = scan_bytes(b'WEBVTT\n\n00:00:01.000 --> 00:00:02.000 position:101%\nHi\n',
+                             'invalid-settings.vtt')['report']['findings']
+        self.assertTrue(any(x['kind'] == 'webvtt_cue_setting_candidate' for x in invalid))
+        self.assertTrue(any(x['classification'] == 'translatable_text' for x in
+                            scan_bytes(vtt, 'settings.vtt')['report']['segments']))
+
+    def test_invalid_microdvd_style_tokens_stay_quarantined_but_supported_controls_are_found(self):
+        report = scan_bytes(b'{12}{24}{y:bi}{C:$00FFAA}Hi {y:blink} there\n',
+                            'controls.sub')['report']
+        kinds = [x['kind'] for x in report['findings']]
+        self.assertGreaterEqual(kinds.count('microdvd_control'), 2)
+        self.assertIn('unknown_microdvd_control', kinds)
+
+    def test_srt_braced_ass_alignment_is_recognized_and_other_blocks_stay_opaque_candidates(self):
+        source = b'1\n00:00:01,000 --> 00:00:02,000\n{\\an8}<i>Centered?</i> {\\vendorx}sign\n'
+        report = scan_bytes(source, 'mixed.srt')['report']
+        self.assertTrue(any(x['kind'] == 'srt_ass_alignment' and
+                            x['classification'] == 'identified_code' for x in report['findings']))
+        self.assertTrue(any(x['kind'] == 'srt_ass_override_candidate' and
+                            x['classification'] == 'candidate_code' for x in report['findings']))
+        self.assertTrue(any(x['classification'] == 'translatable_text' for x in report['segments']))
+        self.assertTrue(report['partition_complete'])
+
     def test_webvtt_class_open_tag_is_known_but_nonstandard_close_stays_candidate(self):
         source = (b'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n'
                   b'<c.japanese>Hello</c>\n\n'
@@ -154,14 +206,23 @@ class SubtitleCodeScannerTests(unittest.TestCase):
         self.assertFalse(any(x['classification'] == 'translatable_text'
                              for x in malformed['segments']))
 
+    def test_microdvd_default_style_controls_are_separate_and_h_is_contextual(self):
+        valid = scan_bytes(b'{DEFAULT}{F:Arial}{S:18}{Y:b,i}{P:1}{H:Greek}\n'
+                           b'{12}{24}{y:i}Hello\n', 'defaults.sub')['report']
+        self.assertTrue(any(x['kind'] == 'microdvd_default_directive' for x in valid['findings']))
+        self.assertEqual(sum(x['kind'] == 'microdvd_control' for x in valid['findings']), 6)
+        invalid = scan_bytes(b'{12}{24}{H:Greek}Hello\n', 'invalid-default.sub')['report']
+        self.assertTrue(any(x['kind'] == 'unknown_microdvd_control' for x in invalid['findings']))
+
     def test_microdvd_subviewer_and_elrc_keep_timing_as_codes(self):
         micro = scan_bytes(b'{12}{30}{y:i}Hello|world\n', 'sample.sub')['report']
         self.assertEqual(micro['format_detected'], 'microdvd')
         self.assertTrue(any(x['kind'] == 'microdvd_frame_range' for x in micro['findings']))
         self.assertTrue(any(x['kind'] == 'semantic_line_separator' for x in micro['findings']))
-        subviewer = scan_bytes(b'[INFORMATION]\n[TITLE]Test\n[SUBTITLE]\n00:00:01.00,00:00:02.00\nHello[br]world\n', 'sample.sub')['report']
+        subviewer = scan_bytes(b'[INFORMATION]\n[TITLE]Test\n[COLF] $FFFFFF\n[STYLE] 1,0,0,0\n[SUBTITLE]\n00:00:01.00,00:00:02.00\nHello[br]world\n', 'sample.sub')['report']
         self.assertEqual(subviewer['format_detected'], 'subviewer2')
         self.assertTrue(any(x['kind'] == 'subviewer_timestamp' for x in subviewer['findings']))
+        self.assertEqual(sum(x['kind'] == 'subviewer_style_control' for x in subviewer['findings']), 2)
         elrc = scan_bytes(b'[00:01.00]<00:01.25>Hello\n', 'song.elrc')['report']
         self.assertEqual(elrc['format_detected'], 'elrc')
         self.assertTrue(any(x['kind'] == 'elrc_timestamp' for x in elrc['findings']))

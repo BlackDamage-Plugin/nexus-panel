@@ -129,6 +129,25 @@ def test_subviewer2_preserves_information_style_time_and_br_tokens(tmp_path):
     assert source.read_bytes() == original.encode('cp1254')
 
 
+def test_legacy_separators_keep_empty_slots_duplicates_and_punctuation(tmp_path):
+    source = tmp_path / 'source.sub'
+    target = tmp_path / 'target.sub'
+    source.write_text('[INFORMATION]\n[END INFORMATION]\n[SUBTITLE]\n'
+                      '00:00:01.00,00:00:03.00\n'
+                      'Alpha[br][br], beta\n', encoding='utf-8')
+    translator = CapturingTranslator()
+
+    stats = translate_sub_document(str(source), str(target), translator)
+
+    output = target.read_text(encoding='utf-8')
+    assert stats['translated'] == 1
+    assert translator.calls == [['Alpha', ', beta']]
+    assert 'TR Alpha[br][br]TR , beta' in output
+    assert source.read_text(encoding='utf-8') == (
+        '[INFORMATION]\n[END INFORMATION]\n[SUBTITLE]\n'
+        '00:00:01.00,00:00:03.00\nAlpha[br][br], beta\n')
+
+
 def test_vobsub_and_unknown_sub_extensions_are_never_guessed(tmp_path):
     source = tmp_path / 'unknown.sub'
     target = tmp_path / 'out.sub'

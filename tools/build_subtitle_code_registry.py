@@ -27,9 +27,9 @@ DEFAULT_FAMILIES = ROOT / 'data' / 'subtitle_code_families.json'
 # These are grammar families, not regex payloads. Recognition stays in the
 # named, reviewed code entrypoint.
 GRAMMAR_ENTRIES = (
-    ('srt.cue_timing', 'srt_vtt_sbv', 'cue timestamp, identifier, separator and payload boundaries',
+    ('srt.cue_timing', 'srt_vtt_sbv', 'cue timestamp, SRT X1/X2/Y1/Y2 coordinates, WebVTT cue settings, identifiers, separators and payload boundaries',
      'srt.vtt.sbv.cue_structure'),
-    ('vtt.cue_markup', 'webvtt', 'WEBVTT header, cue settings, NOTE/STYLE/REGION blocks and inline tags',
+    ('vtt.cue_markup', 'webvtt', 'WEBVTT header and validated vertical/line/position/size/align/region settings, NOTE/STYLE/REGION blocks and inline tags',
      'srt.vtt.sbv.cue_structure'),
     ('inline.markup_entities', 'srt_vtt_ass', 'quoted markup tags, entities, comments and source-positioned controls',
      'inline.markup_entities'),
@@ -39,7 +39,7 @@ GRAMMAR_ENTRIES = (
      'ttml.xml_timing_structure'),
     ('microdvd.frame_controls', 'microdvd', 'frame ranges, style controls and semantic pipe separators',
      'microdvd.frame_controls'),
-    ('subviewer2.controls', 'subviewer2', 'section headers, time ranges and [br] separators',
+    ('subviewer2.controls', 'subviewer2', 'section headers, time ranges, [br] separators and [COLF]/[STYLE]/[SIZE]/[FONT] styling controls',
      'subviewer2.timing_controls'),
     ('lrc.elrc.timestamps', 'lrc_elrc', 'line/word timestamps and metadata; phrase text requires alignment policy',
      'lrc.elrc.timing'),
@@ -132,7 +132,7 @@ def build_registry(output: Path = DEFAULT_OUT,
         raise ValueError('Duplicate code registry ID')
     result = {
         'schema_version': 1,
-        'registry_version': 1,
+        'registry_version': 2,
         'source_database_sha256': _sha256(ROOT / 'ass_tags_database.py'),
         'family_registry_sha256': _sha256(family_path),
         'known_ass_tag_count': len(ASS_TAG_DATABASE),

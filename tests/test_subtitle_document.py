@@ -2,7 +2,7 @@
 
 import pytest
 
-from subtitle_document import SubtitleDocumentError, translate_document
+from subtitle_document import SubtitleDocumentError, translate_document, translate_microdvd_document
 
 
 class CapturingTranslator:
@@ -64,6 +64,51 @@ def test_webvtt_notes_settings_unknown_tags_and_timed_cue(tmp_path):
     assert 'speaker-2\n00:04.000 --> 00:05.000\n<00:04.500>Timed should not be translated' in output
     assert spy.calls == [['Hello', 'world']]
     assert source.read_bytes() == original
+
+
+def test_microdvd_duplicate_pipe_separators_and_empty_slots_roundtrip(tmp_path):
+    source = tmp_path / 'pipes.sub'
+    target = tmp_path / 'pipes-translated.sub'
+    original = '{10}{20}one||two|\\n'
+    source.write_text(original, encoding='utf-8')
+    spy = CapturingTranslator()
+
+    stats = translate_microdvd_document(str(source), str(target), spy)
+
+    assert stats['translated'] == 1
+    assert spy.calls == [['one', 'two']]
+    assert target.read_text(encoding='utf-8') == '{10}{20}TR_one||TR_two|\\n'
+    assert source.read_text(encoding='utf-8') == original
+
+
+def test_microdvd_leading_controls_and_pipe_are_opaque_but_text_translates(tmp_path):
+    source = tmp_path / 'source.sub'
+    target = tmp_path / 'translated.sub'
+    original = ('{DEFAULT}{F:Arial}{S:18}{Y:b,i}{P:1}{H:Greek}\n'
+                '{12}{24}{y:i}Hello|{c:$00FF00} world\n'
+                '{25}{30}{y:blink}unsafe\n').encode()
+    source.write_bytes(original)
+    spy = CapturingTranslator()
+    info = translate_microdvd_document(str(source), str(target), spy)
+    output = target.read_bytes()
+    assert info['translated'] == 1
+    assert output.startswith(b'{DEFAULT}{F:Arial}{S:18}{Y:b,i}{P:1}{H:Greek}\n')
+    assert b'{12}{24}{y:i}TR_Hello|{c:$00FF00} TR_world' in output
+    assert b'{25}{30}{y:blink}unsafe' in output
+    assert spy.calls == [['Hello', 'world']]
+
+
+def test_srt_all_coordinate_fields_remain_outside_translation(tmp_path):
+    source = tmp_path / 'coordinates.srt'
+    target = tmp_path / 'translated.srt'
+    source.write_text('1\n00:00:01,000 --> 00:00:02,000 X1:10 X2:20 Y1:30 Y2:40\nHello world\n',
+                      encoding='utf-8')
+    spy = CapturingTranslator()
+    info = translate_document(str(source), str(target), spy)
+    output = target.read_text(encoding='utf-8')
+    assert info['translated'] == 1
+    assert 'X1:10 X2:20 Y1:30 Y2:40' in output
+    assert spy.calls == [['Hello world']]
 
 
 def test_webvtt_escape_generated_angle_brackets_but_keep_original_markup(tmp_path):

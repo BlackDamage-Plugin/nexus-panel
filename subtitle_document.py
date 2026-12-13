@@ -344,19 +344,70 @@ _SAMI_SYNC = re.compile(r'<\s*SYNC\b', re.IGNORECASE)
 _SAMI_P = re.compile(r'<\s*P\b', re.IGNORECASE)
 
 
+_MICRODVD_CONTROL = re.compile(r'\{([A-Za-z]):([^{}]*)\}')
+
+
+def _valid_microdvd_control(letter: str, value: str) -> bool:
+    """Validate documented MicroDVD leading controls; never reinterpret payload text."""
+    value = value.strip()
+    if letter in ('y', 'Y'):
+        return bool(value and re.fullmatch(r'[bBiIuUsS](?:[, ]*[bBiIuUsS])*', value))
+    if letter in ('c', 'C'):
+        return bool(re.fullmatch(r'\$[0-9A-Fa-f]{6}', value))
+    if letter in ('s', 'S'):
+        return bool(re.fullmatch(r'\d{1,3}', value))
+    if letter in ('f', 'F'):
+        return bool(value and len(value) <= 80)
+    if letter == 'P':
+        # MicroDVD Player documents 0/1 vertical placement; other implementations
+        # document X,Y absolute placement. Both are opaque renderer controls.
+        return bool(re.fullmatch(r'(?:[01]|[+-]?\d+\s*,\s*[+-]?\d+)', value))
+    if letter == 'o':
+        return bool(re.fullmatch(r'[+-]?\d+\s*,\s*[+-]?\d+', value))
+    # H is valid only on a {DEFAULT} directive, which is never a cue payload.
+    return False
+
+
 def _protect_microdvd_payload(payload: str):
-    """Build a normal protection map while treating MicroDVD `|` as syntax."""
+    """Protect leading MicroDVD controls and `|`; translate only proven dialogue.
+
+    The syntax is read only at each line start (after a pipe, if present), as in
+    the reviewed frame-control grammar. An invalid control-shaped prefix makes
+    the entire cue fail closed. Brace text after dialogue has begun remains text.
+    """
     from subtitle_safety import ProtectedText
     parts: list[tuple[str, str]] = []
     for idx, segment in enumerate(payload.split('|')):
         if idx:
             parts.append(('opaque', '|'))
-        protected = protect_inline(segment, dialect='srt')
-        if protected.reason:
-            return ProtectedText(payload, (), protected.reason)
-        parts.extend(protected.parts)
-    # Match protect_inline's cue-level conservatism for short per-character
-    # typesetting: the individual segments are already checked independently.
+        cursor = 0
+        probe = 0
+        controls: list[str] = []
+        while probe < len(segment):
+            whitespace = re.match(r'\s*', segment[probe:]).end()
+            token_start = probe + whitespace
+            if token_start >= len(segment) or segment[token_start] != '{':
+                break
+            match = _MICRODVD_CONTROL.match(segment, token_start)
+            if match is None:
+                if re.match(r'\{[A-Za-z]:', segment[token_start:]):
+                    return ProtectedText(payload, (), 'unknown or malformed MicroDVD control')
+                break
+            if not _valid_microdvd_control(match.group(1), match.group(2)):
+                return ProtectedText(payload, (), 'invalid MicroDVD control')
+            if whitespace:
+                controls.append(segment[probe:token_start])
+            controls.append(match.group(0))
+            probe = match.end()
+        if controls:
+            parts.extend(('opaque', token) for token in controls)
+            cursor = probe
+        visible = segment[cursor:]
+        if visible:
+            protected = protect_inline(visible, dialect='srt')
+            if protected.reason:
+                return ProtectedText(payload, (), protected.reason)
+            parts.extend(protected.parts)
     return ProtectedText(payload, tuple(parts))
 
 

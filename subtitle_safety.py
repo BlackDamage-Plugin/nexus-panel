@@ -24,7 +24,9 @@ _ASS_COLOR = re.compile(r'&H[0-9A-Fa-f]{2,8}&?', re.IGNORECASE)
 # Consume only the two-character ASS escape. Adjacent letters remain dialogue (\\Nto),
 # even when a scanner or catalogue previously emitted the whole run as one token.
 _ASS_ESCAPE = re.compile(r'\\[Nnh]')
-_KARAOKE = re.compile(r'\\(?:k(?:f|o)?|K|kt)(?=\d|\b)')
+_KARAOKE = re.compile(r'\\(?:k(?:f|o)?|K|kt)(?=\d|\b)|\\ytkt(?:Fade|Glitch)?(?=\b|\()')
+_YT_RUBY = re.compile(r'\\ytruby(?:[28])?(?=\b|\s|\()')
+_YT_RUBY_SPAN = re.compile(r'\[([^/\[\]\r\n]+)/([^/\[\]\r\n]+)\]')
 _DRAWING = re.compile(r'\\p\s*[1-9]\d*(?!\d)')
 _INLINE_VTT_TIME = re.compile(r'(?:\d{2}:)?\d{2}:\d{2}\.\d{3}')
 _CUE_TIME = re.compile(r'(?<!\d)(?:\d{1,3}:)?\d{2}:\d{2}[.,]\d{2,3}(?!\d)')
@@ -103,7 +105,14 @@ class ProtectedText:
             leading = value[:len(value) - len(value.lstrip())]
             trailing = value[len(value.rstrip()):]
             result.append(leading + content + trailing)
-        return ''.join(result)
+        rebuilt = ''.join(result)
+        if _YT_RUBY.search(self.source):
+            source_controls = tuple(value for kind, value in self.parts if kind == 'opaque')
+            checked = _protect_inline_impl(rebuilt, dialect='ass')
+            if (checked.reason or tuple(value for kind, value in checked.parts
+                                        if kind == 'opaque') != source_controls):
+                return self.source  # A model must not create, drop, or reorder ruby spans.
+        return rebuilt
 
 
 def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText:
@@ -147,6 +156,7 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
             parts.append(('opaque', value))
 
     index = 0
+    ruby_enabled = False
     while index < len(source):
         char = source[index]
         custom_marker = (next((marker for marker in custom_markers
@@ -181,11 +191,20 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
                 return ProtectedText(source, (), 'ASS drawing mode')
             if _KARAOKE.search(block):
                 return ProtectedText(source, (), 'timed ASS karaoke')
+            if _YT_RUBY.search(block):
+                ruby_enabled = True
             opaque(block)  # includes unknown extensions and translator comments
             index = close + 1
             continue
         if char == '}' and dialect in ('auto', 'ass', 'ssa'):
             return ProtectedText(source, (), 'unbalanced ASS override block')
+        if char == '[' and ruby_enabled:
+            ruby_span = _YT_RUBY_SPAN.match(source, index)
+            if ruby_span is None:
+                return ProtectedText(source, (), 'malformed ASS ruby annotation')
+            opaque(ruby_span.group())
+            index = ruby_span.end()
+            continue
         if char == '<' and _looks_like_tag(source, index):
             if source.startswith('<!--', index):
                 close = source.find('-->', index + 4)

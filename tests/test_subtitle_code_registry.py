@@ -18,7 +18,7 @@ class SubtitleCodeRegistryTests(unittest.TestCase):
         self.assertEqual(generated_file, checked)
         self.assertEqual(checked['known_ass_tag_count'], len(ASS_TAG_DATABASE))
         self.assertEqual(checked['grammar_family_count'], 10)
-        self.assertEqual(checked['entry_count'], 67)
+        self.assertEqual(checked['entry_count'], len(ASS_TAG_DATABASE) + 10)
         ass = {row['code']: row for row in checked['runtime_families']
                if row['kind'] == 'ass_tag'}
         self.assertEqual(set(ass), set(ASS_TAG_DATABASE))
