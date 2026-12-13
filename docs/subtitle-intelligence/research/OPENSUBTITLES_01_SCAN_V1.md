@@ -42,16 +42,31 @@ recognized as SRT. The disjoint segment totals are:
 | `unclassified_text` | 37 | 282 |
 | `document_separator` | 691,544 | 1,359,634 |
 
-Two spans remain quarantined as `unclosed_markup_candidate` (rule
+The initial v1 scan quarantined two spans as `unclosed_markup_candidate` (rule
 `unclosed-markup`). They occur at decoded offsets 956–986 on line 32 of the
 source files whose SHA-256 values are
 `a14627b8eb44e703e9845a9a30ef532c15ce4f85bc3827a1b0266517ce99db2a` and
 `115eb3923dd491150051ed26af8a657c6a1eae71b892e3911c1e7203b41ad524`. Their
 surface hash is
 `7d4799fe2e575982951ffcc0ec923d34de9a76a34b29b0cd78579108cdb112e5` in both
-files. The exact text was not copied into this research record. These spans are
-not silently labeled as dialogue and have not been promoted to runtime rules.
+files. The exact source phrase is not copied into this scan record. Follow-up
+context review and the narrow provider/rebuild mechanic are documented in
+[`OPENSUBTITLES_01_LITERAL_REFERENCE_DISPOSITION_V1.md`](OPENSUBTITLES_01_LITERAL_REFERENCE_DISPOSITION_V1.md).
+Both spans now classify as an editorial title plus a locally preserved numeric
+reference; an early 210-member rescan emitted zero candidate signatures. A
+separate per-character cue discovered during context review is documented in
+[`OPENSUBTITLES_01_CUE_ROW_DISPOSITION_V1.md`](OPENSUBTITLES_01_CUE_ROW_DISPOSITION_V1.md).
+After merged-cue, URL, and malformed-time mechanics were added, the final direct
+rescan recognized 13 normalized signatures across 210 SRT members, with zero
+candidate signatures. The final invocation was unmanifested; the initial v1
+manifest-validated scan remains the only coverage authority, and a post-change
+manifest-validated rerun remains required before folder 01 can advance. All 37 initial
+unclassified spans now have dispositions in
+[`OPENSUBTITLES_01_UNCLASSIFIED_REVIEW_CHECKPOINT_V1.jsonl`](OPENSUBTITLES_01_UNCLASSIFIED_REVIEW_CHECKPOINT_V1.jsonl).
 
-This is the first 210-file source batch, not the whole OpenSubtitles folder or
-real corpus. It validates code/text partitioning for this batch only; it does
-not establish precision/recall for every SRT dialect.
+A complete non-trashed listing of Drive folder `01_opensubtitles`
+(`1f0y791hlkTRl87w38VeX6IF4zVuNLSy1`) returned exactly the two archives above;
+there are no additional direct child files in that source folder. This
+establishes the folder's archive list, not corpus-wide coverage. The initial
+manifest-validated scan covered all 210 members, and this direct rescan still
+does not establish precision/recall for every SRT dialect.

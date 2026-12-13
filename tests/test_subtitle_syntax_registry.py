@@ -11,6 +11,7 @@ from subtitle_safety import protect_inline
 def _isolated_user_root(monkeypatch, tmp_path):
     registry.flush_candidates()
     registry.flush_observations()
+    registry.flush_ass_tag_candidates()
     monkeypatch.setenv("NEXUS_USER_DIR", str(tmp_path))
     registry.invalidate_registry_cache()
     return tmp_path
@@ -66,6 +67,33 @@ def test_unknown_code_marker_is_quarantined_and_locally_discovered(monkeypatch, 
     stored = registry._candidates_path().read_text(encoding="utf-8")
     assert "Keep this" not in stored and "in place" not in stored
     assert "CLIENT_TOKEN" in stored
+
+
+def test_unknown_ass_tag_roots_are_counted_without_arguments_or_dialogue(monkeypatch, tmp_path):
+    _isolated_user_root(monkeypatch, tmp_path)
+    source = r'{\xblur2\yblur1\jitter(4)\1img(source)}Hello\Nworld'
+
+    protected = protect_inline(source, dialect='ass')
+
+    assert protected.chunks == ('Hello', 'world')
+    assert protected.rebuild(['Merhaba', 'dünya']) == (
+        r'{\xblur2\yblur1\jitter(4)\1img(source)}Merhaba\Ndünya')
+    found = registry.local_ass_tag_candidates()
+    assert {item['value'] for item in found} == {'xblur', 'yblur', 'jitter', '1img'}
+    assert all(item['count'] == 1 for item in found)
+    stored = registry._ass_tag_candidates_path().read_text(encoding='utf-8')
+    assert 'Hello' not in stored and 'world' not in stored
+    assert 'source' not in stored and 'xblur2' not in stored and 'jitter(4)' not in stored
+    exported = json.loads(registry.export_proposal().decode('utf-8'))
+    assert {item['value'] for item in exported['unknown_ass_tag_roots_for_review']} == {
+        'xblur', 'yblur', 'jitter', '1img'}
+    assert 'source' not in json.dumps(exported)
+
+    # Known tags and the standard two-character escape do not enter quarantine.
+    registry.clear_ass_tag_candidates()
+    protect_inline(r'{\an8\fnArial}Label\Ntail', dialect='ass')
+    protect_inline(r'word\Nto next', dialect='ass')
+    assert registry.local_ass_tag_candidates() == []
 
 
 def test_observations_and_export_never_store_subtitle_lines_or_paths(monkeypatch, tmp_path):

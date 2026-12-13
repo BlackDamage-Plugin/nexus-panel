@@ -1,0 +1,152 @@
+{
+  "current_cursor": {
+    "note": "No signature ordinal is asserted until the source catalog is safely available and reconciled against the checked manifest.",
+    "ordinal": null,
+    "record_id": "V12_FULL_CATALOG_ASS_REVIEW",
+    "stage": "acquire_and_validate_ass_only_slice"
+  },
+  "drive_publication": {
+    "file_id": "1bnbss1-nbp_VI4ijeNZgIEbkh-TeiQs1",
+    "name": "ASS_CODE_IMPLEMENTATION_LEDGER_V1.json",
+    "published": true,
+    "sync_note": "Uploaded from the current workspace file; update this same Drive file on later ledger revisions.",
+    "target_folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx",
+    "web_view_link": "https://drive.google.com/file/d/1bnbss1-nbp_VI4ijeNZgIEbkh-TeiQs1/view?usp=drivesdk"
+  },
+  "github_publication": {
+    "branch": "arena/6437e099-nexus-panel",
+    "path": "docs/subtitle-intelligence/research/ASS_CODE_IMPLEMENTATION_LEDGER_V1.json",
+    "published": true,
+    "sync_note": "This exact ledger is included in the current branch commit; later changes update this same repository path."
+  },
+  "policy": {
+    "completion_key": [
+      "source_file_id_or_repo_path",
+      "source_sha256",
+      "review_record_sha256",
+      "runtime_fingerprints"
+    ],
+    "raw_subtitle_text_included": false,
+    "reopen_only_if": [
+      "source fingerprint changes",
+      "relevant runtime fingerprint changes",
+      "new source file/corpus manifest adds evidence",
+      "a recorded test or disposition is invalidated"
+    ],
+    "source_strings_or_member_names_included": false,
+    "status_values": [
+      "complete",
+      "in_progress",
+      "pending",
+      "blocked"
+    ]
+  },
+  "purpose": "File-level durable cursor so completed source files/signatures are not repeated unless source fingerprints or relevant runtime fingerprints change.",
+  "records": [
+    {
+      "pending": 0,
+      "record_id": "W16_ASS_REGISTER_V1",
+      "reopen_policy": "No routine re-review; reopen only if the source/review/runtime fingerprints change or evidence invalidates a disposition.",
+      "review_path": "docs/subtitle-intelligence/research/ASS_SIGNATURE_DISPOSITIONS_W16_V1.jsonl",
+      "review_sha256": "946957609c562e17f0d10119957915a631e0b839e4b03b022a55c6f70db2a766",
+      "reviewed_count": 63,
+      "scope": "63 ASS/SSA signatures from the checked-in aggregate register; 3,345,232 occurrences in this scan scope",
+      "source_path": "docs/subtitle-intelligence/research/W16_CODE_SIGNATURE_REGISTER_V1.jsonl",
+      "source_sha256": "eae66bf3083ef785d52daad1f214338b257ca4cd44a76346fe1d215efb9e6087",
+      "status": "complete",
+      "validator": "python3 tools/validate_ass_signature_dispositions.py"
+    },
+    {
+      "pending": 0,
+      "record_id": "V12_ASS_PRIORITY_EXCERPT_V1",
+      "reopen_policy": "Do not repeat these 17 rows unless their source or relevant runtime fingerprints change.",
+      "review_path": "docs/subtitle-intelligence/research/ASS_V12_PRIORITY_DISPOSITIONS_V1.jsonl",
+      "review_sha256": "c29a4c8dfaf0e9e619828b6b3077e5a89ca950d17b6eabb392b12851f03d87ba",
+      "reviewed_count": 17,
+      "scope": "17 visible ASS priority patterns only; not the full V12 catalog",
+      "source_path": "Google Drive file 1W1WqDjFxh8lw_0seS2vCMz54O1jvXl2z",
+      "source_sha256": null,
+      "status": "complete_for_declared_subset",
+      "validator": "python3 tools/validate_ass_signature_dispositions.py"
+    },
+    {
+      "acquisition_gate": "Drive confirms catalog size 82,540,622 bytes; read_file_text extraction cap is 25 MB. The catalog itself and checked V12 manifest are pinned by Drive IDs/MD5, but a safe file download/ASS-slice extraction must precede counting or reviewing signatures.",
+      "next_action": "Obtain the manifest-validated ASS-only catalog slice, assign stable source ordinals/signature IDs, then disposition in order and implement/test any uncovered mechanics.",
+      "pending": "unknown_until_ass_slice_extracted",
+      "record_id": "V12_FULL_CATALOG_ASS_REVIEW",
+      "reviewed_count": 0,
+      "scope": "Full V12 catalog; ASS-only slice must be extracted and reconciled against checked manifests, then signatures reviewed sequentially",
+      "source_manifest_path": "Google Drive file 1Nkb7PDe9Sd3lwAtZLd5VyMdONbtmddue",
+      "source_manifest_sha256": null,
+      "source_path": "Google Drive file 1cPWrL73DDC4ozvq8GBIY8z2basTsjtn7",
+      "source_sha256": null,
+      "status": "in_progress"
+    }
+  ],
+  "runtime_fingerprints": {
+    "Sadece Çeviri/pages/subtitle_syntax.py": "2bd4c3be4bbe756a7f74f49ea20b61a732beadc317754cbbf8b92fc48f1f2edb",
+    "processor/pipeline/main.py": "84b56d170090c52100510322505dcd680a5d0956c7c018a035c82f5bdb96f750",
+    "subtitle_document.py": "ee0d8c5548b24f787b08be04a84e227060bdbeddd04e4645070f166b83bcae4f",
+    "subtitle_safety.py": "04723830e55154070839875fcefccc97c1976a6ebb5cc1177bcda298e280b9f6",
+    "subtitle_syntax_registry.py": "95c6e33ea8c7790ae0841921580fce36482f87a51a52c32299d39fb8865ffe5d"
+  },
+  "schema_version": 1,
+  "source_scope": {
+    "cloud_research_root_drive_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx",
+    "discovered_ass_corpora": [
+      {
+        "drive_file_id": "1fPTiJ0T0holNmlYSB6eHez8VyK89wgNr",
+        "name": "16_github_vtt_ass_ttml_107subs.zip",
+        "status": "pending_manifest_validation_and_signature_review"
+      },
+      {
+        "drive_file_id": "1LdBzWA04xXwpuU5My_nsMq1o5ku6rKQv",
+        "name": "56_w14_gh_ass_vtt_fx_720subs.zip",
+        "status": "pending_manifest_validation_and_signature_review"
+      },
+      {
+        "drive_folder_id": "1v1V1Q1ahwApY_ZbvFnEnwJQtwLt6FdaF",
+        "name": "18_wave4_torrent_fansub_ass",
+        "status": "pending_complete_child_listing_and_manifest_validation"
+      },
+      {
+        "drive_folder_id": "1uzUcii2rrLkOiirRwnp86R3qCwAT_djd",
+        "name": "35_raw_en_hq_anime_ass_mega",
+        "status": "pending_complete_child_listing_and_manifest_validation"
+      },
+      {
+        "drive_folder_id": "1doAZbaBtGOVZ_ttL8M6WyL-KjbfBsZT8",
+        "name": "38_raw_en_hq_anime_ass_super",
+        "status": "pending_complete_child_listing_and_manifest_validation"
+      }
+    ],
+    "limitations": "The full V12 catalog is not in the repository. The 17-row summary subset is not full-catalog coverage. File-by-file coverage claims require the checked manifest and source hashes.",
+    "v12_catalog": {
+      "drive_file_id": "1cPWrL73DDC4ozvq8GBIY8z2basTsjtn7",
+      "drive_md5_checksum": "296d2504ae44f229f375d987404e4450",
+      "known_size_bytes": 82540622,
+      "modified_time": "2026-12-12T11:34:43.572Z",
+      "name": "NEXUS_PATTERN_CATALOG_FINAL_54058files_v12.jsonl",
+      "status": "pending_full_ass_slice_review",
+      "unique_signatures_all_formats": 108917
+    },
+    "v12_checked_manifest": {
+      "drive_file_id": "1Nkb7PDe9Sd3lwAtZLd5VyMdONbtmddue",
+      "drive_md5_checksum": "0e73a84712fa98c06656c6a420b696d4",
+      "known_size_bytes": 20514566,
+      "modified_time": "2026-12-12T11:34:41.282Z",
+      "name": "NEXUS_CHECKED_MANIFEST_FINAL_54058_v12.jsonl",
+      "status": "source_scope_authority_to_validate_before_counting_file_coverage"
+    },
+    "v12_summary": {
+      "drive_file_id": "1W1WqDjFxh8lw_0seS2vCMz54O1jvXl2z",
+      "drive_md5_checksum": "71b634873b7384ef3621288df9be12b3",
+      "known_size_bytes": 66721,
+      "modified_time": "2026-12-12T11:34:37.968Z",
+      "name": "NEXUS_PATTERN_SUMMARY_FINAL_54058files_v12.md",
+      "source_sha256": null,
+      "status": "complete_for_17_visible_priority_rows_only"
+    }
+  },
+  "title": "ASS subtitle code review and implementation ledger"
+}

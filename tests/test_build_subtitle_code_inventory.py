@@ -3,7 +3,20 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
+
 from tools.build_subtitle_code_inventory import build_inventory
+
+
+@pytest.fixture(autouse=True)
+def _isolate_local_ass_tag_telemetry(monkeypatch, tmp_path):
+    import subtitle_syntax_registry as registry
+
+    registry.flush_ass_tag_candidates()
+    monkeypatch.setenv('NEXUS_USER_DIR', str(tmp_path))
+    registry.invalidate_registry_cache()
+    yield
+    registry.flush_ass_tag_candidates()
 
 
 class BuildSubtitleCodeInventoryTests(unittest.TestCase):
@@ -67,10 +80,10 @@ class BuildSubtitleCodeInventoryTests(unittest.TestCase):
         data_path = Path(__file__).resolve().parents[1] / 'data' / 'subtitle_code_families.json'
         data = json.loads(data_path.read_text(encoding='utf-8'))
         for family in data['runtime_families']:
-            entrypoint = family['runtime_entrypoint']
-            module_name, attribute = entrypoint.rsplit('.', 1)
-            module = importlib.import_module(module_name)
-            self.assertTrue(hasattr(module, attribute), entrypoint)
+            for entrypoint in family['runtime_entrypoint'].split(', '):
+                module_name, attribute = entrypoint.rsplit('.', 1)
+                module = importlib.import_module(module_name)
+                self.assertTrue(hasattr(module, attribute), entrypoint)
 
     def test_v10_ass_code_families_are_handled_by_live_translation_boundary(self):
         from subtitle_safety import protect_inline

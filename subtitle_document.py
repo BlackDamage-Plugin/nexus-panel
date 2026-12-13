@@ -11,7 +11,7 @@ import os
 import re
 import tempfile
 
-from subtitle_safety import protect_inline
+from subtitle_safety import is_per_character_typesetting, protect_inline
 from provider_guard import ProviderHalt, require_translator
 
 
@@ -138,6 +138,10 @@ def _translate_loose_srt_document(source_path: str, target_path: str, translator
             skipped += 1
             reasons.update(unsafe)
             continue
+        if is_per_character_typesetting([item for _, _, item in payload_rows]):
+            skipped += 1
+            reasons['per-character typesetting across cue rows'] += 1
+            continue
         cue_rows[cue_idx] = payload_rows
         for line_idx, _, item in payload_rows:
             items.append(item)
@@ -202,33 +206,67 @@ def translate_document(source_path: str, target_path: str, translator, *,
     stats = {'cues': 0, 'translated': 0, 'skipped': 0, 'reasons': Counter()}
     # (block index, line index, protection, original newline, slot indices)
     cue_lines = []
+    cue_group_blocks = {}
     pending: list[tuple[int, int, int, str]] = []
 
+    def queue_cue(block_idx, prepared):
+        if not prepared:
+            return
+        stats['cues'] += 1
+        reasons = [protected.reason for _, protected, _ in prepared if protected.reason]
+        if reasons:
+            stats['skipped'] += 1
+            stats['reasons'][reasons[0]] += 1
+            return
+        if dialect == 'srt' and is_per_character_typesetting(
+                [protected for _, protected, _ in prepared]):
+            stats['skipped'] += 1
+            stats['reasons']['per-character typesetting across cue rows'] += 1
+            return
+        cue_group = len(cue_group_blocks)
+        cue_group_blocks[cue_group] = block_idx
+        for line_idx, protected, newline in prepared:
+            cue_lines.append((block_idx, line_idx, protected, newline, cue_group))
+            for part_idx, chunk in enumerate(protected.chunks):
+                pending.append((len(cue_lines) - 1, part_idx, len(chunk.encode('utf-8')), chunk))
+
     for block_idx, (block, _) in enumerate(blocks):
+        if dialect == 'srt':
+            block_lines = _physical_lines(block)
+            timing_rows = [idx for idx, line in enumerate(block_lines)
+                           if _SRT_CUE.fullmatch(line.rstrip('\r\n'))]
+            if len(timing_rows) > 1:
+                # Split merged cues inside this source block. Other blocks that
+                # have no timing row remain opaque and are never attached to a
+                # neighboring cue merely because loose recovery is active.
+                for timing_pos, timing_idx in enumerate(timing_rows):
+                    next_timing = (timing_rows[timing_pos + 1]
+                                   if timing_pos + 1 < len(timing_rows)
+                                   else len(block_lines))
+                    payload_end = next_timing
+                    if (next_timing < len(block_lines) and
+                            block_lines[next_timing - 1].rstrip('\r\n').strip().isdigit()):
+                        payload_end -= 1  # Numeric ID belongs to the next cue.
+                    prepared = []
+                    for line_idx in range(timing_idx + 1, payload_end):
+                        raw = block_lines[line_idx].rstrip('\r\n')
+                        newline = block_lines[line_idx][len(raw):]
+                        prepared.append((line_idx, protect_inline(raw, dialect='srt'), newline))
+                    queue_cue(block_idx, prepared)
+                continue
         parsed = _cue_payload(block, dialect)
         if parsed is None:
             continue  # Header, NOTE/STYLE/REGION, malformed cue or custom block.
         lines, payload_at = parsed
         if payload_at >= len(lines):
             continue
-        stats['cues'] += 1
         prepared = []
-        reason = None
         for line_idx in range(payload_at, len(lines)):
             raw = lines[line_idx].rstrip('\r\n')
             newline = lines[line_idx][len(raw):]
             protected = protect_inline(raw, dialect='srt' if dialect == 'sbv' else dialect)
-            if protected.reason:
-                reason = protected.reason
             prepared.append((line_idx, protected, newline))
-        if reason:
-            stats['skipped'] += 1
-            stats['reasons'][reason] += 1
-            continue  # Skip the entire cue, not half of a styled/timed cue.
-        for line_idx, protected, newline in prepared:
-            cue_lines.append((block_idx, line_idx, protected, newline))
-            for part_idx, chunk in enumerate(protected.chunks):
-                pending.append((len(cue_lines) - 1, part_idx, len(chunk.encode('utf-8')), chunk))
+        queue_cue(block_idx, prepared)
 
     if dialect == 'srt' and stats['cues'] == 0:
         loose = _translate_loose_srt_document(
@@ -241,7 +279,8 @@ def translate_document(source_path: str, target_path: str, translator, *,
         raise SubtitleDocumentError('No valid SubRip cues; input untouched')
     if dialect == 'sbv' and stats['cues'] == 0:
         raise SubtitleDocumentError('No valid SBV cues; input untouched')
-    answers: list[list[str | None]] = [[None] * len(p.chunks) for _, _, p, _ in cue_lines]
+    answers: list[list[str | None]] = [[None] * len(p.chunks)
+                                       for _, _, p, _, _ in cue_lines]
     # Bound both line count and bytes; never rely on a model to return a full file.
     batch = []
     batch_size = 0
@@ -275,26 +314,27 @@ def translate_document(source_path: str, target_path: str, translator, *,
     send_batch()
 
     updated = [_physical_lines(block[0]) for block in blocks]
-    cue_updates: dict[int, list[tuple[int, str]]] = {}
+    cue_updates: dict[int, list[tuple[int, int, str]]] = {}
     rejected_cues = set()
-    for slot, (block_idx, line_idx, protected, newline) in enumerate(cue_lines):
+    for slot, (block_idx, line_idx, protected, newline, cue_group) in enumerate(cue_lines):
         rebuilt = protected.rebuild(answers[slot], escape_vtt=(dialect == 'vtt'))
         if protected.chunks and any(answer is None for answer in answers[slot]):
-            rejected_cues.add(block_idx)
+            rejected_cues.add(cue_group)
         if rebuilt != protected.source:
-            cue_updates.setdefault(block_idx, []).append((line_idx, rebuilt + newline))
+            cue_updates.setdefault(cue_group, []).append(
+                (block_idx, line_idx, rebuilt + newline))
         elif any(answer is not None and answer != source for answer, source
                  in zip(answers[slot], protected.chunks)):
             # Rebuild declined generated syntax; do not publish half a cue.
-            rejected_cues.add(block_idx)
-    modified_blocks = set()
-    for block_idx, updates in cue_updates.items():
-        if block_idx in rejected_cues:
+            rejected_cues.add(cue_group)
+    modified_cues = set()
+    for cue_group, updates in cue_updates.items():
+        if cue_group in rejected_cues:
             continue
-        for line_idx, content in updates:
+        for block_idx, line_idx, content in updates:
             updated[block_idx][line_idx] = content
-        modified_blocks.add(block_idx)
-    stats['translated'] = len(modified_blocks)
+        modified_cues.add(cue_group)
+    stats['translated'] = len(modified_cues)
     stats['reasons']['unsafe or incomplete model output'] += len(rejected_cues)
     stats['skipped'] += max(0, stats['cues'] - stats['translated'] - stats['skipped'])
     if require_translation and pending and not stats['translated']:
@@ -567,6 +607,12 @@ _TTML_P = re.compile(
     r'(?P<close></(?:[A-Za-z_][\w.-]*:)?p\s*>)', re.DOTALL,
 )
 _TTML_TIME_ATTR = re.compile(r'(?:^|\s)(?:begin|end|dur)\s*=', re.IGNORECASE)
+_YTT_P = re.compile(
+    r'(?P<open><(?P<prefix>[A-Za-z_][\w.-]*:)?p\b(?P<attrs>[^>]*)>)'
+    r'(?P<body>.*?)'
+    r'(?P<close></(?:[A-Za-z_][\w.-]*:)?p\s*>)', re.DOTALL,
+)
+_YTT_START = re.compile(r'(?:^|\s)t\s*=\s*(["\'])(\d+)\1', re.IGNORECASE)
 _TTML_NAMESPACES = frozenset({
     'http://www.w3.org/ns/ttml',
     'http://www.w3.org/2006/10/ttaf1',
@@ -648,6 +694,105 @@ def translate_ttml_document(source_path: str, target_path: str, translator, *,
              'reasons': dict(reasons)}
     if require_translation and translated == 0 and any(item.chunks for item in items):
         raise SubtitleDocumentError('No safe TTML translation; output untouched')
+    updated = text
+    for start, end, value in reversed(replacements):
+        updated = updated[:start] + value + updated[end:]
+    return _write_document_atomically(source_path, target_path, original_bytes,
+                                      updated, encoding, bom, stats)
+
+
+def translate_ytt_document(source_path: str, target_path: str, translator, *,
+                           max_lines: int = 20, max_bytes: int = 1500,
+                           require_translation: bool = False) -> dict:
+    """Translate plain-text YouTube TimedText cues, preserving XML and timing.
+
+    This deliberately supports only a strict ``<timedtext><body><p t=...>``
+    subset. Timed ``<s>`` spans, malformed XML, unknown roots, DTDs, and other
+    ambiguous structures remain untouched by raising before any provider call.
+    All XML serialization is lexical: the original document is never rewritten
+    by an XML library.
+    """
+    source_ext = os.path.splitext(source_path)[1].lower()
+    target_ext = os.path.splitext(target_path)[1].lower()
+    if source_ext != '.ytt' or target_ext != '.ytt':
+        raise SubtitleDocumentError('Same-format .ytt output required')
+    if max_lines < 1 or max_bytes < 1:
+        raise ValueError('Batch limits must be positive')
+    require_translator(translator)
+    text, encoding, bom, original_bytes = _read_document(source_path, 'ytt')
+    if re.search(r'<!\s*(?:DOCTYPE|ENTITY)\b', text, re.IGNORECASE):
+        raise SubtitleDocumentError('YTT DTD/entity declarations are not accepted')
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(text)
+    except Exception as exc:
+        raise SubtitleDocumentError('Malformed YTT/XML document; input untouched') from exc
+
+    def local_name(tag):
+        if not isinstance(tag, str):
+            return ''
+        return tag.rsplit('}', 1)[-1].split(':')[-1].lower()
+
+    if local_name(root.tag) != 'timedtext':
+        raise SubtitleDocumentError('YTT input must have a <timedtext> root; input untouched')
+    body = next((node for node in root.iter() if local_name(node.tag) == 'body'), None)
+    if body is None:
+        raise SubtitleDocumentError('YTT document has no <body>; input untouched')
+    timed_paragraphs = [node for node in body.iter()
+                        if local_name(node.tag) == 'p' and
+                        any(key.rsplit('}', 1)[-1].lower() == 't'
+                            for key in node.attrib)]
+    if not timed_paragraphs:
+        raise SubtitleDocumentError('YTT document has no timed <p> cues; input untouched')
+    for paragraph in timed_paragraphs:
+        attrs = {key.rsplit('}', 1)[-1].lower(): value
+                 for key, value in paragraph.attrib.items()}
+        if not attrs.get('t', '').isdigit() or ('d' in attrs and not attrs['d'].isdigit()):
+            raise SubtitleDocumentError('Malformed YTT cue timing; input untouched')
+
+    if '<![CDATA[' in text:
+        raise SubtitleDocumentError('YTT CDATA payloads are not translated; input untouched')
+    masked = re.sub(r'<!--.*?-->|<\?.*?\?>',
+                    lambda match: ''.join('\n' if char == '\n' else '\r' if char == '\r' else ' '
+                                           for char in match.group()),
+                    text, flags=re.DOTALL)
+    matches = [match for match in _YTT_P.finditer(masked)
+               if _YTT_START.search(match.group('attrs'))]
+    if len(matches) != len(timed_paragraphs):
+        raise SubtitleDocumentError('YTT cue structure is not losslessly isolatable; input untouched')
+
+    from subtitle_safety import protect_inline
+    items = []
+    for match in matches:
+        body_text = text[match.start('body'):match.end('body')]
+        # YTT <s> segments can carry word timing; do not flatten or translate
+        # them without a dedicated timing-aware rebuilder.
+        if re.search(r'<\s*/?s(?:\s|>)', body_text, re.IGNORECASE):
+            from subtitle_safety import ProtectedText
+            items.append(ProtectedText(body_text, (), 'timed YTT span'))
+        else:
+            items.append(protect_inline(body_text, dialect='srt'))
+    outputs, result = _translate_protected_items(
+        items, translator, max_lines=max_lines, max_bytes=max_bytes, escape_vtt=True)
+    replacements = []
+    translated = skipped = 0
+    reasons = Counter(result['reasons'])
+    for match, item, output in zip(matches, items, outputs):
+        if item.reason:
+            skipped += 1
+            reasons[item.reason] += 1
+            continue
+        if item.chunks and output == item.source:
+            skipped += 1
+            reasons['unsafe, incomplete, or unchanged model output'] += 1
+            continue
+        if output != item.source:
+            replacements.append((match.start('body'), match.end('body'), output))
+            translated += 1
+    stats = {'cues': len(matches), 'translated': translated, 'skipped': skipped,
+             'reasons': dict(reasons)}
+    if require_translation and translated == 0 and any(item.chunks for item in items):
+        raise SubtitleDocumentError('No safe YTT translation; output untouched')
     updated = text
     for start, end, value in reversed(replacements):
         updated = updated[:start] + value + updated[end:]
@@ -938,6 +1083,7 @@ DOCUMENT_ADAPTERS = {
     '.lrc': translate_lrc_document,
     '.elrc': translate_elrc_document,
     '.ttml': translate_ttml_document,
+    '.ytt': translate_ytt_document,
     '.dfxp': translate_ttml_document,
     '.xml': translate_ttml_document,
 }

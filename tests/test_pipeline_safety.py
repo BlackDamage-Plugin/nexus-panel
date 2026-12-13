@@ -9,6 +9,17 @@ from tests._run_golden import _isolate_side_effects
 from tests.fake_translator import FakeTranslator
 
 
+@pytest.fixture(autouse=True)
+def _isolate_local_ass_tag_telemetry(monkeypatch, tmp_path):
+    import subtitle_syntax_registry as registry
+
+    registry.flush_ass_tag_candidates()
+    monkeypatch.setenv('NEXUS_USER_DIR', str(tmp_path))
+    registry.invalidate_registry_cache()
+    yield
+    registry.flush_ass_tag_candidates()
+
+
 HEADER = """[Script Info]
 Title: Safety fixture
 ScriptType: v4.00+
@@ -466,3 +477,30 @@ def test_fail_safe_checks_published_edits_before_touching_existing_output(monkey
                                               output_path=str(target))
     assert spy.calls and target.read_bytes() == b'PREVIOUS OUTPUT'
     assert source.read_text(encoding='utf-8') == original
+
+
+def test_ytt_pipeline_uses_timed_text_only_adapter(monkeypatch, tmp_path):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'generate_html_report': False})
+    source = tmp_path / 'source.ytt'
+    output = tmp_path / 'output.ytt'
+    source.write_text(
+        '<timedtext format="3"><head><ws id="0"/></head><body>'
+        '<p t="0" d="2000">Hello &amp; world</p>'
+        '<p t="2000" d="1000"><s t="0">Timed span</s></p>'
+        '</body></timedtext>', encoding='utf-8')
+    spy = SpyTranslator()
+
+    result = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(output))
+
+    assert result['success'] is True
+    assert result['translated'] == 1 and result['skipped'] == 1
+    assert spy.calls == [['Hello', 'world']]
+    translated = output.read_text(encoding='utf-8')
+    assert '<p t="0" d="2000">Geldi &amp; geldi</p>' in translated
+    assert '<p t="2000" d="1000"><s t="0">Timed span</s></p>' in translated

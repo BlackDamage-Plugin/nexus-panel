@@ -50,6 +50,8 @@ try:
     from ass_tags_database import ASS_TAG_DATABASE
 except Exception:
     ASS_TAG_DATABASE = {}
+from subtitle_literals import (has_timing_arrow_like, match_editorial_reference,
+                               match_url_literal)
 ASS_TAG_ROOTS = tuple(sorted(ASS_TAG_DATABASE, key=len, reverse=True))
 
 SUB_EXTS = {
@@ -318,12 +320,40 @@ def _inline_labels(text: str, start: int, end: int, fmt: str,
                       'unbraced-or-unknown-ass-token', source_hash, line_no)
                 i = stop
                 continue
+        if ch in 'wWhH':
+            url = match_url_literal(text, i, end)
+            if url:
+                _, stop = url
+                _push(findings, text, i, stop, 'identified_code', 'url_literal',
+                      'local-url-preservation', source_hash, line_no)
+                i = stop
+                continue
         if fmt == 'webvtt' and ch == '<':
             inline_time = VTT_INLINE_TIME.match(text, i, end)
             if inline_time:
                 _push(findings, text, i, inline_time.end(), 'identified_code',
                       'vtt_inline_timestamp', 'webvtt-inline-timestamp', source_hash, line_no)
                 i = inline_time.end()
+                continue
+        if ch == '<':
+            citation = match_editorial_reference(text, i, end)
+            if citation is not None:
+                title_start = i + 1
+                title_end = title_start + len(citation.group('title'))
+                value_start = title_end
+                _push(findings, text, i, i + 1, 'identified_code',
+                      'editorial_reference_delimiter', 'literal-editorial-reference',
+                      source_hash, line_no)
+                _push(findings, text, title_start, title_end, 'translatable_text',
+                      'editorial_reference_title', 'literal-editorial-reference',
+                      source_hash, line_no)
+                _push(findings, text, value_start, citation.end() - 1, 'identified_code',
+                      'editorial_reference_value', 'chapter-verse-reference',
+                      source_hash, line_no)
+                _push(findings, text, citation.end() - 1, citation.end(), 'identified_code',
+                      'editorial_reference_delimiter', 'literal-editorial-reference',
+                      source_hash, line_no)
+                i = citation.end()
                 continue
         if ch == '<' and (xml_mode or _looks_markup(text, i, end)):
             stop = _markup_end(text, i)
@@ -469,6 +499,11 @@ def _payload(findings, text, start, end, fmt, source_hash, line_no,
              *, special=False, include_structures=True):
     if end <= start:
         return
+    if fmt == 'srt' and has_timing_arrow_like(text[start:end]):
+        _push(findings, text, start, end, 'candidate_code',
+              'timing_arrow_in_payload_candidate', 'timing-arrow-in-payload',
+              source_hash, line_no)
+        return
     base_class = 'visible_text_special' if special else 'translatable_text'
     findings.append({'start': start, 'end': end, 'line': line_no,
                      'classification': base_class, 'kind': 'payload_text',
@@ -553,11 +588,35 @@ def _parse_timed_blocks(text, lines, findings, source_hash, fmt):
                 _push(findings, text, start, end, 'identified_code', 'webvtt_metadata_block',
                       'webvtt-non-cue-block', source_hash, number)
             continue
-        timing_idx = next((i for i, row in enumerate(group) if time_re.fullmatch(row[2])), None)
+        timing_indices = [i for i, row in enumerate(group) if time_re.fullmatch(row[2])]
+        timing_idx = timing_indices[0] if timing_indices else None
         if timing_idx is None:
             for start, end, _, number in group:
                 _push(findings, text, start, end, 'unclassified_text', 'outside_cue_candidate',
                       'no-valid-cue-timing', source_hash, number)
+            continue
+        if fmt == 'srt' and len(timing_indices) > 1:
+            # A subset of real SRTs omits blank separators between cues. Split
+            # at each independently valid timestamp instead of treating later
+            # timing rows as dialogue/code candidates in the prior cue.
+            for start, end, _, number in group[:timing_idx]:
+                _push(findings, text, start, end, 'identified_code', 'cue_identifier',
+                      'cue-id-before-timing', source_hash, number)
+            for index, current_timing in enumerate(timing_indices):
+                ts = group[current_timing]
+                _push(findings, text, ts[0], ts[1], 'identified_code', 'cue_timestamp',
+                      'srt-timing-line', source_hash, ts[3])
+                next_timing = (timing_indices[index + 1]
+                               if index + 1 < len(timing_indices) else len(group))
+                payload_end = next_timing
+                if (next_timing < len(group) and
+                        group[next_timing - 1][2].strip().isdigit()):
+                    cue_id = group[next_timing - 1]
+                    _push(findings, text, cue_id[0], cue_id[1], 'identified_code',
+                          'cue_identifier', 'cue-id-before-timing', source_hash, cue_id[3])
+                    payload_end -= 1
+                for start, end, _, number in group[current_timing + 1:payload_end]:
+                    _payload(findings, text, start, end, fmt, source_hash, number)
             continue
         for start, end, _, number in group[:timing_idx]:
             _push(findings, text, start, end, 'identified_code', 'cue_identifier',

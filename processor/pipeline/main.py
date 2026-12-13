@@ -138,7 +138,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         # dropped cue metadata/markup, and TTML/SAMI/LRC have distinct structure.
         # Cross-format output needs an explicit lossy conversion workflow.
         if _input_ext in ('.srt', '.vtt', '.sbv', '.sub', '.smi', '.sami',
-                          '.lrc', '.elrc', '.ttml', '.dfxp', '.xml'):
+                          '.lrc', '.elrc', '.ttml', '.ytt', '.dfxp', '.xml'):
             if time_offset:
                 return {'success': False, 'error':
                         'Lossless text subtitle adapters do not shift timecodes; input untouched'}

@@ -7,6 +7,17 @@ import pytest
 from ass_lossless_writer import ASSStructureError, save_ass_keeping_source
 
 
+@pytest.fixture(autouse=True)
+def _isolate_local_ass_tag_telemetry(monkeypatch, tmp_path):
+    import subtitle_syntax_registry as registry
+
+    registry.flush_ass_tag_candidates()
+    monkeypatch.setenv('NEXUS_USER_DIR', str(tmp_path))
+    registry.invalidate_registry_cache()
+    yield
+    registry.flush_ass_tag_candidates()
+
+
 def make_event(text, **overrides):
     props = {'text': text, 'start': 1000, 'end': 2000, 'layer': 0,
              'marked': False, 'style': 'Default', 'name': '',

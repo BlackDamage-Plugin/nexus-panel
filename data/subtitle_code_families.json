@@ -87,11 +87,11 @@
     },
     {
       "id": "ttml.xml_timing_structure",
-      "format": "ttml_dfxp_xml",
-      "description": "XML elements/attributes, timing, regions, styles, namespaces, and validated text nodes.",
+      "format": "ttml_dfxp_ytt_xml",
+      "description": "TTML/DFXP timed XML plus strict YouTube TimedText <timedtext><body><p t=...> subset; preserve XML, timing and attributes, translate only verified plain-text cue payloads.",
       "translation_action": "preserve_markup_translate_allowed_text_nodes",
       "runtime_status": "implemented",
-      "runtime_entrypoint": "subtitle_document.translate_ttml_document"
+      "runtime_entrypoint": "subtitle_document.translate_ttml_document, subtitle_document.translate_ytt_document"
     },
     {
       "id": "microdvd.frame_controls",

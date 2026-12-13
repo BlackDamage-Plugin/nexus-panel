@@ -6,6 +6,17 @@ from subtitle_safety import (protect_inline, same_control_spans, translate_cues,
                              visible_text)
 
 
+@pytest.fixture(autouse=True)
+def _isolate_local_ass_tag_telemetry(monkeypatch, tmp_path):
+    import subtitle_syntax_registry as registry
+
+    registry.flush_ass_tag_candidates()
+    monkeypatch.setenv('NEXUS_USER_DIR', str(tmp_path))
+    registry.invalidate_registry_cache()
+    yield
+    registry.flush_ass_tag_candidates()
+
+
 class Spy:
     def __init__(self, reply=None):
         self.calls = []
@@ -54,6 +65,45 @@ def test_webvtt_class_markup_stays_opaque_while_caption_text_translates():
 
     assert result == ['<c.japanese>TR_Hello</c> TR_world']
     assert spy.calls == [['Hello', 'world']]
+
+
+def test_literal_editorial_reference_translates_title_only_and_restores_exact_code():
+    spy = Spy(reply=lambda chunks: ['The O’Brien Chronicle'])
+    source = "<O’Brien's Chronicle 13:1-4>"
+
+    result = translate_cues(spy, [source], dialect='srt')
+
+    assert spy.calls == [["O’Brien's Chronicle"]]
+    assert result == ['<The O’Brien Chronicle 13:1-4>']
+    assert same_control_spans(source, result[0])
+
+
+def test_inline_url_is_opaque_and_rebuilt_without_provider_exposure():
+    spy = Spy(reply=lambda _chunks: ['Ziyaret', 'şimdi'])
+    source = 'Visit www.example.test now'
+
+    result = translate_cues(spy, [source], dialect='srt')
+
+    assert spy.calls == [['Visit', 'now']]
+    assert result == ['Ziyaret www.example.test şimdi']
+    assert same_control_spans(source, result[0])
+
+
+def test_malformed_srt_timing_arrow_is_not_treated_as_dialogue():
+    protected = protect_inline('01:12:08:257 --> 01:12:10:000', dialect='srt')
+
+    assert protected.chunks == ()
+    assert protected.reason == 'timing-like control in cue payload'
+    assert protected.rebuild([]) == '01:12:08:257 --> 01:12:10:000'
+
+
+def test_editorial_reference_grammar_is_narrow_and_malformed_input_fails_closed():
+    no_apostrophe = protect_inline('<Book Chronicle 13:1-4>', dialect='srt')
+    malformed = protect_inline("<O’Brien's Chronicle 13:1-4", dialect='srt')
+
+    assert no_apostrophe.chunks == ()
+    assert malformed.chunks == ()
+    assert malformed.reason == 'unclosed or nested markup'
 
 
 def test_explicit_srt_dialogue_that_looks_like_a_format_label_is_still_text():

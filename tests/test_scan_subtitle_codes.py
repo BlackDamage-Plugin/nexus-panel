@@ -96,6 +96,64 @@ class SubtitleCodeScannerTests(unittest.TestCase):
         self.assertTrue(any(x['classification'] == 'translatable_text' for x in report['segments']))
         self.assertTrue(report['partition_complete'])
 
+    def test_url_in_caption_is_classified_as_local_code_not_payload(self):
+        source = b'1\n00:00:01,000 --> 00:00:02,000\nVisit www.example.test now\n'
+        report = scan_bytes(source, 'url.srt')['report']
+        url_hash = hashlib.sha256(b'www.example.test').hexdigest()
+
+        assert any(x['kind'] == 'url_literal' and
+                   x['classification'] == 'identified_code' and
+                   x['surface_sha256'] == url_hash for x in report['findings'])
+        assert not any(x['surface_sha256'] == url_hash and
+                       x['classification'] == 'translatable_text'
+                       for x in report['segments'])
+
+    def test_srt_multiple_cues_without_blank_separators_split_at_valid_timings(self):
+        source = (b'813\n00:00:01,000 --> 00:00:02,000\nFirst cue\n'
+                  b'814\n00:00:02,000 --> 00:00:03,000\nSecond cue\n')
+        report = scan_bytes(source, 'merged.srt')['report']
+        timestamps = [x for x in report['findings'] if x['kind'] == 'cue_timestamp']
+        ids = [x for x in report['findings'] if x['kind'] == 'cue_identifier']
+        texts = [x['surface_sha256'] for x in report['segments']
+                 if x['classification'] == 'translatable_text']
+
+        assert report['partition_complete']
+        assert len(timestamps) == 2 and len(ids) == 2
+        assert hashlib.sha256(b'First cue').hexdigest() in texts
+        assert hashlib.sha256(b'Second cue').hexdigest() in texts
+        assert not any(x['kind'] == 'timing_arrow_in_payload_candidate'
+                       for x in report['findings'])
+
+    def test_malformed_srt_timing_arrow_is_quarantined_inside_caption_payload(self):
+        source = (b'1\n00:00:01,000 --> 00:00:03,000\n'
+                  b'01:12:08:257 --> 01:12:10:000\n')
+        report = scan_bytes(source, 'sample.srt')['report']
+
+        assert any(x['kind'] == 'timing_arrow_in_payload_candidate' and
+                   x['classification'] == 'candidate_code'
+                   for x in report['findings'])
+        assert not any(x['classification'] == 'translatable_text' and
+                       x['start'] == 31 for x in report['segments'])
+
+    def test_literal_editorial_reference_partitions_title_from_preserved_reference(self):
+        source = "1\n00:00:01,000 --> 00:00:02,000\n<O’Brien's Chronicle 13:1-4>\n".encode()
+        report = scan_bytes(source, 'sample.srt')['report']
+        findings = report['findings']
+        title_hash = hashlib.sha256("O’Brien's Chronicle".encode()).hexdigest()
+        reference_hash = hashlib.sha256(b' 13:1-4').hexdigest()
+
+        self.assertTrue(report['partition_complete'])
+        self.assertTrue(any(x['classification'] == 'translatable_text' and
+                            x['surface_sha256'] == title_hash for x in report['segments']))
+        self.assertTrue(any(x['kind'] == 'editorial_reference_title' and
+                            x['classification'] == 'translatable_text' and
+                            x['surface_sha256'] == title_hash for x in findings))
+        self.assertTrue(any(x['kind'] == 'editorial_reference_value' and
+                            x['classification'] == 'identified_code' and
+                            x['surface_sha256'] == reference_hash for x in findings))
+        self.assertFalse(any(x['kind'] == 'unclosed_markup_candidate' for x in findings))
+        self.assertNotIn("O’Brien's Chronicle", json.dumps(report))
+
     def test_vtt_header_note_cue_settings_and_inline_timestamp(self):
         source = (b'WEBVTT\n\nNOTE timing-looking note\n00:00:01.000 --> 00:00:02.000\nkeep as note\n\n'
                   b'cue-1\n00:00:03.000 --> 00:00:04.000 align:start\n<v Amy>Hello <00:00:03.500>world</v>\n')

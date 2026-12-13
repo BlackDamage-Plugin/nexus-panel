@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "workstream": "ASS signature review and implementation",
+  "source_register": "docs/subtitle-intelligence/research/W16_CODE_SIGNATURE_REGISTER_V1.jsonl",
+  "source_sha256": "eae66bf3083ef785d52daad1f214338b257ca4cd44a76346fe1d215efb9e6087",
+  "source_signature_total": 126,
+  "source_ass_signature_total": 63,
+  "review_record": "docs/subtitle-intelligence/research/ASS_SIGNATURE_DISPOSITIONS_W16_V1.jsonl",
+  "review_record_sha256": "946957609c562e17f0d10119957915a631e0b839e4b03b022a55c6f70db2a766",
+  "reviewed_ass_signatures": 63,
+  "next_unreviewed_source_line": null,
+  "cursor_after_source_line": 127,
+  "source_ass_occurrence_sum": 3345232,
+  "dispositions_by_status": {
+    "implemented_generic_boundary_and_name_telemetry": 5,
+    "reviewed_current_mechanic_match": 50,
+    "reviewed_existing_fail_closed": 2,
+    "reviewed_existing_family_contract": 3,
+    "reviewed_existing_file_level_policy": 2,
+    "reviewed_existing_inline_mechanic": 1
+  },
+  "pending_runtime_trace_signature_ids": [],
+  "next_input": "Drive v12 full pattern catalog is 82,540,622 bytes and is not in the repo; continue from sanitized/retrievable ASS-only slices. Do not claim v12 signature coverage from its summary alone.",
+  "raw_subtitle_text_stored": false,
+  "implementation_delta": "Unknown ASS root names are now counted locally without arguments/dialogue; names remain quarantined and are not executable rules.",
+  "v12_priority_review": {
+    "source_summary": "NEXUS_PATTERN_SUMMARY_FINAL_54058files_v12.md",
+    "drive_file_id": "1W1WqDjFxh8lw_0seS2vCMz54O1jvXl2z",
+    "scope": "17 visible ASS patterns only; not full catalog",
+    "disposition_file": "docs/subtitle-intelligence/research/ASS_V12_PRIORITY_DISPOSITIONS_V1.jsonl",
+    "disposition_sha256": "c29a4c8dfaf0e9e619828b6b3077e5a89ca950d17b6eabb392b12851f03d87ba",
+    "reviewed_patterns": 17,
+    "next_unreviewed_item": "Full V12 ASS signature catalog (82,540,622 bytes), needs retrievable ASS-only slices; summary sample is not exhaustive."
+  }
+}

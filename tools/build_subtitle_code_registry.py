@@ -35,7 +35,7 @@ GRAMMAR_ENTRIES = (
      'inline.markup_entities'),
     ('sami.sync_markup', 'sami', 'SAMI document structure, SYNC timing, attributes and allowed text nodes',
      'sami.xml_structure'),
-    ('ttml.timing_markup', 'ttml_dfxp_xml', 'validated TTML elements, time attributes, regions and text nodes',
+    ('ttml.timing_markup', 'ttml_dfxp_ytt_xml', 'validated TTML/DFXP plus strict timedtext XML timing and text-node boundaries',
      'ttml.xml_timing_structure'),
     ('microdvd.frame_controls', 'microdvd', 'frame ranges, style controls and semantic pipe separators',
      'microdvd.frame_controls'),

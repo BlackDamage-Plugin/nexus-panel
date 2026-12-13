@@ -27,6 +27,7 @@ REPOSITORY = "BlackDamage-Plugin/nexus-panel"
 MANIFEST_RELATIVE = Path("data") / "subtitle_syntax_registry.json"
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_LOCAL_MARKERS = 500
+MAX_ASS_TAG_CANDIDATES = 1000
 MAX_OBSERVATIONS = 128
 _ALLOWED_DIALECTS = frozenset({"ass", "ssa", "srt", "vtt"})
 # Delimiter+separator/digit constraint avoids treating ordinary ALL-CAPS words
@@ -73,6 +74,7 @@ _local_marker_cache: tuple[tuple[str, str], ...] | None = None
 _effective_marker_cache: dict[str, tuple[str, ...]] = {}
 _pending_observations: dict[str, int] = {}
 _pending_candidates: dict[str, int] = {}
+_pending_ass_tag_candidates: dict[str, int] = {}
 _PENDING_FLUSH_LIMIT = 32
 
 
@@ -98,6 +100,10 @@ def _observations_path() -> Path:
 
 def _candidates_path() -> Path:
     return user_root() / "subtitle_syntax_candidates.json"
+
+
+def _ass_tag_candidates_path() -> Path:
+    return user_root() / "ass_tag_candidates.json"
 
 
 def _etag_path() -> Path:
@@ -547,6 +553,135 @@ def clear_candidates() -> None:
         _pending_candidates.clear()
 
 
+_ASS_TAG_CANDIDATE = re.compile(r"(?:[A-Za-z][A-Za-z0-9_]*|[0-9]+[A-Za-z][A-Za-z0-9_]*|[0-9]+)\Z", re.ASCII)
+
+
+def record_ass_tag_candidates(block: str) -> None:
+    """Count unknown ASS tag roots from a balanced override block only.
+
+    Counts store a normalized root name, never tag arguments, subtitle text,
+    paths, or filenames. Unknown roots remain quarantined: this telemetry does
+    not alter protection or translation behavior.
+    """
+    if not isinstance(block, str) or len(block) < 3 or len(block) > 200_000:
+        return
+    if not (block.startswith('{') and block.endswith('}')):
+        return
+    try:
+        from ass_tags_database import ASS_TAG_DATABASE
+        known = tuple(sorted(ASS_TAG_DATABASE, key=len, reverse=True))
+    except Exception:
+        known = ()
+    candidates: list[str] = []
+    index = 1
+    stop = len(block) - 1
+    while index < stop:
+        if block[index] != "\\":
+            index += 1
+            continue
+        known_tag = next((tag for tag in known if block.startswith(tag, index)), None)
+        if known_tag is not None:
+            index += len(known_tag)
+            continue
+        match = re.match(r"\\([A-Za-z0-9_]+)", block[index:stop], re.ASCII)
+        if match is None:
+            index += 1
+            continue
+        root = match.group(1)
+        if root[0].isalpha():
+            # ASS vendor parameters are commonly numeric suffixes (e.g. xblur2).
+            root = re.sub(r"[0-9]+\Z", "", root) or root
+        if len(root) <= 64 and _ASS_TAG_CANDIDATE.fullmatch(root):
+            candidates.append(root)
+        index += len(match.group(0))
+    if not candidates:
+        return
+    with _lock:
+        for root in candidates:
+            key = f"ass:{root}"
+            _pending_ass_tag_candidates[key] = _pending_ass_tag_candidates.get(key, 0) + 1
+        if sum(_pending_ass_tag_candidates.values()) >= _PENDING_FLUSH_LIMIT:
+            _flush_ass_tag_candidates_locked()
+
+
+def flush_ass_tag_candidates() -> None:
+    with _lock:
+        _flush_ass_tag_candidates_locked()
+
+
+def _flush_ass_tag_candidates_locked() -> None:
+    if not _pending_ass_tag_candidates:
+        return
+    path = _ass_tag_candidates_path()
+    pending = dict(_pending_ass_tag_candidates)
+    try:
+        with _process_lock(path):
+            raw = _read_json(path) or {"schema_version": SCHEMA_VERSION, "candidates": {}}
+            items = raw.get("candidates", {}) if isinstance(raw, dict) else {}
+            if not isinstance(items, dict):
+                items = {}
+            now = _now()
+            for key, added in pending.items():
+                dialect, sep, root = key.partition(":")
+                if dialect != "ass" or not sep or not _ASS_TAG_CANDIDATE.fullmatch(root):
+                    continue
+                record = items.get(key, {})
+                if not isinstance(record, dict):
+                    record = {}
+                try:
+                    count = max(0, int(record.get("count", 0) or 0))
+                except (TypeError, ValueError):
+                    count = 0
+                record["count"] = min(2_000_000_000, count + added)
+                record.setdefault("first_seen_utc", now)
+                record["last_seen_utc"] = now
+                items[key] = record
+            if len(items) > MAX_ASS_TAG_CANDIDATES:
+                items = dict(sorted(items.items(),
+                                    key=lambda pair: int(pair[1].get("count", 0)),
+                                    reverse=True)[:MAX_ASS_TAG_CANDIDATES])
+            _atomic_json(path, {"schema_version": SCHEMA_VERSION, "candidates": items})
+            for key, value in pending.items():
+                remaining = _pending_ass_tag_candidates.get(key, 0) - value
+                if remaining > 0:
+                    _pending_ass_tag_candidates[key] = remaining
+                else:
+                    _pending_ass_tag_candidates.pop(key, None)
+    except OSError:
+        return
+
+
+def local_ass_tag_candidates() -> list[dict]:
+    """Return local unknown ASS tag roots, with aggregate counts only."""
+    flush_ass_tag_candidates()
+    raw = _read_json(_ass_tag_candidates_path()) or {}
+    items = raw.get("candidates", {}) if isinstance(raw, dict) else {}
+    if not isinstance(items, dict):
+        return []
+    results = []
+    for key, value in items.items():
+        if not isinstance(key, str) or not isinstance(value, dict):
+            continue
+        dialect, sep, root = key.partition(":")
+        if dialect != "ass" or not sep or not _ASS_TAG_CANDIDATE.fullmatch(root):
+            continue
+        try:
+            count = max(0, int(value.get("count", 0) or 0))
+        except (TypeError, ValueError):
+            count = 0
+        results.append({"dialect": dialect, "value": root, "count": count,
+                        "first_seen_utc": str(value.get("first_seen_utc", ""))[:40],
+                        "last_seen_utc": str(value.get("last_seen_utc", ""))[:40]})
+    return sorted(results, key=lambda item: (-item["count"], item["value"]))
+
+
+def clear_ass_tag_candidates() -> None:
+    path = _ass_tag_candidates_path()
+    with _lock, _process_lock(path):
+        _atomic_json(path, {"schema_version": SCHEMA_VERSION, "candidates": {}})
+        _pending_ass_tag_candidates.clear()
+
+
 def export_proposal() -> bytes:
     """Export a review file; never includes subtitle lines, titles, paths or accounts."""
     registry = get_registry()
@@ -555,9 +690,10 @@ def export_proposal() -> bytes:
         "proposal_schema_version": 1,
         "base_registry_version": registry["registry_version"],
         "generated_utc": _now(),
-        "privacy_note": "Contains only exact code-shaped marker strings and aggregate parser reason counts; no subtitle lines, titles, paths or accounts. Review marker names before sharing.",
+        "privacy_note": "Contains only exact code-shaped marker strings, normalized unknown ASS tag roots, and aggregate parser reason counts; no tag arguments, subtitle lines, titles, paths or accounts. Review marker names before sharing.",
         "local_markers_for_review": [{"value": item["value"], "dialects": item["dialects"]} for item in local],
         "unregistered_token_candidates": local_candidates(),
+        "unknown_ass_tag_roots_for_review": local_ass_tag_candidates(),
         "aggregate_observations": local_observations(),
     }
     return json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
@@ -568,6 +704,7 @@ def registry_status() -> dict:
     return {"version": registry["registry_version"], "rules": len(registry["rules"]),
             "community_markers": len(registry["markers"]),
             "local_markers": len(local_markers()), "local_candidates": len(local_candidates()),
+            "unknown_ass_tag_roots": len(local_ass_tag_candidates()),
             "updated_utc": registry.get("updated_utc", "")}
 
 
@@ -615,3 +752,4 @@ def check_for_updates(timeout: float = 8.0) -> dict:
 
 atexit.register(flush_observations)
 atexit.register(flush_candidates)
+atexit.register(flush_ass_tag_candidates)

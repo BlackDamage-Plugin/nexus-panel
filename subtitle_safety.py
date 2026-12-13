@@ -16,6 +16,8 @@ import unicodedata
 from typing import Optional, Sequence
 
 from provider_guard import ProviderHalt
+from subtitle_literals import (has_timing_arrow_like, match_editorial_reference,
+                               match_url_literal)
 
 
 _PLACEHOLDER = re.compile(r'__(?:[A-Za-z][A-Za-z0-9_]*|T\s*\d+)__|⟦SEP⟧|§§\d+§§|\[(?:SIGN|SONG|SPOILER|CONTEXT)\]')
@@ -124,6 +126,8 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
     if ((dialect == 'auto' and _FILE_CONTROL.search(source)) or
             '-->' in source and _CUE_TIME.search(source)):
         return ProtectedText(source, (), 'file-level metadata, not cue text')
+    if dialect in ('auto', 'srt') and has_timing_arrow_like(source):
+        return ProtectedText(source, (), 'timing-like control in cue payload')
     if '\n' in source or '\r' in source:
         return ProtectedText(source, (), 'physical newline in cue text')
     if _VECTOR.match(source):
@@ -172,11 +176,23 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
             opaque(match.group())
             index = match.end()
             continue
+        if char in 'wWhH':
+            url = match_url_literal(source, index)
+            if url:
+                value, end = url
+                opaque(value)
+                index = end
+                continue
         if char == '{':
             close = source.find('}', index + 1)
             if close == -1 or '{' in source[index + 1:close]:
                 return ProtectedText(source, (), 'unbalanced ASS override block')
             block = source[index:close + 1]
+            try:
+                from subtitle_syntax_registry import record_ass_tag_candidates
+                record_ass_tag_candidates(block)
+            except Exception:
+                pass  # Learning must never alter the fail-safe translation boundary.
             if _DRAWING.search(block):
                 return ProtectedText(source, (), 'ASS drawing mode')
             if _KARAOKE.search(block):
@@ -186,6 +202,14 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
             continue
         if char == '}' and dialect in ('auto', 'ass', 'ssa'):
             return ProtectedText(source, (), 'unbalanced ASS override block')
+        if char == '<':
+            citation = match_editorial_reference(source, index)
+            if citation is not None:
+                opaque('<')
+                visible.append(citation.group('title'))
+                opaque(' ' + citation.group('reference') + '>')
+                index = citation.end()
+                continue
         if char == '<' and _looks_like_tag(source, index):
             if source.startswith('<!--', index):
                 close = source.find('-->', index + 4)
@@ -319,6 +343,16 @@ def translate_cues(translate_batch, sources: Sequence[str], *, dialect: str = 'a
     submit()
     return [item.rebuild(answers[idx], escape_vtt=(dialect == 'vtt'))
             for idx, item in enumerate(protected)]
+
+
+def is_per_character_typesetting(items: Sequence[ProtectedText]) -> bool:
+    """Detect a short-letter caption spread over multiple physical rows.
+
+    Individual rows may be safe on their own, so document adapters must apply
+    this cue-level check before submitting any of their chunks to a provider.
+    """
+    chunks = [chunk.strip() for item in items for chunk in item.chunks]
+    return len(chunks) >= 4 and all(len(chunk) <= 2 for chunk in chunks)
 
 
 def control_spans(source: str) -> tuple[str, ...] | None:
