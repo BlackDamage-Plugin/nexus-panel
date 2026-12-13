@@ -6,6 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from subtitle_safety import protect_inline
 from tools.scan_subtitle_codes import (_canonical, _compact_report, _inventory_key,
                                        scan_bytes, scan_inputs)
 
@@ -156,6 +157,26 @@ class SubtitleCodeScannerTests(unittest.TestCase):
                             x['classification'] == 'candidate_code' for x in report['findings']))
         self.assertTrue(any(x['classification'] == 'translatable_text' for x in report['segments']))
         self.assertTrue(report['partition_complete'])
+
+    def test_srt_scanner_code_candidates_have_matching_runtime_protection(self):
+        cases = [
+            ('<vendor-code x="1">Visible</vendor-code>', 'unknown_markup_tag',
+             (), 'unknown markup tag'),
+            ('<v Aslı><c.japanese>Visible</c></v>', 'markup_tag', ('Visible',), None),
+            (r'{\vendorx}Visible', 'srt_ass_override_candidate', ('Visible',), None),
+            ('<i><b>Misnested</i></b>', 'markup_tag', (), 'mismatched markup nesting'),
+            ('<vendor-code>Unclosed', 'unknown_markup_tag', (), 'unknown markup tag'),
+            (r'{\vendorx Unclosed', 'srt_ass_override_candidate', (),
+             'unbalanced ASS override block'),
+        ]
+        for payload, expected_kind, expected_chunks, expected_reason in cases:
+            report = scan_bytes(
+                ('1\n00:00:01,000 --> 00:00:02,000\n' + payload + '\n').encode(),
+                'runtime-crosswalk.srt')['report']
+            self.assertTrue(any(item['kind'] == expected_kind for item in report['findings']))
+            protected = protect_inline(payload, dialect='srt')
+            self.assertEqual(protected.chunks, expected_chunks, payload)
+            self.assertEqual(protected.reason, expected_reason, payload)
 
     def test_webvtt_class_open_tag_is_known_but_nonstandard_close_stays_candidate(self):
         source = (b'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n'

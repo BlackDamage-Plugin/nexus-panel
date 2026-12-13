@@ -674,7 +674,7 @@ def translate_ttml_document(source_path: str, target_path: str, translator, *,
     if not matches:
         raise SubtitleDocumentError('No explicitly timed TTML paragraphs; input untouched')
     from subtitle_safety import protect_inline
-    items = [protect_inline(text[match.start('body'):match.end('body')], dialect='srt')
+    items = [protect_inline(text[match.start('body'):match.end('body')], dialect='xml')
              for match in matches]
     outputs, result = _translate_protected_items(
         items, translator, max_lines=max_lines, max_bytes=max_bytes, escape_vtt=True)

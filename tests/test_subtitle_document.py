@@ -39,6 +39,37 @@ def test_srt_bom_crlf_and_inline_html_roundtrip(tmp_path):
     assert spy.calls == [['Hello', 'world', 'again', 'Merhaba', 'friend']]
 
 
+def test_srt_auto_translation_applies_markup_protection_and_skips_only_unsafe_cues(tmp_path):
+    source = tmp_path / 'markup.srt'
+    target = tmp_path / 'translated.srt'
+    original = (
+        '1\n00:00:01,000 --> 00:00:02,000\n'
+        '<i>One <b>two</b></i> &amp; three<br>four\n\n'
+        '2\n00:00:02,000 --> 00:00:03,000\n'
+        '<i><b>Misnested</i></b>\n\n'
+        '3\n00:00:03,000 --> 00:00:04,000\n'
+        'Plain safe cue\n\n'
+        '4\n00:00:04,000 --> 00:00:05,000\n'
+        '<vendor-code>Unreviewed syntax</vendor-code>\n\n'
+        '5\n00:00:05,000 --> 00:00:06,000\n'
+        '<font onclick="run()">Unsafe attribute</font>\n'
+    )
+    source.write_text(original, encoding='utf-8')
+    spy = CapturingTranslator()
+
+    info = translate_document(str(source), str(target), spy)
+
+    output = target.read_text(encoding='utf-8')
+    assert info['cues'] == 5 and info['translated'] == 2 and info['skipped'] == 3
+    assert '<i>TR_One <b>TR_two</b></i> &amp; TR_three<br>TR_four' in output
+    assert '<i><b>Misnested</i></b>' in output
+    assert 'TR_Plain safe cue' in output
+    assert '<vendor-code>Unreviewed syntax</vendor-code>' in output
+    assert '<font onclick="run()">Unsafe attribute</font>' in output
+    assert spy.calls == [['One', 'two', 'three', 'four', 'Plain safe cue']]
+    assert source.read_text(encoding='utf-8') == original
+
+
 def test_webvtt_notes_settings_unknown_tags_and_timed_cue(tmp_path):
     source = tmp_path / 'original.vtt'
     target = tmp_path / 'translated.vtt'

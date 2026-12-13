@@ -57,6 +57,48 @@ def test_webvtt_class_markup_stays_opaque_while_caption_text_translates():
     assert spy.calls == [['Hello', 'world']]
 
 
+def test_srt_nested_html_controls_are_balanced_and_dialogue_alone_reaches_provider():
+    spy = Spy()
+    source = '<i>One <b>two</b></i> &amp; three<br>four'
+
+    result = translate_cues(spy, [source], dialect='srt')
+
+    assert result == ['<i>TR_One <b>TR_two</b></i> &amp; TR_three<br>TR_four']
+    assert spy.calls == [['One', 'two', 'three', 'four']]
+
+    quoted_spy = Spy()
+    quoted = '<font color="a>b">Color</font>'
+    assert translate_cues(quoted_spy, [quoted], dialect='srt') == [
+        '<font color="a>b">TR_Color</font>']
+    assert quoted_spy.calls == [['Color']]
+
+
+def test_srt_webvtt_style_voice_class_and_language_tags_keep_annotations_opaque():
+    spy = Spy()
+    source = '<v Aslı><c.japanese>Hello</c> <lang en-US>world</lang></v>'
+
+    assert translate_cues(spy, [source], dialect='srt') == [
+        '<v Aslı><c.japanese>TR_Hello</c> <lang en-US>TR_world</lang></v>']
+    assert spy.calls == [['Hello', 'world']]
+
+
+@pytest.mark.parametrize('source', [
+    '<i>Unclosed',
+    '</i>Unmatched close',
+    '<i><b>Wrong order</i></b>',
+    '<font color="red>broken>Text</font>',
+    '<vendor-code>Unreviewed control</vendor-code>',
+    '<font onclick="run()">Unsafe attribute</font>',
+    '<font color="red" color="blue">Duplicate attribute</font>',
+    '<i/>Self-closing non-void tag',
+])
+def test_srt_malformed_or_mismatched_html_is_preserved_without_provider_call(source):
+    spy = Spy()
+
+    assert translate_cues(spy, [source], dialect='srt') == [source]
+    assert spy.calls == []
+
+
 def test_srt_ass_alignment_override_is_opaque_and_survives_translation():
     spy = Spy()
     source = r'{\an8}<i>Hello</i> world'
@@ -126,18 +168,16 @@ def test_unverified_ass_roots_stay_inside_opaque_block_and_never_reach_provider(
     assert spy.calls == [['Visible words']]
 
 
-def test_quarantined_unknown_markup_and_webvtt_close_candidates_are_restored():
+def test_unknown_markup_and_nonstandard_webvtt_close_fail_closed():
     srt_spy = Spy()
     srt_source = '<whispers>Stay here</whispers>'
-    srt_result = translate_cues(srt_spy, [srt_source], dialect='srt')
-    assert srt_result == ['<whispers>TR_Stay here</whispers>']
-    assert srt_spy.calls == [['Stay here']]
+    assert translate_cues(srt_spy, [srt_source], dialect='srt') == [srt_source]
+    assert srt_spy.calls == []
 
     vtt_spy = Spy()
     vtt_source = '<c.japanese>Read this</c.japanese>'
-    vtt_result = translate_cues(vtt_spy, [vtt_source], dialect='vtt')
-    assert vtt_result == ['<c.japanese>TR_Read this</c.japanese>']
-    assert vtt_spy.calls == [['Read this']]
+    assert translate_cues(vtt_spy, [vtt_source], dialect='vtt') == [vtt_source]
+    assert vtt_spy.calls == []
 
 
 def test_v4_corpus_angle_signature_stays_opaque_and_out_of_provider_payload():
@@ -259,6 +299,11 @@ def test_response_alignment_and_generated_markup_fail_closed():
         assert translate_cues(spy, [source]) == [source]
     # A truncated response must not be shifted onto the next cue.
     assert translate_cues(Spy(lambda _: ['Merhaba']), ['Hello', 'world']) == ['Hello', 'world']
+
+    # A provider may not inject new SRT HTML controls into a dialogue fragment.
+    html_source = '<i>Hello</i>'
+    assert translate_cues(Spy(lambda _: ['<b>Injected</b>']),
+                          [html_source], dialect='srt') == [html_source]
 
 
 def test_unchanged_slots_and_control_order_are_validated():

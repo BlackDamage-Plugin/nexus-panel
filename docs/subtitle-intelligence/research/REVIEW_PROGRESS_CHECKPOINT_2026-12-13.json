@@ -140,6 +140,39 @@
       "reason": "The current worktree had not yet been committed or pushed when this checkpoint was created."
     }
   ],
+  "follow_up_worktree_delta": {
+    "recorded_date_utc": "2026-12-13",
+    "branch": "arena/8ce6e569-nexus-panel",
+    "publication_status": "uncommitted local changes; no commit or push claimed",
+    "scope_id": "srt-inline-markup-safety-delta",
+    "status": "implemented_and_full_suite_tested; not_full_corpus_complete",
+    "changes": [
+      "SRT/VTT inline markup closing tags must match the most recently opened container; unmatched, misnested, unclosed, unknown elements, and disallowed attributes fail closed before provider submission.",
+      "SRT/VTT use passive format-specific tag allowlists; SRT font attributes are limited to unique color/face/size attributes, non-void self-closing tags fail closed, and c.class/v/lang annotations use their bounded grammar in both relevant cue paths.",
+      "Ruby rt/rp annotation outside a ruby container fails closed for explicit SRT/VTT parsing; nonstandard class-qualified WebVTT closing tags fail closed.",
+      "Valid nested SRT controls, br void tag, quoted > in an allowed attribute, malformed nesting, and provider-injected markup have regression coverage; source controls remain opaque.",
+      "The production translate_document SRT path was exercised end-to-end: only visible dialogue fragments reached translate_batch, valid controls were restored, and malformed/unknown/unsafe-attribute cues were skipped while neighboring safe cues translated.",
+      "Scanner/runtime crosswalk fixtures cover known markup, unknown vendor markup, SRT braced-control candidates, and malformed nesting/closures; observed code-like syntax is either opaque-preserved or causes fail-closed protection.",
+      "The TTML adapter now uses an explicit XML text-node protection dialect rather than inheriting SRT tag restrictions; legacy TTML regression coverage passes."
+    ],
+    "verification": {
+      "focused_tests": "119 passed",
+      "full_pytest": "359 passed, 69 subtests passed",
+      "git_diff_check": "passed"
+    },
+    "evidence_paths": [
+      "subtitle_safety.py",
+      "tests/test_subtitle_safety.py",
+      "tests/test_subtitle_document.py",
+      "tests/test_legacy_text_subtitle_documents.py",
+      "tests/test_scan_subtitle_codes.py"
+    ],
+    "limitations": [
+      "No new source corpus/archive was scanned in this delta.",
+      "No human line-by-line SRT corpus review or renderer-level validation is claimed.",
+      "The change protects inline cue markup; it does not establish completion of all SRT timing, parsing, or corpus-coverage work."
+    ]
+  },
   "privacy": {
     "contains_raw_subtitle_dialogue": false,
     "contains_archive_member_filenames": false,

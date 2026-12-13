@@ -32,6 +32,9 @@ _INLINE_VTT_TIME = re.compile(r'(?:\d{2}:)?\d{2}:\d{2}\.\d{3}')
 _CUE_TIME = re.compile(r'(?<!\d)(?:\d{1,3}:)?\d{2}:\d{2}[.,]\d{2,3}(?!\d)')
 _VECTOR = re.compile(r'^\s*[mnlbsp]\s+[-+]?\d+(?:\.\d+)?\s+[-+]?\d+(?:\.\d+)?(?:\s|$)', re.IGNORECASE)
 _TAG_NAME = re.compile(r'^/?[a-zA-Z][a-zA-Z0-9_.:-]*(?=$|\s|/)', re.ASCII)
+_SRT_FONT_ATTRIBUTE = re.compile(
+    r'\s*(color|face|size)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+)',
+    re.IGNORECASE)
 _FILE_CONTROL = re.compile(r'(?im)^\s*(?:WEBVTT(?:\s|$)|\[(?:Script Info|Events|V4\+? Styles)\]|(?:Dialogue|Comment):\s)')
 
 
@@ -119,10 +122,11 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
     """Partition an ASS/SSA, SRT or WebVTT cue into text and opaque syntax.
 
     `auto` also recognizes existing pipeline markers (which are *not* sent to
-    the model). For a malformed delimiter, an inline VTT timestamp, ASS karaoke,
-    or an ASS vector drawing, `reason` is set and the entire cue is retained.
+    the model); `xml` is a text-node boundary mode for structured XML adapters.
+    For malformed delimiters, inline VTT timestamps, ASS karaoke, or ASS vector
+    drawing, `reason` is set and the entire payload is retained.
     """
-    if dialect not in ('auto', 'ass', 'ssa', 'srt', 'vtt'):
+    if dialect not in ('auto', 'ass', 'ssa', 'srt', 'vtt', 'xml'):
         raise ValueError('Unsupported subtitle dialect: ' + dialect)
     from subtitle_syntax_registry import (automatic_marker_at, has_unregistered_marker_candidate,
                                            registered_markers)
@@ -142,6 +146,9 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
 
     parts: list[tuple[str, str]] = []
     visible: list[str] = []
+    markup_stack: list[str] = []
+    markup_void_elements = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img',
+                            'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}
 
     def flush() -> None:
         if visible:
@@ -219,9 +226,10 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
             inner = source[index + 1:close].strip()
             if _INLINE_VTT_TIME.fullmatch(inner):
                 return ProtectedText(source, (), 'timed WebVTT cue')
-            # WebVTT ruby annotation is a reading aid, not spoken dialogue.
-            # Retain both its markup and phonetic contents locally.
-            if re.match(r'^(?:rt|rp)(?:\s|$)', inner, re.IGNORECASE):
+            # Preserve legacy auto-mode shielding for WebVTT ruby annotations;
+            # explicit SRT/VTT mode validates their containers and tag grammar below.
+            if (dialect not in ('srt', 'vtt') and
+                    re.match(r'^(?:rt|rp)(?:\s|$)', inner, re.IGNORECASE)):
                 ending = re.search(r'</(?:rt|rp)\s*>', source[close + 1:], re.IGNORECASE)
                 if ending is None:
                     return ProtectedText(source, (), 'unclosed ruby annotation')
@@ -229,12 +237,75 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
                 opaque(source[index:last])
                 index = last
                 continue
-            if inner.startswith(('!', '?')) or _TAG_NAME.match(inner):
+            tag_match = _TAG_NAME.match(inner)
+            if inner.startswith(('!', '?')) or tag_match:
                 # Do not interpret math (`x <b + 1 and y > 3`) as a tag.
                 if re.search(r'\s[+*] ?\d', inner):
                     visible.append('<')
                     index += 1
                     continue
+                if dialect in ('srt', 'vtt') and tag_match and not inner.startswith(('!', '?')):
+                    lexical_name = tag_match.group().lower()
+                    closing_tag = lexical_name.startswith('/')
+                    tag_name = lexical_name.lstrip('/')
+                    rest = inner[tag_match.end():].strip()
+                    self_closing = rest.endswith('/')
+                    if self_closing:
+                        rest = rest[:-1].rstrip()
+                    # Only passive tags with format-specific grammars are
+                    # eligible for automatic translation; unknown names and
+                    # attributes are ambiguous candidates and fail closed.
+                    allowed = {'a', 'b', 'br', 'c', 'em', 'font', 'i', 'lang',
+                               'ruby', 'rp', 'rt', 's', 'small', 'span', 'strong',
+                               'sub', 'sup', 'u', 'v'}
+                    if tag_name.startswith('c.'):
+                        if (closing_tag or not re.fullmatch(
+                                r'c(?:\.[A-Za-z0-9_-]+)+', tag_name)):
+                            return ProtectedText(source, (), 'unknown markup tag')
+                        tag_name = 'c'
+                        attributes_ok = not rest
+                    elif tag_name in {'v', 'lang'} and not closing_tag:
+                        # WebVTT voice/language tags carry plain-text
+                        # annotations, not HTML attributes.
+                        attributes_ok = bool(rest) and not any(
+                            char in rest for char in '<>"\'`=')
+                    elif dialect == 'srt' and tag_name == 'font' and not closing_tag:
+                        attributes_ok = True
+                        seen_attributes = set()
+                        attr_pos = 0
+                        while attr_pos < len(rest):
+                            attribute = _SRT_FONT_ATTRIBUTE.match(rest, attr_pos)
+                            if attribute is None or attribute.group(1).lower() in seen_attributes:
+                                attributes_ok = False
+                                break
+                            seen_attributes.add(attribute.group(1).lower())
+                            attr_pos = attribute.end()
+                    else:
+                        attributes_ok = not rest
+                    if tag_name not in allowed:
+                        return ProtectedText(source, (), 'unknown markup tag')
+                    if (not attributes_ok or (closing_tag and self_closing) or
+                            (self_closing and tag_name not in markup_void_elements)):
+                        return ProtectedText(source, (), 'invalid markup attributes')
+                    if tag_name in {'rt', 'rp'} and not closing_tag:
+                        if 'ruby' not in markup_stack:
+                            return ProtectedText(source, (), 'ruby annotation outside ruby container')
+                        ending = re.search(r'</' + tag_name + r'\s*>',
+                                           source[close + 1:], re.IGNORECASE)
+                        if ending is None:
+                            return ProtectedText(source, (), 'unclosed ruby annotation')
+                        last = close + 1 + ending.end()
+                        opaque(source[index:last])
+                        index = last
+                        continue
+                    # WebVTT class tags open as <c.class-name> and close as </c>.
+                    self_closing = self_closing or tag_name in markup_void_elements
+                    if closing_tag:
+                        if not markup_stack or markup_stack[-1] != tag_name:
+                            return ProtectedText(source, (), 'mismatched markup nesting')
+                        markup_stack.pop()
+                    elif not self_closing:
+                        markup_stack.append(tag_name)
                 opaque(source[index:close + 1])
                 index = close + 1
                 continue
@@ -268,6 +339,8 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
         visible.append(char)
         index += 1
     flush()
+    if dialect in ('srt', 'vtt') and markup_stack:
+        return ProtectedText(source, (), 'unclosed markup container')
     words = tuple(value.strip() for kind, value in parts
                   if kind == 'text' and any(c.isalpha() for c in value))
     if any(_VECTOR.match(value) for value in words):
