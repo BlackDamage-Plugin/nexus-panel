@@ -83,6 +83,17 @@ def test_v12_known_rotation_family_remains_opaque_and_restores_exactly():
     assert same_control_spans(source, result[0])
 
 
+def test_v12_font_size_family_remains_opaque_and_restores_exactly():
+    spy = Spy()
+    source = r'{\fs24}Hello'
+
+    result = translate_cues(spy, [source], dialect='ass')
+
+    assert spy.calls == [['Hello']]
+    assert result == [r'{\fs24}TR_Hello']
+    assert same_control_spans(source, result[0])
+
+
 def test_webvtt_class_markup_stays_opaque_while_caption_text_translates():
     spy = Spy()
     source = '<c.japanese>Hello</c> world'

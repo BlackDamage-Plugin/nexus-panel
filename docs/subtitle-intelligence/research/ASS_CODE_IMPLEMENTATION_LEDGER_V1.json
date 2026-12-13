@@ -43,27 +43,27 @@
       "manifest_drive_id": "1Nkb7PDe9Sd3lwAtZLd5VyMdONbtmddue",
       "manifest_md5": "0e73a84712fa98c06656c6a420b696d4",
       "all_format_signatures": 108917,
-      "ass_reviewed": 2,
+      "ass_reviewed": 3,
       "ass_total": 108065,
-      "cursor": "Next review ordinal 272 in the checked V12 full-catalog worklist; only two new context dispositions are complete. Continue in catalog order; no full-corpus-to-manifest claim.",
+      "cursor": "Next review ordinal 273 in checked V12 catalog order; three new signature-scoped context dispositions completed. Continue; full-corpus-to-manifest reconciliation remains open.",
       "catalog_sha256": "eb24baf923879fc20d409543a2f25cc0e223a250017ad9a7b3c8c2c28f948829",
       "manifest_sha256": "f7ed1e99b1b4af6c4a655f7c28c0f36d79bd22dc60405724bf3acb947163239d",
       "ass_signature_rows": 108065,
       "ass_occurrences": 243847230,
-      "manual_context_reviews": 2,
+      "manual_context_reviews": 3,
       "exact_prior_dispositions": 78,
       "ordered_context_dispositions": "docs/subtitle-intelligence/research/ASS_V12_ORDERED_CONTEXT_DISPOSITIONS_V1.jsonl",
-      "ordered_context_dispositions_sha256": "64d6e37e89ba21f669a4aab4e7954705c3d75a0b7a1fd9c11480b7da641356f2",
+      "ordered_context_dispositions_sha256": "8dc1c08d06d5b219e83f486ae694b90dd66f38f1d6235bf0a3d78abec8cc3ef5",
       "full_catalog_worklist": "docs/subtitle-intelligence/research/ASS_V12_FULL_CATALOG_WORKLIST_V1.jsonl.gz",
-      "full_catalog_worklist_sha256": "5a773271078dd382af888eaae2359553a4e93247185efbd1367fb6aa34c045e8",
+      "full_catalog_worklist_sha256": "f792059584812787e8354be44d1c201223a6ba67fae2dcb9175447a7149a58d2",
       "runtime_replays": [
         "docs/subtitle-intelligence/research/ASS_V12_FILE15_RUNTIME_REPLAY_V1.jsonl",
         "docs/subtitle-intelligence/research/ASS_V12_FILE16_RUNTIME_REPLAY_V1.jsonl"
       ],
-      "reviewed_scope_note": "Only two contextually reviewed signatures so far. 78 exact-pattern W16/V12 excerpt matches are existing dispositions; they are not additional reviews of new signatures. Mapped family rows require batch validation; unknown roots and markup candidates remain pending. Full V12 catalog-to-manifest reconciliation is not established.",
+      "reviewed_scope_note": "Only three contextually reviewed signatures so far. 78 exact-pattern W16/V12 excerpt matches are existing dispositions, not new reviews. Mapped family rows require batch validation; unknown roots and markup candidates remain pending. Full V12 catalog-to-manifest reconciliation is not established.",
       "drive_files": {
-        "worklist": "1CQpGE01N4EAK7L4-OQSW5U3CFdk4PAFN",
-        "ordered_context_dispositions": "1ZB0CGVQ1wg5vJFic5pJMwLUsoqcBy2vv",
+        "worklist": "1M03sfiggDtxqzS0knPxOCG_vg3e5K_S_",
+        "ordered_context_dispositions": "1dAlQZHa59r5OOcKxy6R5B4VBXEatPb_3",
         "file15_runtime_replay": "18DzY0ZjxNFos4b03NBegjaIROK_kPh7V",
         "file16_runtime_replay": "1kVJIvA7z43cQWTE7Ga7SuQb_ZeGMuEMh"
       }
@@ -97,10 +97,10 @@
     "Sadece Çeviri/pages/subtitle_syntax.py": "2bd4c3be4bbe756a7f74f49ea20b61a732beadc317754cbbf8b92fc48f1f2edb",
     "processor/pipeline/main.py": "84b56d170090c52100510322505dcd680a5d0956c7c018a035c82f5bdb96f750",
     "subtitle_document.py": "ee0d8c5548b24f787b08be04a84e227060bdbeddd04e4645070f166b83bcae4f",
-    "tests/test_subtitle_safety.py": "c85929535e44ab028308f437ccb42134ebed424cf96489147f37d17320b4a45e",
-    "tools/validate_ass_signature_dispositions.py": "409fcdc167aba75d5a4848390c0e6a7f74c4ec7ad54f4fd73b44a0eaabd43bd2",
-    "ASS_V12_FULL_CATALOG_WORKLIST_V1.jsonl.gz": "5a773271078dd382af888eaae2359553a4e93247185efbd1367fb6aa34c045e8",
-    "ASS_V12_ORDERED_CONTEXT_DISPOSITIONS_V1.jsonl": "64d6e37e89ba21f669a4aab4e7954705c3d75a0b7a1fd9c11480b7da641356f2"
+    "tests/test_subtitle_safety.py": "0c0d4adb67b884a61baa209162aa253f4bda412f673050a19f5a10d1479310ac",
+    "tools/validate_ass_signature_dispositions.py": "b7215ffd243bf9f118800d4ab6fa94e0cf106f960860551696ba984cd45e3209",
+    "ASS_V12_FULL_CATALOG_WORKLIST_V1.jsonl.gz": "f792059584812787e8354be44d1c201223a6ba67fae2dcb9175447a7149a58d2",
+    "ASS_V12_ORDERED_CONTEXT_DISPOSITIONS_V1.jsonl": "8dc1c08d06d5b219e83f486ae694b90dd66f38f1d6235bf0a3d78abec8cc3ef5"
   },
   "github": {
     "branch": "arena/6437e099-nexus-panel",
@@ -146,22 +146,22 @@
     }
   ],
   "ordered_context_review": {
-    "status": "two exact signatures reviewed; no parser changes required",
+    "status": "three exact signatures reviewed; no parser changes required",
     "record_file": "docs/subtitle-intelligence/research/ASS_V12_ORDERED_CONTEXT_DISPOSITIONS_V1.jsonl",
-    "record_sha256": "64d6e37e89ba21f669a4aab4e7954705c3d75a0b7a1fd9c11480b7da641356f2",
+    "record_sha256": "8dc1c08d06d5b219e83f486ae694b90dd66f38f1d6235bf0a3d78abec8cc3ef5",
     "decision": "existing generic ASS override-block opaque-preservation mechanic covers the sampled unknown extension when it occurs inside balanced braces",
     "test": "tests/test_subtitle_safety.py::test_v12_unknown_ass_extension_stays_out_of_provider_and_records_aggregate_root",
     "raw_subtitle_text_stored": false,
     "member_names_stored": false
   },
   "drive_sync": {
-    "status": "Latest worklist, two-record context disposition, two runtime reports, and checkpoint uploaded successfully; this ledger version is the final synced index.",
+    "status": "Latest worklist, context dispositions, two runtime reports, checkpoint, and ledger uploads all confirmed by Google Drive.",
     "folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx",
-    "current_worklist_file_id": "1CQpGE01N4EAK7L4-OQSW5U3CFdk4PAFN",
-    "context_disposition_file_id": "1ZB0CGVQ1wg5vJFic5pJMwLUsoqcBy2vv",
+    "current_worklist_file_id": "1M03sfiggDtxqzS0knPxOCG_vg3e5K_S_",
+    "context_disposition_file_id": "1dAlQZHa59r5OOcKxy6R5B4VBXEatPb_3",
     "file15_replay_file_id": "18DzY0ZjxNFos4b03NBegjaIROK_kPh7V",
     "file16_replay_file_id": "1kVJIvA7z43cQWTE7Ga7SuQb_ZeGMuEMh",
-    "checkpoint_file_id": "1kfJM8rUL0tX6G1WUCV_h1BJz0IE4Hzpr",
+    "checkpoint_file_id": "1kkJ0Yiru0TXQXE5zdSdb2RN1pNCPdjr6",
     "superseded_worklist_file_ids": [
       "11Jc15rvuxEJ0PDxvMHJJblhxd41wtf5B",
       "1rxfxl_9x9qWYlllNPprKXN1s2hlf3NbI"

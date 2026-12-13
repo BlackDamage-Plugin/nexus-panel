@@ -45,13 +45,13 @@ def validate_v12_worklist() -> tuple[int, int]:
     if expected != len(ids) or ordinals != set(range(1, expected + 1)):
         raise SystemExit('V12 worklist count/order does not match catalog metadata.')
     dispositions = [json.loads(line) for line in V12_CONTEXT_DISPOSITIONS.read_text(encoding='utf-8').splitlines()]
-    if (len(dispositions) != 3 or dispositions[0].get('reviewed_records') != 2 or
+    if (len(dispositions) != 4 or dispositions[0].get('reviewed_records') != 3 or
             dispositions[0].get('contains_raw_patterns_or_source_names') is not False or
             hashlib.sha256(V12_CONTEXT_DISPOSITIONS.read_bytes()).hexdigest() != first.get('review_disposition_sha256')):
         raise SystemExit('Ordered V12 context disposition record or digest is invalid.')
     review_rows = dispositions[1:]
-    if ([row.get('catalog_ordinal') for row in review_rows] != [270, 271] or
-            len({row.get('signature_id') for row in review_rows}) != 2 or
+    if ([row.get('catalog_ordinal') for row in review_rows] != [270, 271, 272] or
+            len({row.get('signature_id') for row in review_rows}) != 3 or
             any(row.get('type') != 'disposition' for row in review_rows)):
         raise SystemExit('Ordered V12 context disposition cursor or stable keys are invalid.')
     test_hash = hashlib.sha256((ROOT / 'tests/test_subtitle_safety.py').read_bytes()).hexdigest()
@@ -59,14 +59,18 @@ def validate_v12_worklist() -> tuple[int, int]:
             review_rows[0].get('runtime_test_sha256') != test_hash or
             review_rows[1].get('decision') != 'covered_by_existing_ass_rotation_family_and_opaque_override_preservation' or
             review_rows[1].get('control_boundary_test_sha256') != test_hash or
-            review_rows[1].get('provider_fragments_on_inspected_members') != 0):
+            review_rows[1].get('provider_fragments_on_inspected_members') != 0 or
+            review_rows[2].get('decision') != 'covered_by_existing_ass_font_size_family_and_opaque_override_preservation' or
+            review_rows[2].get('runtime_test_sha256') != test_hash or
+            review_rows[2].get('all_observed_occurrences_inside_balanced_override_blocks') is not True):
         raise SystemExit('Ordered V12 context disposition is incomplete or a linked test changed.')
     manual_rows = [json.loads(line) for line in gzip.open(V12_WORKLIST, 'rt', encoding='utf-8')
                    if 'manual_review_record' in line]
     by_id = {row.get('signature_id'): row for row in manual_rows}
-    if (len(by_id) != 2 or set(by_id) != {row.get('signature_id') for row in review_rows} or
+    if (len(by_id) != 3 or set(by_id) != {row.get('signature_id') for row in review_rows} or
             by_id[review_rows[0]['signature_id']].get('review_state') != 'reviewed_existing_generic_opaque_override_mechanic' or
-            by_id[review_rows[1]['signature_id']].get('review_state') != 'reviewed_existing_ass_rotation_family_opaque_preservation'):
+            by_id[review_rows[1]['signature_id']].get('review_state') != 'reviewed_existing_ass_rotation_family_opaque_preservation' or
+            by_id[review_rows[2]['signature_id']].get('review_state') != 'reviewed_existing_ass_font_size_family_opaque_preservation'):
         raise SystemExit('V12 worklist does not point to both exact reviewed dispositions.')
 
     replay_rows = [json.loads(line) for line in FILE16_REPLAY.read_text(encoding='utf-8').splitlines()]
