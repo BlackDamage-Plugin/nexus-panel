@@ -14,6 +14,13 @@
     "file_id": "1EMxdUu7XX2DYOBGtcm07Jnks92kffsM7",
     "folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx"
   },
+  "publication_after_checkpoint": {
+    "commit": "35d9f1d",
+    "branch": "arena/8ce6e569-nexus-panel",
+    "pushed_to_origin": true,
+    "pull_request": "https://github.com/BlackDamage-Plugin/nexus-panel/pull/16",
+    "pull_request_state": "OPEN"
+  },
   "worktree_snapshot": {
     "status_at_checkpoint_creation": "uncommitted changes; GitHub publication pending",
     "main_deliverables": [
