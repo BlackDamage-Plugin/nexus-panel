@@ -151,7 +151,8 @@
     "branch": "arena/8ce6e569-nexus-panel",
     "publication_status": "implementation pushed to current branch; evidence record uploaded to Drive; pull request remains open",
     "implementation_commit": "09380ed",
-    "evidence_record_commit": "d6e4130",
+    "evidence_record_commit": "66fecb7",
+    "verification_commit": "d6e4130",
     "pull_request": "https://github.com/BlackDamage-Plugin/nexus-panel/pull/16",
     "drive_evidence_record": {
       "name": "NEXUS_SRT_MARKUP_RUNTIME_DELTA_2026-12-13.json",
