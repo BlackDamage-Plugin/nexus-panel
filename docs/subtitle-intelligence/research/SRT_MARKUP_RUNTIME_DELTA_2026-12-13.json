@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "recorded_utc_date": "2026-12-13",
+  "scope_id": "srt-inline-markup-runtime-delta",
+  "scope_status": "implemented_and_tested; corpus_scan_and_human_review_not_claimed",
+  "source_hash_identity": "No new real-corpus source file scanned in this delta; do not treat fixture hashes as corpus coverage.",
+  "scanner_version_identity": {
+    "path": "tools/scan_subtitle_codes.py",
+    "sha256": "3faf9a6a4726dda2d2de05860253cf2ea4e996f305cf14fbcecd094a73a2b845",
+    "scan_performed": false,
+    "reason": "This delta validates known SRT scanner categories against runtime gates using synthetic regression fixtures; no corpus rescanned."
+  },
+  "runtime_mechanics": [
+    "SRT cue controls and timing remain outside translator payloads through subtitle_document.translate_document.",
+    "Balanced allowlisted SRT markup stays opaque and only visible dialogue reaches translate_batch.",
+    "Unknown markup, unsafe or duplicate attributes, non-void self-closing tags, malformed nesting, unmatched/unclosed tags fail closed per cue.",
+    "Known SRT/WebVTT-style c.class, v and lang markers are handled using bounded grammar; unsupported markup remains unchanged.",
+    "Provider-injected markup is rejected during local rebuild.",
+    "TTML text nodes use the explicit xml protection dialect and retain legacy XML attributes."
+  ],
+  "files": [
+    {
+      "path": "subtitle_safety.py",
+      "sha256": "8dc2f825d7cd43c8d9f627e53fb1d24f0b3e0a626c0ddbbb4aec70b75f9f9592",
+      "role": "runtime"
+    },
+    {
+      "path": "subtitle_document.py",
+      "sha256": "0e5b784f288727ca663cccda426333e723b1eb58e17c50835dde3af89a645e63",
+      "role": "runtime"
+    },
+    {
+      "path": "tests/test_subtitle_safety.py",
+      "sha256": "869117359ce46d81f047ea67280f4e156cac81e1c8d63d5a6ce832b7a7c1d90a",
+      "role": "regression_test"
+    },
+    {
+      "path": "tests/test_subtitle_document.py",
+      "sha256": "3a8bce1e023a4c4343272d2fccce496df2a5941437bedb0d85818fb92b3d349a",
+      "role": "regression_test"
+    },
+    {
+      "path": "tests/test_scan_subtitle_codes.py",
+      "sha256": "bfd75862cb8528bdb7b1c114974fc2c1d7199734e498ebbb1959b1ceaf0e0d13",
+      "role": "regression_test"
+    }
+  ],
+  "verification": {
+    "focused_pytest": "119 passed",
+    "full_pytest": "359 passed, 69 subtests passed",
+    "python_compile": "passed",
+    "git_diff_check": "passed"
+  },
+  "publication": {
+    "branch": "arena/8ce6e569-nexus-panel",
+    "commit": "09380ed",
+    "pushed": true,
+    "pull_request": "https://github.com/BlackDamage-Plugin/nexus-panel/pull/16",
+    "drive_parent_folder_id": "1xSpXwg85xk5G2F4EgVSV00Y4q9tkBzqx"
+  },
+  "evidence_limits": [
+    "No source corpus/archive was rescanned.",
+    "No per-file corpus SHA-256 reconciliation or human line-by-line SRT review is claimed.",
+    "Renderer-level compatibility and translation quality were not evaluated."
+  ]
+}
