@@ -26,7 +26,7 @@ from glossary.mw_client import (  # noqa: E402
 )
 from glossary.id_wiki_discovery import (  # noqa: E402
     WikiAnchor, WikiCandidate, climb_franchise, discover, fetch_entity,
-    find_qid_by_ids, parse_fandom_id,
+    find_qid_by_ids, parse_fandom_id, search_qid_by_title, slug_variants,
 )
 import glossary.id_wiki_discovery as idwd  # noqa: E402
 from glossary.char_gate import (  # noqa: E402
@@ -35,8 +35,8 @@ from glossary.char_gate import (  # noqa: E402
 )
 from glossary.clean_extractor import (  # noqa: E402
     PageRecord, apply_default_selection, category_groups, classify, clean_lead,
-    extract, has_negative_category, match_existing_categories, parse_infobox,
-    title_noise_reason,
+    extract, harvest, has_negative_category, match_existing_categories,
+    parse_infobox, title_noise_reason,
 )
 from glossary import franchise_cache as fc  # noqa: E402
 from glossary.inflection_matcher import (  # noqa: E402
@@ -273,6 +273,9 @@ def _wd_routes(http: FakeHttp):
 
 
 class TestIdWikiDiscovery(unittest.TestCase):
+    def setUp(self):
+        reset_breakers()          # testler arası devre kesici kirliliğini önle
+
     def test_parse_fandom_id_variants(self):
         self.assertEqual(parse_fandom_id("swordartonline"), ("swordartonline", ""))
         self.assertEqual(parse_fandom_id("es.thecampione"), ("thecampione", "es"))
@@ -392,6 +395,168 @@ class TestIdWikiDiscovery(unittest.TestCase):
         data = anchor.to_dict()
         self.assertEqual(data["qid"], "Q1")
         self.assertEqual(data["fandom_slugs"], [["a", ""]])
+
+    # ── Tur 3: P4969 tırmanışı + başlık/slug fallback (canlı sınav boşlukları) ──
+
+    def test_fetch_entity_parses_p4969_series_ref(self):
+        def entities(url, params):
+            return _ok({"entities": {"Q1": {
+                "claims": {"P4969": [{"rank": "normal", "mainsnak": {
+                    "datavalue": {"value": {"id": "Q2"}}}}]},
+                "sitelinks": {}, "labels": {},
+            }}})
+
+        http = FakeHttp().add(lambda u, p: (p or {}).get("action") == "wbgetentities",
+                              entities)
+        entity = fetch_entity("Q1", http=http)
+        self.assertIn("Q2", entity["series_refs"])
+
+    def test_climb_via_p4969_finds_franchise_fandom(self):
+        # Sezon Q1'de P4073 YOK; P4969 komşusu Q2 (ana manga) P4073 taşıyor.
+        def entities(url, params):
+            qid = (params or {}).get("ids", "")
+            if qid == "Q1":
+                return _ok({"entities": {"Q1": {
+                    "claims": {"P4969": [{"rank": "normal", "mainsnak": {
+                        "datavalue": {"value": {"id": "Q2"}}}}]},
+                    "sitelinks": {"enwiki": {"title": "AoT S1"}},
+                    "labels": {"en": {"value": "Attack on Titan S1"}},
+                }}})
+            if qid == "Q2":
+                return _ok({"entities": {"Q2": {
+                    "claims": {"P4073": [{"rank": "normal", "mainsnak": {
+                        "datavalue": {"value": "attackontitan"}}}]},
+                    "sitelinks": {}, "labels": {"en": {"value": "Attack on Titan"}},
+                }}})
+            return _ok({"entities": {}})
+
+        http = FakeHttp().add(lambda u, p: (p or {}).get("action") == "wbgetentities",
+                              entities)
+        result = discover({}, franchise_title="Attack on Titan",
+                          http=http, given_qid="Q1")
+        self.assertIn(("attackontitan", ""), result.anchor.fandom_slugs)
+        self.assertEqual(result.best().source, "wikidata-p4073")
+        self.assertEqual(result.best().slug, "attackontitan")
+
+    def test_fandom_from_all_visited_nodes_merged(self):
+        # Kök Q2'nin wiki'si MUTLAKA; yan dal Q3'ün wiki'si de kaybolmamalı.
+        def entities(url, params):
+            qid = (params or {}).get("ids", "")
+            data = {
+                "Q1": {"claims": {
+                    "P179": [{"rank": "normal", "mainsnak": {
+                        "datavalue": {"value": {"id": "Q2"}}}}],
+                    "P144": [{"rank": "normal", "mainsnak": {
+                        "datavalue": {"value": {"id": "Q3"}}}}]}},
+                "Q2": {"claims": {"P4073": [{"rank": "normal", "mainsnak": {
+                    "datavalue": {"value": "alpha"}}}]}},
+                "Q3": {"claims": {"P4073": [{"rank": "normal", "mainsnak": {
+                    "datavalue": {"value": "beta"}}}]}},
+            }.get(qid)
+            if data is None:
+                return _ok({"entities": {}})
+            data.setdefault("sitelinks", {})
+            data.setdefault("labels", {})
+            return _ok({"entities": {qid: data}})
+
+        http = FakeHttp().add(lambda u, p: (p or {}).get("action") == "wbgetentities",
+                              entities)
+        result = discover({}, franchise_title="X", http=http, given_qid="Q1")
+        slugs = [s for s, _l in result.anchor.fandom_slugs]
+        self.assertIn("alpha", slugs)
+        self.assertIn("beta", slugs)
+        sources = [c.source for c in result.candidates]
+        self.assertEqual(sources.count("wikidata-p4073"), 2)
+
+    def test_fallback_title_search_when_no_ids(self):
+        # ID'ler QID bulamıyor → (a) wbsearchentities başlık araması → normal akış.
+        def route(url, params):
+            p = params or {}
+            if p.get("action") == "wbsearchentities":
+                return _ok({"search": [{"id": "Q42", "label": "Baccano!"},
+                                       {"id": "X9", "label": "geçersiz"}]})
+            if p.get("action") == "wbgetentities" and p.get("ids") == "Q42":
+                return _ok({"entities": {"Q42": {
+                    "claims": {"P4073": [{"rank": "normal", "mainsnak": {
+                        "datavalue": {"value": "baccano"}}}]},
+                    "sitelinks": {"enwiki": {"title": "Baccano!"}},
+                    "labels": {"en": {"value": "Baccano!"}},
+                }}})
+            return _ok({"query": {"search": []}})
+
+        http = FakeHttp().add(lambda u, p: True, route)
+        result = discover({}, franchise_title="Baccano!", http=http)
+        self.assertEqual(result.anchor.qid, "Q42")
+        self.assertEqual(result.best().slug, "baccano")
+        self.assertEqual(result.best().source, "wikidata-p4073")
+
+    def test_slug_fallback_hyphen_and_concat(self):
+        # (b) son çare: tireli + bitişik slug adayları, trust=0.50
+        http = FakeHttp().add(lambda u, p: True,
+                              lambda u, p: _ok({"query": {"search": []}}))
+        result = discover({}, franchise_title="Solo Leveling", http=http)
+        self.assertEqual([c.slug for c in result.candidates],
+                         ["solo-leveling", "sololeveling"])
+        for c in result.candidates:
+            self.assertEqual(c.source, "slug-fallback")
+            self.assertAlmostEqual(c.trust, 0.50)
+
+    def test_slug_fallback_single_word_dedup(self):
+        http = FakeHttp().add(lambda u, p: True,
+                              lambda u, p: _ok({"query": {"search": []}}))
+        result = discover({}, franchise_title="Frieren", http=http)
+        self.assertEqual([c.slug for c in result.candidates], ["frieren"])
+
+    def test_slug_variants_helper(self):
+        self.assertEqual(slug_variants("Attack on Titan"),
+                         ["attack-on-titan", "attackontitan"])
+        self.assertEqual(slug_variants("Mushoku Tensei"),
+                         ["mushoku-tensei", "mushokutensei"])
+        self.assertEqual(slug_variants("Baccano!"), ["baccano"])
+        self.assertEqual(slug_variants(""), [])
+
+    def test_slug_fallback_when_entity_fetch_fails(self):
+        # QID var ama wbgetentities çöküyor → slug fallback (CharGate eler)
+        http = FakeHttp().add(lambda u, p: True,
+                              lambda u, p: ApiResponse(status_code=500, payload=None))
+        result = discover({}, franchise_title="Ping Pong the Animation",
+                          http=http, given_qid="Q9")
+        self.assertEqual(result.anchor.qid, "Q9")
+        slugs = [c.slug for c in result.candidates]
+        self.assertIn("ping-pong-the-animation", slugs)
+        self.assertIn("pingpongtheanimation", slugs)
+        self.assertTrue(all(c.source == "slug-fallback" for c in result.candidates))
+
+    def test_slug_fallback_appended_when_no_candidates(self):
+        # QID bulundu ama kanıt yok → boş kalmasın, CharGate'e aday gönder
+        http = FakeHttp().add(lambda u, p: (p or {}).get("action") == "wbgetentities",
+                              lambda u, p: _ok({"entities": {"Q1": {
+                                  "claims": {}, "sitelinks": {}, "labels": {}}}}))
+        result = discover({}, franchise_title="Legend of the Galactic Heroes",
+                          http=http, given_qid="Q1")
+        self.assertEqual(result.anchor.qid, "Q1")
+        self.assertGreaterEqual(len(result.candidates), 1)
+        self.assertTrue(all(c.source == "slug-fallback" for c in result.candidates))
+
+    def test_no_franchise_title_no_slug_fallback(self):
+        # franchise_title yoksa tahmin YOK — kanıtsız keşif boş döner
+        http = FakeHttp().add(lambda u, p: True,
+                              lambda u, p: ApiResponse(status_code=500, payload=None))
+        result = discover({}, http=http, given_qid="Q9")
+        self.assertEqual(result.candidates, [])
+
+    def test_slug_fallback_rejected_by_char_gate(self):
+        # Güvenli zincir: slug fallback adayı + H=0 → CharGate mutlak ret (%100)
+        http = FakeHttp().add(lambda u, p: True,
+                              lambda u, p: _ok({"query": {"search": []}}))
+        result = discover({}, franchise_title="Solo Leveling", http=http)
+        cand = result.best()
+        self.assertEqual(cand.source, "slug-fallback")
+        ev = run_gate(cand.target.api_base, ["Jinwoo", "Cha Hae-In"],
+                      http=_gate_http({"Jinwoo": None, "Cha Hae-In": None}),
+                      source="slug-fallback")
+        self.assertEqual(ev.decision, REJECTED)
+        self.assertEqual(ev.rule, "h0-absolute-reject")
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -570,6 +735,9 @@ def _saogarbage_pages():
 
 
 class TestCleanExtractor(unittest.TestCase):
+    def setUp(self):
+        reset_breakers()          # testler arası devre kesici kirliliğini önle
+
     def test_saogarbage_dropped(self):
         result = extract(_saogarbage_pages())
         dropped = {t for t, _r in result.dropped}
@@ -719,6 +887,114 @@ class TestCleanExtractor(unittest.TestCase):
         # batch kanıtı: revisions isteği rvsection=0 ile yapıldı
         rev_calls = [c for c in http.calls if c[1].get("prop") == "revisions"]
         self.assertTrue(all(c[1].get("rvsection") == 0 for c in rev_calls))
+
+    # ── Tur 3: paralel harvest + zaman bütçesi + çekirdek 8 öncelik ──────────
+
+    @staticmethod
+    def _multi_cat_http():
+        """2 grup (characters + items) için çok kategorili sahte wiki."""
+        http = FakeHttp()
+
+        def route(url, params):
+            p = params or {}
+            if p.get("list") == "allcategories":
+                prefix = p.get("acprefix", "")
+                table = {"Char": [{"category": "Characters"},
+                                  {"category": "Character Songs"}],
+                         "Item": [{"category": "Weapons"},
+                                  {"category": "Item Gallery"}]}
+                return _ok({"query": {"allcategories": table.get(prefix, [])}})
+            if p.get("generator") == "categorymembers":
+                cat = p.get("gcmtitle", "")
+                pool = {
+                    "Category:Characters": [
+                        {"title": "Asuna", "categories": [{"title": "Category:Characters"}]},
+                        {"title": "Kirito", "categories": [{"title": "Category:Characters"}]}],
+                    "Category:Weapons": [
+                        {"title": "Anneal Blade", "categories": [{"title": "Category:Weapons"}]},
+                        {"title": "Dark Repulser", "categories": [{"title": "Category:Weapons"}]}],
+                }
+                return _ok({"query": {"pages": pool.get(cat, [])}})
+            if p.get("prop") == "revisions":
+                titles = (p.get("titles") or "").split("|")
+                pages = []
+                for t in titles:
+                    if t == "Asuna":
+                        pages.append({"title": t, "revisions": [{"slots": {"main": {
+                            "content": "{{Infobox character|name=Asuna}}"}}}]})
+                    else:
+                        pages.append({"title": t, "revisions": [{"slots": {"main": {
+                            "content": "%s hakkında düz metin." % t}}}]})
+                return _ok({"query": {"pages": pages}})
+            return _ok({"query": {}})
+
+        http.add(lambda u, p: True, route)
+        return http
+
+    def test_harvest_parallel_matches_sequential(self):
+        r1 = harvest(MwClient("https://x.fandom.com/api.php", http=self._multi_cat_http()),
+                     prefixes=["Char", "Item"], fetch_texts=True, max_workers=1)
+        r6 = harvest(MwClient("https://x.fandom.com/api.php", http=self._multi_cat_http()),
+                     prefixes=["Char", "Item"], fetch_texts=True, max_workers=6)
+        self.assertEqual(r1.terms, r6.terms)                 # DETERMİNİSTİK çıktı
+        self.assertEqual(r1.metadata, r6.metadata)
+        self.assertEqual(r1.stats["groups"], r6.stats["groups"])
+        self.assertIn("Asuna", r1.terms.get("characters", []))
+        self.assertIn("Anneal Blade", r1.terms.get("items", []))
+
+    def test_harvest_core_prefixes_prioritized(self):
+        http = FakeHttp().add(lambda u, p: True,
+                              lambda u, p: _ok({"query": {"allcategories": []}}))
+        client = MwClient("https://x.fandom.com/api.php", http=http)
+        harvest(client, prefixes=["Zeta", "Char", "Item", "Alpha"],
+                fetch_texts=False, max_workers=1)
+        ac = [c[1].get("acprefix") for c in http.calls
+              if c[1].get("list") == "allcategories"]
+        self.assertEqual(ac, ["Char", "Item", "Zeta", "Alpha"])   # çekirdek 8 önce
+
+    def test_harvest_budget_zero_no_requests(self):
+        http = FakeHttp()
+        client = MwClient("https://x.fandom.com/api.php", http=http)
+        result = harvest(client, prefixes=["Char"], fetch_texts=True, budget_sec=0.0)
+        self.assertEqual(len(http.calls), 0)                 # bütçe 0 → SIFIR istek
+        self.assertEqual(result.total_terms(), 0)
+        self.assertTrue(result.stats["budget_expired"])
+
+    def test_harvest_budget_stops_midrun(self):
+        class _StepClock:
+            def __init__(self):
+                self.t = 0.0
+
+            def __call__(self):
+                return self.t
+
+        clock = _StepClock()
+        http = FakeHttp()
+
+        def route(url, params):
+            clock.t += 1.0                                   # her çağrı = 1 sn
+            p = params or {}
+            if p.get("list") == "allcategories":
+                return _ok({"query": {"allcategories": [
+                    {"category": "%s Characters" % p.get("acprefix")}]}})
+            return _ok({"query": {}})
+
+        http.add(lambda u, p: True, route)
+        client = MwClient("https://x.fandom.com/api.php", http=http)
+        result = harvest(client, prefixes=["P1", "P2", "P3", "P4"],
+                         fetch_texts=False, budget_sec=2.5,
+                         max_workers=1, _clock=clock)
+        ac_calls = [c for c in http.calls if c[1].get("list") == "allcategories"]
+        self.assertEqual(len(ac_calls), 3)                   # 4'ten 3'ü: bütçe doldu
+        self.assertEqual(len(http.calls), 3)                 # faz 2/3 başlamadı
+        self.assertTrue(result.stats["budget_expired"])
+
+    def test_harvest_budget_not_expired_by_default(self):
+        result = harvest(MwClient("https://x.fandom.com/api.php",
+                                  http=self._multi_cat_http()),
+                         prefixes=["Char", "Item"], fetch_texts=True)
+        self.assertFalse(result.stats["budget_expired"])     # varsayılan 5 sn yetti
+        self.assertGreaterEqual(result.total_terms(), 3)
 
 
 # ═══════════════════════════════════════════════════════════════════════════

@@ -8,19 +8,28 @@ Arena AI #1'in VerifiedMediaIdentity paketindeki kesin ID'lerden:
   2. Çapa çıkarma  : wbgetentities → P4073 (Fandom wiki ID), P6262 (Fandom
                      makalesi), P856 (resmi site: wiki.gg/miraheze keşfi),
                      sitelinks (enwiki/trwiki)
-  3. Franchise tırmanışı: P179/P361/P144 bounded BFS (sezon → ana seri kökü)
+  3. Franchise tırmanışı: P179/P361/P144/P4969 bounded BFS
+     (sezon → ana manga/LN/franchise kökü). Kök/ziyaret edilen DÜĞÜMLERDEKİ
+     P4073 Fandom wiki'leri MUTLAKA adaylara eklenir.
 
 Doğrulanmış özellik kimlikleri (bkz. rapor Bölüm 3):
   P8729 AniList anime ID · P4086 MyAnimeList anime ID · P4947 TMDB movie ID ·
   P4983 TMDB TV ID · P345 IMDb ID · P4073 Fandom wiki ID · P6262 Fandom
   article ID · P856 official website · P179 part of the series ·
-  P361 part of · P144 based on
+  P361 part of · P144 based on · P4969 derivative work (uyarlama zinciri)
+
+4. Düşük güvenli SON ÇARE (yalnız franchise_title verilmişse): ID'ler QID
+   bulamazsa (a) wbsearchentities başlık araması ile QID → P4073/sitelinks;
+   (b) hâlâ aday yoksa franchise_title'dan tireli+bitişik Fandom slug adayları
+   (trust=0.50, source='slug-fallback'). Yanlış/sahte wikileri CharGate
+   (H=0 mutlak ret) %100 eler. franchise_title YOKSA tahmin YAPILMAZ.
 
 İzole modül: glossary paketinin geri kalanına bağımlı değildir; HTTP enjekte
 edilebilir (offline testler sahte http ile koşar).
 """
 from __future__ import annotations
 
+import re
 from collections import deque
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -41,7 +50,7 @@ ID_PROPS: tuple = (
     ("imdb", "P345"),
 )
 
-FRANCHISE_PROPS: tuple = ("P179", "P361", "P144")   # part of series / part of / based on
+FRANCHISE_PROPS: tuple = ("P179", "P361", "P144", "P4969")  # part of series / part of / based on / derivative work
 MAX_TRAVERSAL_DEPTH = 3
 MAX_TRAVERSAL_NODES = 8
 
@@ -174,6 +183,33 @@ def find_qid_by_ids(ids: dict, http: Optional[HttpGetter] = None,
     return None
 
 
+def search_qid_by_title(title: str, http: Optional[HttpGetter] = None,
+                        timeout: float = DEFAULT_TIMEOUT,
+                        limit: int = 5) -> list:
+    """Son çare (a): wbsearchentities ile başlık araması → QID adayları.
+
+    ID'lerden QID bulunamadığında ve franchise_title verilmişse çağrılır;
+    dönen QID'ler normal akışa (P4073/sitelinks çekimi + tırmanma) girer.
+    """
+    http = http or _default_http
+    try:
+        resp = http(WD_API, params={
+            "action": "wbsearchentities", "search": title,
+            "language": "en", "uselang": "en", "type": "item",
+            "limit": limit, "format": "json",
+        }, timeout=timeout)
+    except Exception:
+        return []
+    if resp.status_code != 200 or not isinstance(resp.payload, dict):
+        return []
+    out: list = []
+    for hit in resp.payload.get("search") or []:
+        qid = str(hit.get("id") or "")
+        if qid.startswith("Q"):
+            out.append(qid)
+    return out
+
+
 # ── 2. Çapa çıkarma (wbgetentities) ────────────────────────────────────────
 
 def fetch_entity(qid: str, http: Optional[HttpGetter] = None,
@@ -197,7 +233,7 @@ def fetch_entity(qid: str, http: Optional[HttpGetter] = None,
         "official": _claims_values(raw, "P856"),
         "series_refs": (
             _claims_values(raw, "P179") + _claims_values(raw, "P361")
-            + _claims_values(raw, "P144")
+            + _claims_values(raw, "P144") + _claims_values(raw, "P4969")
         ),
         "enwiki": (sitelinks.get("enwiki") or {}).get("title", ""),
         "trwiki": (sitelinks.get("trwiki") or {}).get("title", ""),
@@ -212,7 +248,7 @@ def climb_franchise(start_qid: str, fetch_entity_fn: Callable[[str], dict],
                     max_depth: int = MAX_TRAVERSAL_DEPTH,
                     max_nodes: int = MAX_TRAVERSAL_NODES) -> tuple:
     """
-    Sezon QID'sinden P179/P361/P144 üzerinden franchise kökünü bul.
+    Sezon QID'sinden P179/P361/P144/P4969 üzerinden franchise kökünü bul.
     Döner: (root_qid, traversal_path, nodes_explored)
     Sıralama: P4073'ü olan düğüm önce, sonra franchise_title fuzzy, sonra derinlik.
     """
@@ -299,6 +335,36 @@ def _wiki_targets_from_anchor(anchor: WikiAnchor) -> list:
     return out
 
 
+# ── Son çare slug adayları (b) — CharGate arkasında ─────────────────────────
+
+def slug_variants(title: str) -> list:
+    """franchise_title → tireli + bitişik Fandom slug adayları (küçük harf).
+
+    'Solo Leveling' → ['solo-leveling', 'sololeveling']
+    'Baccano!'      → ['baccano']
+    """
+    words = re.findall(r"[A-Za-z0-9]+", title or "")
+    if not words:
+        return []
+    hyphen = "-".join(words).lower()
+    concat = "".join(words).lower()
+    out = [hyphen]
+    if concat != hyphen:
+        out.append(concat)
+    return out
+
+
+def _slug_fallback_candidates(franchise_title: str) -> list:
+    """Son çare adayları: trust=0.50, source='slug-fallback' (CharGate eler)."""
+    out: list = []
+    for slug in slug_variants(franchise_title):
+        out.append(WikiCandidate(
+            target=WikiTarget.from_fandom_slug(slug, "", trust=0.50,
+                                               source_label="slug-fallback"),
+            source="slug-fallback", slug=slug))
+    return out
+
+
 # ── Orkestratör ─────────────────────────────────────────────────────────────
 
 def discover(ids: dict, franchise_title: str = "",
@@ -309,20 +375,39 @@ def discover(ids: dict, franchise_title: str = "",
     ID-çapalı keşif tam akışı (sıfır tahmin).
     ids: {'anilist','mal','themoviedb','imdb'} — hiçbiri yoksa ve given_qid
     verilmemişse boş DiscoveryResult döner (slug tahmini YAPILMAZ).
+    franchise_title verilmişse ve QID bulunamazsa: wbsearchentities başlık
+    araması (a), hâlâ aday yoksa tireli+bitişik slug fallback (b) — trust=0.50,
+    source='slug-fallback'; CharGate arkasında yanlış wikileri %100 eler.
     """
     http = http or _default_http
 
     def _fetch(qid: str) -> dict:
         return fetch_entity(qid, http=http, timeout=timeout)
 
+    entity: Optional[dict] = None
     qid = given_qid or find_qid_by_ids(ids, http=http, timeout=timeout)
+    if not qid and franchise_title:
+        # (a) Son çare — başlık araması: bulunan QID normal akışa girer.
+        for cand_qid in search_qid_by_title(franchise_title, http=http,
+                                            timeout=timeout)[:3]:
+            try:
+                entity = _fetch(cand_qid)
+                qid = cand_qid
+                break
+            except Exception:
+                continue
     if not qid:
-        return DiscoveryResult(anchor=WikiAnchor(), candidates=[])
+        # (b) Son çare — slug adayları (yalnız franchise_title varsa).
+        return DiscoveryResult(anchor=WikiAnchor(),
+                               candidates=_slug_fallback_candidates(franchise_title))
 
-    try:
-        entity = _fetch(qid)
-    except MwError:
-        return DiscoveryResult(anchor=WikiAnchor(qid=qid), candidates=[])
+    if entity is None:
+        try:
+            entity = _fetch(qid)
+        except MwError:
+            return DiscoveryResult(
+                anchor=WikiAnchor(qid=qid),
+                candidates=_slug_fallback_candidates(franchise_title))
 
     anchor = WikiAnchor(
         qid=qid,
@@ -334,33 +419,36 @@ def discover(ids: dict, franchise_title: str = "",
         label=entity.get("label", ""),
     )
 
-    root_qid, path, _nodes = climb_franchise(
+    root_qid, path, nodes = climb_franchise(
         qid, _fetch, franchise_title=franchise_title or anchor.label)
     anchor.franchise_qid = root_qid
     anchor.traversal_path = path
 
-    # Kök farklıysa kökün kanıtlarını da birleştir (ana franchise wiki'si)
-    if root_qid != qid:
-        try:
-            root_entity = _fetch(root_qid)
-            for v in root_entity.get("fandom") or []:
-                slug_lang = parse_fandom_id(v)
-                if slug_lang not in anchor.fandom_slugs:
-                    anchor.fandom_slugs.append(slug_lang)
-            for v in root_entity.get("fandom_articles") or []:
-                if v not in anchor.fandom_articles:
-                    anchor.fandom_articles.append(v)
-            for v in root_entity.get("official") or []:
-                if v not in anchor.official_urls:
-                    anchor.official_urls.append(v)
-            if not anchor.enwiki:
-                anchor.enwiki = root_entity.get("enwiki", "")
-            if not anchor.trwiki:
-                anchor.trwiki = root_entity.get("trwiki", "")
-            if not anchor.label:
-                anchor.label = root_entity.get("label", "")
-        except MwError:
-            pass
+    # Tırmanma boyunca ziyaret edilen TÜM düğümlerin (ana manga/LN/franchise
+    # QID'leri dahil) P4073/P6262/P856 kanıtları MUTLAKA adaylara girer —
+    # mevcut QID'de P4073 yoksa franchise wiki'leri kaybolmaz.
+    for node_qid, node_entity in nodes.items():
+        if node_qid == qid:
+            continue  # başlangıç kanıtı zaten anchor'da
+        for v in node_entity.get("fandom") or []:
+            slug_lang = parse_fandom_id(v)
+            if slug_lang not in anchor.fandom_slugs:
+                anchor.fandom_slugs.append(slug_lang)
+        for v in node_entity.get("fandom_articles") or []:
+            if v not in anchor.fandom_articles:
+                anchor.fandom_articles.append(v)
+        for v in node_entity.get("official") or []:
+            if v not in anchor.official_urls:
+                anchor.official_urls.append(v)
+        if not anchor.enwiki:
+            anchor.enwiki = node_entity.get("enwiki", "")
+        if not anchor.trwiki:
+            anchor.trwiki = node_entity.get("trwiki", "")
+        if not anchor.label:
+            anchor.label = node_entity.get("label", "")
 
     candidates = _wiki_targets_from_anchor(anchor)
+    if not candidates and franchise_title:
+        # Hiç kanıt yoksa bile CharGate'e aday gönder: H=0 mutlak ret ile eler.
+        candidates = _slug_fallback_candidates(franchise_title)
     return DiscoveryResult(anchor=anchor, candidates=candidates)

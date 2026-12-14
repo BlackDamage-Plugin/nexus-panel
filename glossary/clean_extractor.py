@@ -25,9 +25,11 @@ karışmaz (kendi tablolarını taşır, testlerde deterministik).
 from __future__ import annotations
 
 import re
+import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 
 from glossary.mw_client import MwClient, TITLES_PER_BATCH
 
@@ -343,6 +345,46 @@ DEFAULT_PREFIXES = (
     "Term", "Gloss", "Concept",
 )
 
+# Çekirdek 8 öncelikli prefix — bütçe daralsa da önce bunlar çekilir.
+CORE_PREFIXES = (
+    "Char", "Main", "Protag", "Org", "Loc", "Item", "Skill", "Term",
+)
+
+
+def _prioritize_core(prefixes: Iterable[str]) -> list:
+    """Prefix listesini çekirdek 8'e göre sırala (kararlı: özgün sıra korunur)."""
+    seen: set = set()
+    ordered: list = []
+    for p in prefixes:
+        if p not in seen:
+            seen.add(p)
+            ordered.append(p)
+    core = {c.casefold() for c in CORE_PREFIXES}
+    indexed = list(enumerate(ordered))
+    indexed.sort(key=lambda t: (0 if t[1].casefold() in core else 1, t[0]))
+    return [p for _i, p in indexed]
+
+
+class _Budget:
+    """Duvar saati bütçesi — süresi dolunca YENİ HTTP isteği başlatılmaz."""
+
+    def __init__(self, seconds: float, clock: Callable[[], float] = time.monotonic):
+        self._clock = clock
+        self.deadline = clock() + max(0.0, float(seconds))
+
+    def expired(self) -> bool:
+        return self._clock() >= self.deadline
+
+
+def _parallel_map(fn, items: list, max_workers: int) -> list:
+    """Sıra koruyan paralel eşleme (ThreadPoolExecutor)."""
+    if not items:
+        return []
+    if max_workers <= 1 or len(items) == 1:
+        return [fn(it) for it in items]
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(items))) as ex:
+        return list(ex.map(fn, items))
+
 
 def match_existing_categories(category_names: Iterable[str]) -> dict:
     """Var olan kategori adlarını gruplara eşle (negatifler hariç)."""
@@ -362,55 +404,92 @@ def match_existing_categories(category_names: Iterable[str]) -> dict:
 # ── Hasat orkestrasyonu (MwClient ile) ─────────────────────────────────────
 
 def harvest(client: MwClient, prefixes: Iterable[str] = DEFAULT_PREFIXES,
-            fetch_texts: bool = True) -> ExtractResult:
-    """
-    allcategories keşfi → kategori hasadı (generator+prop tek sorgu) →
+            fetch_texts: bool = True,
+            budget_sec: float = 5.0,
+            max_workers: int = 6,
+            _clock: Callable[[], float] = time.monotonic) -> ExtractResult:
+    """allcategories keşfi → kategori hasadı (generator+prop tek sorgu) →
     L1-L6 filtre → rvsection=0 infobox/özet → ExtractResult.
+
+    Canlı hızlandırma:
+      * ThreadPoolExecutor(max_workers=6) — prefix/kategori/metin istekleri paralel;
+        sonuçlar özgün sırada birleştirildiği için çıktı DETERMİNİSTİKTİR.
+      * Çekirdek 8 prefix (CORE_PREFIXES) önce çekilir.
+      * budget_sec: float = 5.0 — duvar saati bütçesi; dolunca yeni HTTP isteği
+        başlamaz, eldeki kısmi sonuçla döner (asla takılmaz).
     """
-    found_categories: list = []
-    for prefix in prefixes:
+    budget = _Budget(budget_sec, clock=_clock)
+    ordered_prefixes = _prioritize_core(prefixes)
+
+    # Faz 1 — allcategories (paralel, çekirdek prefix önce; sıra korunur)
+    def _fetch_prefix(p: str) -> list:
+        if budget.expired():
+            return []
         try:
-            found_categories.extend(client.all_categories(prefix))
+            return client.all_categories(p)
         except Exception:
-            continue
+            return []
+
+    found_categories: list = []
+    for names in _parallel_map(_fetch_prefix, ordered_prefixes, max_workers):
+        found_categories.extend(names)
+
     group_cats = match_existing_categories(found_categories)
 
-    raw_pages: dict = {}
-    for group, cats in group_cats.items():
-        for cat in cats[:6]:                      # grup başına en fazla 6 kategori
-            try:
-                pages = client.category_pages(cat)
-            except Exception:
-                continue
-            for p in pages[:MAX_TERMS_PER_CAT]:
-                title = p.get("title", "")
-                if not title:
-                    continue
-                rec = raw_pages.setdefault(title, PageRecord(
-                    title=title,
-                    categories=[c.get("title", "") for c in (p.get("categories") or [])],
-                    pageprops=p.get("pageprops") or {},
-                    requested_group=group))
-                rec.categories = sorted(set(rec.categories) |
-                                        {c.get("title", "") for c in (p.get("categories") or [])})
+    # Faz 2 — kategori sayfaları (paralel; grup/kategori sırası korunur)
+    tasks: list = [(group, cat)
+                   for group, cats in group_cats.items()
+                   for cat in cats[:6]]                 # grup başına en fazla 6 kategori
 
-    # infobox + lead (rvsection=0 = lead + infobox wikitext) — 50'lik batch
+    def _fetch_pages(task: tuple) -> list:
+        _group, cat = task
+        if budget.expired():
+            return []
+        try:
+            return client.category_pages(cat)
+        except Exception:
+            return []
+
+    raw_pages: dict = {}
+    for (group, _cat), pages in zip(tasks, _parallel_map(_fetch_pages, tasks, max_workers)):
+        for p in pages[:MAX_TERMS_PER_CAT]:
+            title = p.get("title", "")
+            if not title:
+                continue
+            rec = raw_pages.setdefault(title, PageRecord(
+                title=title,
+                categories=[c.get("title", "") for c in (p.get("categories") or [])],
+                pageprops=p.get("pageprops") or {},
+                requested_group=group))
+            rec.categories = sorted(set(rec.categories) |
+                                    {c.get("title", "") for c in (p.get("categories") or [])})
+
+    # infobox + lead (rvsection=0 = lead + infobox wikitext) — 50'lik batch paralel
     if fetch_texts and raw_pages:
         candidates = [t for t in raw_pages if not title_noise_reason(t)]
-        try:
-            texts = client.page_texts(candidates, section=0)
-        except Exception:
-            texts = {}
-        for title, wikitext in texts.items():
-            rec = raw_pages.get(title)
-            if rec is None:
-                continue
-            rec.infobox = parse_infobox(wikitext)
-            rec.abstract = clean_lead(wikitext)
+        chunks = [candidates[i:i + TITLES_PER_BATCH]
+                  for i in range(0, len(candidates), TITLES_PER_BATCH)]
+
+        def _fetch_texts(chunk: list) -> dict:
+            if budget.expired():
+                return {}
+            try:
+                return client.page_texts(chunk, section=0)
+            except Exception:
+                return {}
+
+        for texts in _parallel_map(_fetch_texts, chunks, max_workers):
+            for title, wikitext in texts.items():
+                rec = raw_pages.get(title)
+                if rec is None:
+                    continue
+                rec.infobox = parse_infobox(wikitext)
+                rec.abstract = clean_lead(wikitext)
 
     result = extract(list(raw_pages.values()))
     # grup/kategori dağılım özeti
     result.stats["groups"] = {g: len(v) for g, v in result.terms.items()}
+    result.stats["budget_expired"] = budget.expired()
     return result
 
 
