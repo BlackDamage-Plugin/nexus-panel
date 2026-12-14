@@ -243,6 +243,13 @@ def _get_song_type(style_name):
 
 # ─── Şarkı Sözü Çeviri Cache ──────────────────────────────────────────────────
 def _get_song_cache_path():
+    import sys
+    if getattr(sys, 'frozen', False):
+        try:
+            from nexus_paths import user_root
+            return os.path.join(str(user_root()), 'song_lyrics_cache.json')
+        except Exception:
+            pass
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'song_lyrics_cache.json')
 
 def _load_song_cache():
@@ -279,12 +286,13 @@ def _make_song_cache_key(anime_title, season, en_lines, song_type=''):
             normalized.append(c)
     h = hashlib.md5('|'.join(normalized).encode('utf-8')).hexdigest()[:12]
     s     = str(season) if season else '0'
+    raw_title = str(anime_title or 'Unknown Anime')
     try:
         from termbase_manager import _split_title_season
-        clean_title, _ = _split_title_season(anime_title)
+        clean_title, _ = _split_title_season(raw_title)
     except Exception:
-        clean_title = anime_title
-    clean_title = re.sub(r'\s*-\s*\d+.*$', '', clean_title)
+        clean_title = raw_title
+    clean_title = re.sub(r'\s*-\s*\d+.*$', '', str(clean_title or raw_title))
     title = re.sub(r'[^\w\s]', '', str(clean_title)).strip()
     stype = re.sub(r'[^\w]', '', str(song_type)).upper()[:12] if song_type else 'SONG'
     return f"{title}|S{s}|{stype}|{h}"

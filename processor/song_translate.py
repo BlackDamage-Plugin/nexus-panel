@@ -39,6 +39,8 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
     """
     from colorama import Fore, Style
 
+    media_context = media_context or {}
+
     # Algılama Motoru flag'leri (media_context üzerinden gelir)
     _use_style_suffix = media_context.get('use_style_suffix_detection', True)
     _use_kara_collapse = media_context.get('use_karaoke_collapse', True)
@@ -106,9 +108,9 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
         song_type = _get_song_type(style)
         groups[song_type].append(ev)
 
-    anime_title  = media_context.get('title', 'Unknown Anime')
-    season_num   = media_context.get('season', '')
-    episode_num  = media_context.get('episode', '')
+    anime_title  = media_context.get('title') or 'Unknown Anime'
+    season_num   = media_context.get('season') or ''
+    episode_num  = media_context.get('episode') or ''
     ctx_str      = f"{anime_title}"
     if season_num: ctx_str += f" Season {season_num}"
     if episode_num: ctx_str += f" Episode {episode_num}"
