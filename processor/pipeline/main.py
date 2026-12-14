@@ -1322,38 +1322,42 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
 
                             # ── ADIM 4: PATF — Aktif Terim Filtresi ───────────────
-                            # Tüm hedef dosyalar corpus olarak taranır.
-                            # Glossary'den sadece diyalogda GEÇEN terimler seçilir.
-                            try:
-                                from glossary_prescanner import build_active_termbase as _patf_build
-                                _all_files = prefs.get('_all_target_files', [])
-                                if not _all_files:
-                                    # Fallback: mevcut dosyanın klasörünü tara
-                                    import glob as _glob
-                                    _cur_dir = os.path.dirname(
-                                        prefs.get('_current_filepath', '') or filepath
-                                    )
-                                    _all_files = _glob.glob(os.path.join(_cur_dir, '*.ass'))
-                                    _all_files += _glob.glob(os.path.join(_cur_dir, '*.srt'))
+                            # PreScan-v3 (ADIM 2) bellek içi altyazı satırlarını zaten
+                            # morfolojik olarak taradıysa doğrudan onu kullan (gereksiz disk/ağ tekrarı YOK).
+                            if _prescan_active is not None:
+                                prefs['_active_terms'] = _prescan_active
+                                _n_active = sum(len(v) for v in _prescan_active.values())
+                                print(f"{Fore.GREEN}   [PATF] PreScan-v3 sonucu uygulandı: {_n_active} aktif terim → batch inject filtrelenecek{Style.RESET_ALL}")
+                            else:
+                                try:
+                                    from glossary_prescanner import build_active_termbase as _patf_build
+                                    _all_files = prefs.get('_all_target_files', [])
+                                    if not _all_files:
+                                        import glob as _glob
+                                        _cur_dir = os.path.dirname(
+                                            prefs.get('_current_filepath', '') or filepath
+                                        )
+                                        _all_files = _glob.glob(os.path.join(_cur_dir, '*.ass'))
+                                        _all_files += _glob.glob(os.path.join(_cur_dir, '*.srt'))
 
-                                _patf_active = _patf_build(
-                                    title=_gloss_title,
-                                    file_paths=_all_files,
-                                    season_num=_season_num,
-                                    season_title=_season_title,
-                                    media_type=_media_type or 'anime',
-                                    known_type=_known_type or None,
-                                    verbose=True,
-                                )
-                                if _patf_active:
-                                    prefs['_active_terms'] = _patf_active
-                                    _n_active = sum(len(v) for v in _patf_active.values())
-                                    print(f"{Fore.GREEN}   [PATF] {_n_active} aktif terim → "
-                                          f"batch inject filtrelenecek{Style.RESET_ALL}")
-                            except Exception as _patf_err:
-                                record("worker_error", level="WARNING", stage="termbase", exc=_patf_err)
-                                print(f"{Fore.YELLOW}   [PATF] Hata (fallback mevcut mantık, "
-                                      f"{type(_patf_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+                                    _patf_active = _patf_build(
+                                        title=_gloss_title,
+                                        file_paths=_all_files,
+                                        season_num=_season_num,
+                                        season_title=_season_title,
+                                        media_type=_media_type or 'anime',
+                                        known_type=_known_type or None,
+                                        verbose=True,
+                                    )
+                                    if _patf_active:
+                                        prefs['_active_terms'] = _patf_active
+                                        _n_active = sum(len(v) for v in _patf_active.values())
+                                        print(f"{Fore.GREEN}   [PATF] {_n_active} aktif terim → "
+                                              f"batch inject filtrelenecek{Style.RESET_ALL}")
+                                except Exception as _patf_err:
+                                    record("worker_error", level="WARNING", stage="termbase", exc=_patf_err)
+                                    print(f"{Fore.YELLOW}   [PATF] Hata (fallback mevcut mantık, "
+                                          f"{type(_patf_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
                             # Guard'ı kapat → sonraki dosyalarda bu blok çalışmaz
                             prefs['_glossary_initialized'] = True
