@@ -1244,34 +1244,29 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                     metadata_chars=_meta_chars,
                                 )
 
-                            # ── ADIM 2: PreScan-Önce (Morfolojik O(n) Tarama — Termbase'den ÖNCE!) ──
+                            # ── ADIM 2: PreScan-Önce (Morfolojik O(n) Tarama — Doğrudan çıkarılan altyazı satırları!) ──
                             _prescan_active = None
+                            _prescan_lines = []
                             try:
-                                _all_files = prefs.get('_all_target_files', [])
-                                if not _all_files:
-                                    import glob as _glob
-                                    _cur_dir = os.path.dirname(
-                                        prefs.get('_current_filepath', '') or filepath
-                                    )
-                                    _all_files = _glob.glob(os.path.join(_cur_dir, '*.ass'))
-                                    _all_files += _glob.glob(os.path.join(_cur_dir, '*.srt'))
-                                if not _all_files and filepath and os.path.exists(filepath):
-                                    _all_files = [filepath]
-                                if _filtered_terms and _all_files:
+                                _prescan_lines = [
+                                    _visible_text(e.get('original_text', e.get('text', '')))
+                                    for e in to_process_events
+                                ]
+                                _prescan_lines = [ln for ln in _prescan_lines if ln and ln.strip()]
+                                if _filtered_terms and _prescan_lines:
                                     from glossary.prescan_orchestrator import (
-                                        scan_subtitle_files as _ps_scan,
+                                        scan_corpus as _ps_scan_corpus,
                                         select_active_terms as _ps_select,
                                     )
-                                    _ps_corpus = _ps_scan(_all_files)
+                                    _ps_corpus = _ps_scan_corpus(_prescan_lines)
                                     _prescan_active = _ps_select(_filtered_terms, _ps_corpus, strict=True)
-                                    if _prescan_active:
-                                        _ps_tot = sum(len(v) for v in _prescan_active.values())
-                                        _raw_tot = sum(len(v) for v in _filtered_terms.values())
-                                        print(f"{Fore.GREEN}   [PreScan-v3] Morfolojik tarama: {_raw_tot} terim → {_ps_tot} aktif terim seçildi{Style.RESET_ALL}")
+                                    _ps_tot = sum(len(v) for v in (_prescan_active or {}).values())
+                                    _raw_tot = sum(len(v) for v in _filtered_terms.values())
+                                    print(f"{Fore.GREEN}   [PreScan-v3] Morfolojik tarama ({len(_prescan_lines)} satır): {_raw_tot} terim → {_ps_tot} aktif terim seçildi{Style.RESET_ALL}")
                             except Exception as _ps_err:
                                 record("worker_error", level="WARNING", stage="prescan_v3", exc=_ps_err)
 
-                            # ── ADIM 3: Termbase yükle / oluştur (yalnızca aktif terimler, BATCH=15) ──
+                            # ── ADIM 3: Termbase yükle / oluştur (yalnızca bu bölümde geçen aktif terimler, BATCH=15) ──
                             from termbase_manager import pre_translate_terms as _pre_tr
                             _tb_terms = _pre_tr(
                                 _gloss_title,
@@ -1280,6 +1275,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 season_title=_season_title,
                                 verbose=True,
                                 active_terms=_prescan_active,
+                                dialogue_lines=_prescan_lines,
                             )
                             if _filtered_terms:
                                 _term_count = sum(len(v) for v in _filtered_terms.values())

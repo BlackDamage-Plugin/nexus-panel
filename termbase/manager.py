@@ -235,6 +235,7 @@ def pre_translate_terms(
     force_refresh: bool = False,
     verbose: bool = True,
     active_terms: dict = None,
+    dialogue_lines: list = None,
 ) -> dict:
     """
     Anime/dizi/film icin on-ceviri yapar.
@@ -320,9 +321,27 @@ def pre_translate_terms(
             except Exception:
                 pass
 
-        # PreScan-First filter: when active_terms is provided, ONLY translate terms
-        # that actually appear in the subtitle file(s) (1,430 -> ~15-40 compact terms!)
-        if isinstance(active_terms, dict) and any(active_terms.values()):
+        # PreScan-First filter: filter terms_by_cat down to ONLY terms that actually
+        # appear in the current subtitle's dialogue lines (NEVER fall back to all 221/1430!).
+        if dialogue_lines:
+            try:
+                from glossary.prescan_orchestrator import (
+                    scan_corpus as _tb_scan_corpus,
+                    select_active_terms as _tb_select_active,
+                )
+                _raw_before = sum(len(v) for v in terms_by_cat.values())
+                _tb_corpus = _tb_scan_corpus(dialogue_lines)
+                _selected = _tb_select_active(terms_by_cat, _tb_corpus, strict=True)
+                terms_by_cat = {
+                    _cat: _lst for _cat, _lst in (_selected or {}).items()
+                    if _cat in ('skills', 'locations', 'organizations', 'items', 'terminology') and _lst
+                }
+                if verbose:
+                    _raw_after = sum(len(v) for v in terms_by_cat.values())
+                    print(f'[Termbase] PreScan-v3 filtresi: {_raw_before} ham terim -> {_raw_after} aktif terim (yalnızca bu bölümde geçenler)')
+            except Exception:
+                pass
+        elif active_terms is not None and isinstance(active_terms, dict):
             _allowed_norm = set()
             for _alst in active_terms.values():
                 if isinstance(_alst, dict):
@@ -337,11 +356,11 @@ def pre_translate_terms(
                 _kept = [t for t in _lst if str(t).strip().casefold() in _allowed_norm]
                 if _kept:
                     _filtered_by_cat[_cat] = _kept
-            if _filtered_by_cat:
-                terms_by_cat = _filtered_by_cat
-                if verbose:
-                    _raw_after = sum(len(v) for v in terms_by_cat.values())
-                    print(f'[Termbase] PreScan filtresi: {_raw_before} ham terim -> {_raw_after} aktif terim (altyazıda geçenler)')
+            # Strictly honor PreScan result — if 0 non-character terms matched, translate 0!
+            terms_by_cat = _filtered_by_cat
+            if verbose:
+                _raw_after = sum(len(v) for v in terms_by_cat.values())
+                print(f'[Termbase] PreScan filtresi: {_raw_before} ham terim -> {_raw_after} aktif terim (altyazıda geçenler)')
 
         # Identify new terms (incremental translation check)
         new_terms_by_cat = {}
