@@ -152,9 +152,11 @@ its own validation:
 ``repair`` (``{}``, ``{\\N}``, unclosed ``{``, duplicated setters)
     Repairs are limited to operations that render identically in libass/VSFilter:
     removing an empty block, unwrapping a block whose entire payload is a line
-    break, collapsing a duplicated identical setter, and closing a block that
-    the renderer would otherwise consume to end of line.  Doubled braces,
-    orphan closers and malformed arguments are *reported*, never rewritten.
+    break, and collapsing a duplicated identical setter.  An unclosed block is
+    *not* rewritten: the renderer already consumes it to end of line, so the
+    scanner masks that span verbatim and the round-trip stays byte-exact.
+    Doubled braces, orphan closers and malformed arguments are reported, never
+    invented.
 
 ``document`` (``Comment:``, ``[Fonts]``, ``[Aegisub Extradata]``,
 ``[Aegisub Project Garbage]``, ``[Script Info]``, ``[Events]``)
@@ -840,6 +842,7 @@ _PAREN_ARG = frozenset({
     "1img", "2img", "3img", "4img", "mover", "moves3", "moves4", "movevc",
     "ytshake", "ytchroma", "ytvert", "facx", "ofrz", "fap", "alp", "blend",
     "1vc", "2vc", "3vc", "4vc", "1a", "2a", "3a", "4a",
+    "1va", "2va", "3va", "4va",
 })
 
 # Tags whose argument is numeric and therefore must parse as a number.
@@ -1646,8 +1649,9 @@ class AssProtectionEngine:
         Require placeholders to be returned byte-identical; when ``False`` a
         renamed-but-well-formed placeholder is mapped by position.
     unbraced_escapes:
-        ``'fail'`` (default) skips cues containing an unbraced control escape;
-        ``'mask'`` protects it as a placeholder instead.
+        ``'mask'`` (default) protects an unbraced control escape as a
+        placeholder; ``'fail'`` skips the cue instead (kept for callers that
+        prefer strictness over coverage).
     script_resolution:
         Optional ``(width, height)`` used only to warn about out-of-range
         coordinates; it never changes rendering.
@@ -1657,7 +1661,7 @@ class AssProtectionEngine:
 
     def __init__(self, *, sdh_mode: str = "protect", skip_mode: str = "token",
                  apply_repairs: bool = True, reject_controls: bool = True,
-                 strict_tokens: bool = True, unbraced_escapes: str = "fail",
+                 strict_tokens: bool = True, unbraced_escapes: str = "mask",
                  script_resolution: Optional[tuple] = None,
                  max_tokens: int = MAX_TOKENS_PER_CUE):
         if sdh_mode not in {"protect", "translate", "protect_music"}:
@@ -1951,11 +1955,14 @@ class AssProtectionEngine:
                     continue
                 block = _parse_block(text, index)
                 if block is None:
-                    warnings.append(Warning("E01", "unclosed or nested override block", index))
-                    return _Scan(segments, tuple(tags), tuple(blocks), breaks, tuple(bidi),
-                                 ruby_spans, ruby_mode, drawing, controls, tuple(markup),
-                                 annotations, karaoke, tuple(sorted(karaoke_modes)),
-                                 tuple(warnings), "unbalanced-block")
+                    warnings.append(Warning("E01", "unclosed override block", index))
+                    raw = text[index:]
+                    segments.append(Segment("opaque", raw, index, len(text),
+                                            action=PROTECT_PLACEHOLDER, family="other",
+                                            note="unclosed block consumed to end of cue"))
+                    index = len(text)
+                    cursor = len(text)
+                    continue
                 blocks.append(block)
                 tags.extend(block.tags)
                 for tag in block.tags:
@@ -2309,24 +2316,10 @@ class AssProtectionEngine:
         if "{" not in text and "}" not in text:
             return text, repairs
         repaired = text
-        # R01: one unclosed opener at the very end of the cue.
-        index = 0
-        while index < len(repaired):
-            if repaired[index] != "{":
-                index += 1
-                continue
-            close = _find_block_close(repaired, index)
-            if close is None:
-                if "{" in repaired[index + 1:]:
-                    warnings.append(Warning("R01", "nested opening brace; not repaired", index))
-                    break
-                repaired += "}"
-                repairs.append(Repair(
-                    "R01_UNCLOSED_BLOCK", repaired[:index + 1], "}",
-                    "block closed at end of cue; libass/VSFilter already consume "
-                    "an unclosed block to end of line"))
-                break
-            index = close + 1
+        # An unclosed opener is *not* rewritten: libass/VSFilter already consume
+        # such a block to the end of the line, so closing it would change which
+        # characters the renderer swallows.  The scanner masks the unclosed span
+        # verbatim instead (see ``_scan``), which keeps the round-trip exact.
         # R14: identical adjacent blocks (`{\\i1}{\\i1}`).
         adjacent = re.compile(r"(\{[^{}]*\})\1")
         if adjacent.search(repaired):

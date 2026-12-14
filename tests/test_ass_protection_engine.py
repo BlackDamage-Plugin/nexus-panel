@@ -426,11 +426,12 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(token_texts(result), [r"\N"])
         self.assertEqual(roundtrip(result), r"Hello\NWorld")
 
-    def test_unclosed_block_is_closed_at_end_of_cue(self):
+    def test_unclosed_block_is_masked_verbatim(self):
         result = analyse(r"Hello {\an8")
-        self.assertTrue(any(r.code == "R01_UNCLOSED_BLOCK" for r in result.repairs))
+        self.assertFalse(any(r.code == "R01_UNCLOSED_BLOCK" for r in result.repairs))
         self.assertEqual(result.masked, "Hello \u27eaNX_0001\u27eb")
-        self.assertEqual(roundtrip(result), r"Hello {\an8}")
+        self.assertEqual(token_texts(result), [r"{\an8"])
+        self.assertEqual(roundtrip(result), r"Hello {\an8")
 
     def test_doubled_braces_are_not_rewritten(self):
         result = analyse("a}}b")
@@ -855,6 +856,39 @@ class V3DeltaTests(unittest.TestCase):
         result = analyse(cue)
         self.assertTrue(result.skipped)
         self.assertEqual(result.tokens["__skip__"], "karaoke")
+
+
+class MalformedBlockTests(unittest.TestCase):
+    """Truncated / fused controls from real releases."""
+
+    def test_unclosed_block_is_masked_without_rewriting(self):
+        for cue in (r"{\be1\fad(500,500)Feather",
+                    r"{\org(985.5,519.5)\pos(998.5,324.",
+                    r"{\clip(m 878 -22 b 878 -22 879 -22",
+                    r"{\fs\c}Visit us on https://genmc"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertEqual(roundtrip(result), cue)
+            self.assertNotIn("\\", result.masked)
+
+    def test_glued_controls_keep_the_dialogue_translatable(self):
+        for cue in (r"{\fs\c}Visit us", r"{\an7<小型>}",
+                    r"{\iI}\"Believe", r"{\be1\fad(500,500)Feather"):
+            result = analyse(cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_comma_separated_hex_alpha_ramp_is_atomic(self):
+        cue = r"{\1va(&HFF&,&HFF&,&H00&,&H00&)}字幕"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27eb\u5b57\u5e55")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_unknown_control_with_argument_is_one_span(self):
+        for cue in (r"{\ad(500,0)}CONNECT", r"{\each line a line}This letter",
+                    r"{\overlap}Oh.", r"{\or: Porn}Perverted"):
+            result = analyse(cue)
+            self.assertEqual(result.masked, "\u27eaNX_0001\u27eb" + cue.split("}")[1])
+            self.assertEqual(roundtrip(result), cue)
 
 
 class DocumentModeTests(unittest.TestCase):
