@@ -9,7 +9,7 @@ import os, re, sys, json, gzip, time, datetime, threading, requests
 import xml.etree.ElementTree as ET
 from typing import Optional, Dict, List
 from offline_db.constants import *
-from offline_db.constants import _DIR
+from offline_db.constants import _DIR, _anidb_cache, _manami_cache, _load_lock
 
 def _download_anidb(verbose: bool = True) -> bool:
     """

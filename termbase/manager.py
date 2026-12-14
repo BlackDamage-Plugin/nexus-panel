@@ -73,8 +73,8 @@ def consolidate_termbase_files(verbose: bool = True) -> None:
             if not anime_title:
                 anime_title = fname.replace("_base.json", "").replace("_", " ")
             
-            # Resolve canonical path
-            canonical = _base_path(anime_title)
+            # Resolve canonical path locally (never fire Fandom/Wikidata HTTP calls for unrelated old series)
+            canonical = _base_path(anime_title, allow_network=False)
             if os.path.abspath(path) != os.path.abspath(canonical):
                 if verbose:
                     print(f"[Termbase Consolidation] Redundant base found: {fname} -> {os.path.basename(canonical)}")
@@ -149,7 +149,7 @@ def consolidate_termbase_files(verbose: bool = True) -> None:
                 anime_title = clean_fn.replace('_', ' ')
 
             # Canonical: sezon tag YOK
-            canonical = _chars_path(anime_title)   # sezon argümanı geçilmiyor
+            canonical = _chars_path(anime_title, allow_network=False)   # sezon argümanı geçilmiyor
             if os.path.abspath(path) != os.path.abspath(canonical):
                 if verbose:
                     print(f"[Termbase Consolidation] Chars birleştiriliyor: {fname} → {os.path.basename(canonical)}")

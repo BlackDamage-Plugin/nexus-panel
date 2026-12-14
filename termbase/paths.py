@@ -90,34 +90,35 @@ def _split_title_season(title: str):
     return clean_title, sn
 
 
-def _base_path(anime_title: str) -> str:
+def _base_path(anime_title: str, allow_network: bool = True) -> str:
     """Karaktersiz terimler — tüm sezonlar paylaşır. Season tag'ini title'dan söker."""
     os.makedirs(TERMBASE_DIR, exist_ok=True)
     clean_title, _ = _split_title_season(anime_title)
-    
-    # Try to resolve to the canonical Romaji title first
-    try:
-        from fandom_glossary import _get_canonical_anime_title
-        clean_title = _get_canonical_anime_title(clean_title, verbose=False)
-    except Exception:
-        pass
-    
-    # Önce cache'den slug dene (AI olmadan — path çözümlemede ağ çağrısı olmaz)
-    try:
-        from fandom_glossary import find_wiki_slug, _normalize_title
-        norm_title = _normalize_title(clean_title)
-        slug = find_wiki_slug(norm_title, use_ai_fallback=False)
-        if slug:
-            safe = re.sub(r'[^a-z0-9]', '_', slug.lower())[:50].rstrip('_')
-            return os.path.join(TERMBASE_DIR, f'{safe}_base.json')
-    except Exception:
-        pass
+
+    if allow_network:
+        # Try to resolve to the canonical Romaji title first
+        try:
+            from fandom_glossary import _get_canonical_anime_title
+            clean_title = _get_canonical_anime_title(clean_title, verbose=False)
+        except Exception:
+            pass
+
+        # Önce cache'den slug dene
+        try:
+            from fandom_glossary import find_wiki_slug, _normalize_title
+            norm_title = _normalize_title(clean_title)
+            slug = find_wiki_slug(norm_title, use_ai_fallback=False)
+            if slug:
+                safe = re.sub(r'[^a-z0-9]', '_', slug.lower())[:50].rstrip('_')
+                return os.path.join(TERMBASE_DIR, f'{safe}_base.json')
+        except Exception:
+            pass
 
     safe = re.sub(r'[^a-z0-9]', '_', clean_title.lower())[:50].rstrip('_')
     return os.path.join(TERMBASE_DIR, f'{safe}_base.json')
 
 
-def _chars_path(anime_title: str, season_num: int = None) -> str:
+def _chars_path(anime_title: str, season_num: int = None, allow_network: bool = True) -> str:
     """
     Franchise başına TEK karakter dosyası — sezon fark etmez.
     Örnek: highschooldxd_chars.json  (S1, S2, S3, ... hepsi buraya eklenir)
@@ -125,22 +126,23 @@ def _chars_path(anime_title: str, season_num: int = None) -> str:
     os.makedirs(TERMBASE_DIR, exist_ok=True)
     clean_title, _ = _split_title_season(anime_title)
 
-    # Try to resolve to the canonical Romaji title first
-    try:
-        from fandom_glossary import _get_canonical_anime_title
-        clean_title = _get_canonical_anime_title(clean_title, verbose=False)
-    except Exception:
-        pass
+    if allow_network:
+        # Try to resolve to the canonical Romaji title first
+        try:
+            from fandom_glossary import _get_canonical_anime_title
+            clean_title = _get_canonical_anime_title(clean_title, verbose=False)
+        except Exception:
+            pass
 
-    # Wiki slug ile canonical isim dene
-    try:
-        from fandom_glossary import find_wiki_slug, _normalize_title
-        slug = find_wiki_slug(_normalize_title(clean_title), use_ai_fallback=False)
-        if slug:
-            safe = re.sub(r'[^a-z0-9]', '_', slug.lower())[:50].rstrip('_')
-            return os.path.join(TERMBASE_DIR, f'{safe}_chars.json')
-    except Exception:
-        pass
+        # Wiki slug ile canonical isim dene
+        try:
+            from fandom_glossary import find_wiki_slug, _normalize_title
+            slug = find_wiki_slug(_normalize_title(clean_title), use_ai_fallback=False)
+            if slug:
+                safe = re.sub(r'[^a-z0-9]', '_', slug.lower())[:50].rstrip('_')
+                return os.path.join(TERMBASE_DIR, f'{safe}_chars.json')
+        except Exception:
+            pass
 
     safe = re.sub(r'[^a-z0-9]', '_', clean_title.lower())[:50].rstrip('_')
     return os.path.join(TERMBASE_DIR, f'{safe}_chars.json')
