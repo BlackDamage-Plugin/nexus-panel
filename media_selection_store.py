@@ -97,7 +97,7 @@ def build_selectable_items_from_metadata(
     *,
     season: Any = None,
     episode: Any = None,
-    fetch_extended_lore: bool = True,
+    fetch_extended: bool = True,
 ) -> list[dict[str, Any]]:
     """Build normalized selectable context items from standard metadata + optional Arena #2 bundle."""
     meta = metadata if isinstance(metadata, dict) else {}
@@ -130,7 +130,7 @@ def build_selectable_items_from_metadata(
 
     # Optional Arena AI #2 extended lore bundle (auto-used when available)
     title = str(meta.get("title") or meta.get("english_title") or "").strip()
-    if fetch_extended_lore and title:
+    if fetch_extended and title:
         try:
             from glossary.extended_lore_sources import build_selectable_context_bundle
             ext_ids = meta.get("external_ids") if isinstance(meta.get("external_ids"), dict) else {}
