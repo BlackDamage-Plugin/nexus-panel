@@ -91,12 +91,16 @@ its own validation:
     Attribute-bearing tags are protected whole; container tags are *paired*
     and nesting is validated; ``<br>`` is a separator; ``<script>``/``<style>``
     and comments are never translatable; an unknown tag is preserved and
-    reported rather than guessed at.
+    reported rather than guessed at.  A tag that lost its ``>`` (``<i``, ``</ i>``)
+    is masked as a stray fragment instead of staying in the dialogue; only names
+    that are real markup tags are matched, so ``5 < 3`` remains translatable.
 
 ``ruby`` (``\\ytruby`` + ``[base/reading]``)
     The mode switch is protected and every annotation span is protected while
     the mode is active; the annotation count is part of the restore signature,
-    and an unbalanced ``[`` inside the mode fails closed.
+    and an unbalanced ``[`` inside the mode fails closed.  On restore, an
+    annotation carried over unchanged from the source is not injection; only an
+    annotation the source never contained is rejected.
 
 ``markup (void elements)``
     ``<br/>`` is a separator, ``<input …>``/``<img src=…>`` are self-contained
@@ -118,7 +122,9 @@ its own validation:
 ``U+FEFF``, ``U+200B``, ``U+00AD``)
     Directional controls are opaque tokens, and their ordered sequence is part
     of the restore signature: a provider that drops an RLM changes the reading
-    direction of the surrounding punctuation.
+    direction of the surrounding punctuation.  A control already present in the
+    source is not injection either; a control the source never contained is
+    rejected on restore.
 
 ``sdh`` (``MUSIC:♪``, ``♪ lyric ♪``, ``[door slams]``, ``(laughs)``,
 ``[BRACKET_CUE]``)
@@ -1342,6 +1348,60 @@ def _parse_markup(text: str, start: int) -> Optional[_Markup]:
     return None
 
 
+# Markup names that survive in subtitle payloads as stray fragments: a provider
+# that strips the closing `>` (or the whole tag) leaves `</ i`, `<I`, `<b` in
+# the dialogue.  Only names that are real markup tags are matched, so ordinary
+# comparisons such as `5 < 3` stay translatable.
+_STRAY_MARKUP_NAMES = frozenset({
+    "alpha", "b", "blink", "bold", "br", "c", "color", "font", "hr", "i",
+    "img", "italic", "lang", "o", "s", "shadow", "size", "strike", "sub",
+    "super", "u", "underline", "u1", "v",
+})
+
+
+def _parse_stray_markup(text: str, start: int) -> Optional[str]:
+    """Return the span of a truncated or stray markup tag, or ``None``.
+
+    ``<i``/``<I``, ``< b`` and ``</ i>`` are the shapes left when a tag loses its
+    ``>`` or a provider mangles it.  The matched span covers the `<`, an optional
+    slash, optional whitespace, the known tag name and — when present — the
+    closing ``>``/``/>``.  Text after the span stays dialogue.  The name is
+    restricted to real markup tags, so ``5 < 3`` stays translatable; a comparison
+    written as ``5 < b`` is masked as well, and :func:`restore` returns it
+    verbatim.
+    """
+    if start >= len(text) or text[start] != "<":
+        return None
+    cursor = start + 1
+    while cursor < len(text) and text[cursor].isspace():
+        cursor += 1
+    if cursor < len(text) and text[cursor] == "/":
+        cursor += 1
+        while cursor < len(text) and text[cursor].isspace():
+            cursor += 1
+    name_start = cursor
+    while cursor < len(text) and (text[cursor].isalnum() or text[cursor] == "_"):
+        cursor += 1
+    core_end = cursor
+    if core_end == name_start:
+        return None
+    # `<i:00:00:01.00>` is an ASS inline timing tag, not a truncated `<i`.
+    if cursor < len(text) and text[cursor] == ":":
+        return None
+    if text[name_start:core_end].lower() not in _STRAY_MARKUP_NAMES:
+        return None
+    cursor = core_end
+    end = cursor
+    probe = cursor
+    while probe < len(text) and text[probe].isspace():
+        probe += 1
+    if probe < len(text) and text[probe] == ">":
+        end = probe + 1
+    elif text.startswith("/>", probe):
+        end = probe + 2
+    return text[start:end]
+
+
 def _markup_kind(markup: _Markup) -> str:
     if markup.comment:
         return "comment"
@@ -2182,7 +2242,17 @@ class AssProtectionEngine:
                 continue
             if char == "<":
                 markup_tag = _parse_markup(text, index)
-                if markup_tag is not None:
+                if markup_tag is None:
+                    stray = _parse_stray_markup(text, index)
+                    if stray is not None:
+                        flush()
+                        segments.append(Segment("opaque", stray, index, index + len(stray),
+                                                action=PROTECT_PLACEHOLDER, family="markup",
+                                                note="stray markup"))
+                        warnings.append(Warning("E38", f"unverified markup tag {stray!r}", index))
+                        index += len(stray)
+                        continue
+                else:
                     flush()
                     end = index + len(markup_tag.raw)
                     kind = _markup_kind(markup_tag)
@@ -2631,6 +2701,12 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
 
     validated = list(runs)
     document = bool(token_map.get("__document__"))
+    # A provider that carries an annotation or a bidi control over from the
+    # source is not injecting anything new: only characters the source did not
+    # already contain are rejected.  (The restored spans themselves are spliced
+    # back verbatim, so this is the only place a legitimate repeat can surface.)
+    source_ruby = set(_RUBY_IN_TEXT.findall(source))
+    source_bidi = set(_BIDI_IN_TEXT.findall(source))
     for run in validated:
         if (not document
                 and any(char in run for char in "\r\n\u2028\u2029")):
@@ -2643,9 +2719,12 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
             return _fail("translation injected markup", source, translated, on_failure)
         if reject_controls and _INJECTED_TIME.search(run):
             return _fail("translation injected an inline timestamp", source, translated, on_failure)
-        if _RUBY_IN_TEXT.search(run):
+        if (_RUBY_IN_TEXT.search(run)
+                and not any(match.group(0) in source_ruby
+                            for match in _RUBY_IN_TEXT.finditer(run))):
             return _fail("translation injected a ruby annotation", source, translated, on_failure)
-        if _BIDI_IN_TEXT.search(run):
+        if _BIDI_IN_TEXT.search(run) and any(char not in source_bidi
+                                            for char in _BIDI_IN_TEXT.findall(run)):
             return _fail("translation injected a bidi control", source, translated, on_failure)
 
     roles = []
@@ -2666,6 +2745,8 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
                     continue
                 return _fail("styled span lost its translated content", source,
                              translated, on_failure)
+    # An empty run outside a styled span is refilled from the source span; the
+    # positional lenient path must not do this because its run indices shift.
     for position, run in enumerate(validated):
         if run == "" and not lenient:
             validated[position] = original_runs[position] if position < len(original_runs) else ""

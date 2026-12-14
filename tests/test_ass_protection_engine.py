@@ -144,6 +144,13 @@ class StyleTests(unittest.TestCase):
         with self.assertRaises(ProtectionError):
             ENGINE.restore(masked, result.tokens)
 
+    def test_control_preserved_from_source_is_not_rejected(self):
+        cue = "a\u200eb\u200fc"
+        result = analyse(cue)
+        masked = result.masked.replace("b", "b\u200e")
+        restored = ENGINE.restore(masked, result.tokens)
+        self.assertEqual(restored, "a\u200eb\u200e\u200fc")
+
     def test_colour_reset_is_recognised(self):
         cue = r"{\c&H00FF00&}green{\c&HFFFFFF&} normal"
         result = analyse(cue)
@@ -338,6 +345,13 @@ class RubyTests(unittest.TestCase):
         masked = result.masked.replace("Visible", "[a/b]")
         with self.assertRaises(ProtectionError):
             ENGINE.restore(masked, result.tokens)
+
+    def test_ruby_annotation_preserved_from_source_is_not_rejected(self):
+        cue = r"{\ytruby}Start [漢/かん] end"
+        result = analyse(cue)
+        restored = ENGINE.restore(result.masked.replace("Start", "Hajimari"),
+                                   result.tokens)
+        self.assertEqual(restored, r"{\ytruby}Hajimari [漢/かん] end")
 
 
 class BidiUnicodeTests(unittest.TestCase):
@@ -1023,6 +1037,56 @@ class V4DeltaRegressionTests(unittest.TestCase):
                     outside.append(result.masked[match.start():match.start() + 12])
                 self.assertEqual(outside, [], result.masked)
                 self.assertEqual(roundtrip(result), cue)
+
+
+class StrayMarkupTests(unittest.TestCase):
+    """Truncated or mangled markup fragments must not leak into the dialogue."""
+
+    CASES = (
+        r"shita doukoku wa >< I hid my wounds",
+        r"chan would talk D:<I remember the words",
+        "لأسطورية رقم واحد </ i>.  إنها تتوعد",
+        r"h sangat kecil... </ i>Hei, ayolah!",
+        "amanka: \u554f\u554f\uff0c\u65b0\u5e74\u5feb\u8fce\uff01>w<b\u3000\u3000\u3000\u3000 \u5c31\u662f\u8fd9\u6837\u5012\u4e86\u5927\u7075\u3002",
+        r"k!if A,   lx   * *< U     X KHow do you like this",
+        r"ired, sir!u   u * < u *>Invaders",
+        r"n   *a,   t   «^ s< i>h*a,   t   jf^ *< i>hWe eat",
+        r"Now!Keropper!Nin!K<u ku!Whee!",
+        r"n we're together, <B HU ^vie're^a^pair of Tools.",
+        r"t it? Too late? >_<B-But...I see.",
+        r"messages!narrator< B part >And so, the Mermaid P",
+        r"friends, one by one.</i<.She thought hermaster woul",
+        r"ang phuc Chocobi? </ b> Trang phuc </ b>Khong phai",
+        r"the Modors Puzzle!</ B>Here you go, sandwich!",
+        r"hest rank: F<E<D<C<B<A<SIt won't be a problem.",
+    )
+
+    # A leftover tag-shaped fragment: an opening bracket plus a known markup
+    # name, or a closing slash plus one.  A lone `<` or `<A` is ordinary text.
+    LEFTOVER = re.compile(r"</\s*(?:i|b|u|s|font|color|c|alpha|v|lang|size|br|o|u1|strike|shadow|blink|sub|super|underline|bold|italic)"
+                          r"|<\s*(?:i|b|u|s|font|color|c|alpha|v|lang|size|br|o|u1|strike|shadow|blink|sub|super|underline|bold|italic)\b",
+                          re.IGNORECASE)
+
+    def test_stray_markup_is_masked_and_round_trips(self):
+        for cue in self.CASES:
+            with self.subTest(cue=cue):
+                result = analyse(cue)
+                self.assertFalse(result.skipped, cue)
+                leftover = self.LEFTOVER.findall(engine.TOKEN_RE.sub("", result.masked))
+                self.assertEqual(leftover, [], f"stray markup leaked: {result.masked!r}")
+                self.assertEqual(roundtrip(result), cue)
+
+    def test_complete_tags_are_untouched_by_the_stray_path(self):
+        for cue in ("<i>Hello</i>", "<font color=\uFF0000>red</font>"):
+            with self.subTest(cue=cue):
+                result = analyse(cue)
+                self.assertEqual(roundtrip(result), cue)
+
+    def test_comparison_is_left_translatable(self):
+        for cue in ("5 < 3 and 7 > 2", "x < y"):
+            with self.subTest(cue=cue):
+                result = analyse(cue)
+                self.assertNotIn("⟪NX_", result.masked)
 
 
 class DocumentModeTests(unittest.TestCase):
