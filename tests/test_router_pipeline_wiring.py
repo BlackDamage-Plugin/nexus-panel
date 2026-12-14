@@ -3,6 +3,7 @@ dedups stacked clip/animation layers, and rescues per-character `{*...}` ASS gra
 """
 from __future__ import annotations
 
+import re
 import unittest
 
 from subtitle_safety import protect_inline, translate_cues
@@ -29,7 +30,8 @@ class RouterPipelineWiringTests(unittest.TestCase):
         out = translate_cues(fake_translate, [line], dialect="ass")
         self.assertEqual(len(calls), 1)
         self.assertIn(r"\fad(280,0)\fs70\fnFutura", out[0])
-        self.assertIn("doğru cevabın ne olduğunu", out[0])
+        self.assertEqual(re.sub(r"\{[^}]*\}", "", out[0]), "doğru cevabın ne olduğunu")
+        self.assertIn(r"\frz", out[0])
         self.assertNotIn("what the right answer is", out[0])
 
     def test_36_layer_clip_gradient_dedups_to_single_api_call_and_broadcasts(self):
