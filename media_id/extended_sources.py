@@ -42,6 +42,7 @@ import os
 import re
 import sys
 import json
+import time
 import difflib
 import threading
 from dataclasses import dataclass, field
@@ -246,20 +247,56 @@ def _make_candidate(
 
 def _acquire_rate_limit():
     global _rate_last
+    deadline = getattr(_request_context, "deadline", None)
     if _RATE_LIMIT_DELAY <= 0:
-        return
-    with _rate_lock:
+        return deadline is None or _monotonic() < deadline
+    remaining = deadline - _monotonic() if deadline is not None else None
+    if remaining is not None and remaining <= 0:
+        return False
+    if remaining is None:
+        acquired = _rate_lock.acquire()
+    else:
+        acquired = _rate_lock.acquire(timeout=remaining)
+    if not acquired:
+        return False
+    try:
         now = _monotonic()
-        wait = _RATE_LIMIT_DELAY - (now - _rate_last)
+        wait = max(0.0, _RATE_LIMIT_DELAY - (now - _rate_last))
         if wait > 0:
-            import time
+            if deadline is not None:
+                remaining = deadline - now
+                if remaining <= 0 or wait >= remaining:
+                    return False
             time.sleep(wait)
+        if deadline is not None and _monotonic() >= deadline:
+            return False
         _rate_last = _monotonic()
+        return True
+    finally:
+        _rate_lock.release()
 
 
 def _monotonic():
     import time
     return time.monotonic()
+
+
+_request_context = threading.local()
+
+
+def _effective_timeout(timeout):
+    """Clamp each HTTP timeout to the calling search's remaining time budget."""
+    try:
+        value = max(0.001, float(timeout))
+    except (TypeError, ValueError):
+        value = _DEFAULT_TIMEOUT
+    deadline = getattr(_request_context, "deadline", None)
+    if deadline is not None:
+        remaining = deadline - _monotonic()
+        if remaining <= 0:
+            return None
+        value = min(value, remaining)
+    return value
 
 
 def _request_json(
@@ -281,13 +318,21 @@ def _request_json(
         hdrs = dict(_DEFAULT_HEADERS)
         if headers:
             hdrs.update(headers)
-        _acquire_rate_limit()
+        effective_timeout = _effective_timeout(timeout)
+        if effective_timeout is None:
+            return None
+        if not _acquire_rate_limit():
+            return None
+        # Rate-limit waiting consumes the same overall budget.
+        effective_timeout = _effective_timeout(effective_timeout)
+        if effective_timeout is None:
+            return None
         if method == "post":
             r = requests.post(
-                url, params=params, json=json_body, headers=hdrs, timeout=timeout
+                url, params=params, json=json_body, headers=hdrs, timeout=effective_timeout
             )
         else:
-            r = requests.get(url, params=params, headers=hdrs, timeout=timeout)
+            r = requests.get(url, params=params, headers=hdrs, timeout=effective_timeout)
         if r.status_code != 200:
             return None
         try:
@@ -304,8 +349,15 @@ def _request_text(url, *, params=None, headers=None, timeout=_DEFAULT_TIMEOUT):
         hdrs = dict(_DEFAULT_HEADERS)
         if headers:
             hdrs.update(headers)
-        _acquire_rate_limit()
-        r = requests.get(url, params=params, headers=hdrs, timeout=timeout)
+        effective_timeout = _effective_timeout(timeout)
+        if effective_timeout is None:
+            return None
+        if not _acquire_rate_limit():
+            return None
+        effective_timeout = _effective_timeout(effective_timeout)
+        if effective_timeout is None:
+            return None
+        r = requests.get(url, params=params, headers=hdrs, timeout=effective_timeout)
         if r.status_code == 200:
             return r.text
     except Exception:
@@ -514,34 +566,93 @@ def _parse_wikipedia_episode_list(wikitext, episode_number, episode_title):
     return None
 
 
+# Categories that mean the page is NOT an episodic series we want (podcast,
+# radio, album, song, ...). Used to drop noise like "Radiolab" from reverse
+# lookups so we never surface a podcast/album as an anime/drama episode.
+_NON_EPISODIC_CAT_HINTS = (
+    "podcast", "album", "song", "musical", "radio program", "webcast",
+    "extended play", "single",
+)
+
+
+def _wiki_is_non_episodic(categories) -> bool:
+    text = " ".join(categories or []).lower()
+    return any(hint in text for hint in _NON_EPISODIC_CAT_HINTS)
+
+
+def _wiki_fetch_wikitext_and_categories(api: str, title: str, timeout: float):
+    """Return (wikitext, categories) for a Wikipedia page in one request."""
+    data = _request_json(
+        api,
+        params={
+            "action": "query",
+            "prop": "revisions|categories",
+            "titles": title,
+            "rvprop": "content",
+            "rvslots": "main",
+            "cllimit": 20,
+            "format": "json",
+            "redirects": 1,
+        },
+        timeout=timeout,
+    )
+    pages = (data or {}).get("query", {}).get("pages") or {}
+    for _pid, page in pages.items():
+        revs = page.get("revisions") or []
+        wikitext = ""
+        if revs:
+            wikitext = revs[0].get("slots", {}).get("main", {}).get("*", "")
+        cats = [c.get("title", "") for c in (page.get("categories") or [])]
+        return wikitext, cats
+    return "", []
+
+
 def _wiki_reverse_lookup(episode_title, episode, timeout) -> list:
     if not episode_title:
         return []
     out = []
+    seen = set()
+    # Two complementary queries: a "List of ... episodes" scoped search, plus a
+    # direct "title episode N" search that surfaces the right franchise page.
+    queries = ['"{}" "List of" episodes'.format(episode_title)]
+    if episode is not None:
+        try:
+            queries.append('"{}" episode {}'.format(episode_title, int(episode)))
+        except (TypeError, ValueError):
+            pass
     for _lang, api in _WIKI_LANGS:
-        q = '"{}" "List of" episodes'.format(episode_title)
-        data = _request_json(
-            api,
-            params={
-                "action": "query",
-                "list": "search",
-                "srsearch": q,
-                "format": "json",
-                "srlimit": 8,
-            },
-            timeout=timeout,
-        )
-        if not data:
-            continue
-        for hit in (data.get("query", {}).get("search") or []):
-            t = hit.get("title", "")
-            if "list of" in t.lower() and "episode" in t.lower():
-                wikitext = _wiki_fetch_wikitext(api, t, timeout)
+        for q in queries:
+            data = _request_json(
+                api,
+                params={
+                    "action": "query",
+                    "list": "search",
+                    "srsearch": q,
+                    "format": "json",
+                    "srlimit": 8,
+                },
+                timeout=timeout,
+            )
+            if not data:
+                continue
+            for hit in (data.get("query", {}).get("search") or []):
+                t = hit.get("title", "")
+                # Only "List of <Seri> episodes" articles are valid reverse targets.
+                if not t or "list of" not in t.lower() or "episode" not in t.lower():
+                    continue
+                if t in seen:
+                    continue
+                wikitext, cats = _wiki_fetch_wikitext_and_categories(api, t, timeout)
+                # Drop podcast / radio / album / song noise.
+                if _wiki_is_non_episodic(cats):
+                    seen.add(t)
+                    continue
                 if not wikitext:
                     continue
                 ep = _parse_wikipedia_episode_list(wikitext, episode, episode_title)
                 if not ep:
                     continue
+                seen.add(t)
                 series = _series_from_list_title(t)
                 title_match = bool(ep.get("title")) and _similarity(
                     ep["title"], episode_title
@@ -1145,10 +1256,30 @@ def _anilist_to_candidate(m) -> MediaCandidate:
 
 
 def _anilist_reverse_lookup(episode_title, episode, timeout) -> list:
-    # AniList's public search does not expose episode titles, so a pure
-    # episode-title reverse lookup is not reliable here; return [] and let
-    # the other sources handle it.
+    # AniList's public API does not expose episode titles; it can only
+    # corroborate a series/episode number after another source has matched the
+    # actual episode title. The reverse-search orchestrator performs that
+    # candidate-aware verification below.
     return []
+
+
+def _anilist_verify_episode_candidate(candidate, opts):
+    matched = candidate.matched_episode or {}
+    number = _safe_int(matched.get("number"))
+    if not candidate.title or number is None:
+        return None
+    verify_opts = dict(opts)
+    verify_opts["reverse"] = False
+    for verified in _src_anilist(candidate.title, verify_opts):
+        if _similarity(candidate.title, verified.title) < 0.55:
+            continue
+        if verified.episode_count is None or number > verified.episode_count:
+            continue
+        verified.matched_episode = dict(matched)
+        verified.match_reasons.append("anilist series and episode-number verification")
+        verified.confidence = max(verified.confidence, min(0.78, candidate.confidence + 0.05))
+        return verified
+    return None
 
 
 def _src_anilist(query, opts):
@@ -1298,20 +1429,37 @@ _SOURCE_REGISTRY = [
 
 
 def _active_sources(enabled_sources):
-    cfg = dict(DEFAULT_ENABLED_SOURCES)
-    if enabled_sources:
-        for k, v in enabled_sources.items():
-            if k in cfg and isinstance(v, bool):
-                cfg[k] = v
-    return [(name, fn) for name, fn in _SOURCE_REGISTRY if cfg.get(name)]
+    # None means use defaults. An explicitly supplied mapping is an allowlist:
+    # omitted keys and false/non-boolean values are disabled.
+    if enabled_sources is None:
+        return [
+            (name, fn) for name, fn in _SOURCE_REGISTRY
+            if DEFAULT_ENABLED_SOURCES.get(name, False)
+        ]
+    return [
+        (name, fn) for name, fn in _SOURCE_REGISTRY
+        if enabled_sources.get(name) is True
+    ]
 
 
-def _safe_run(fn, query, opts):
+def _safe_run(fn, query, opts, deadline=None):
+    previous_deadline = getattr(_request_context, "deadline", None)
+    _request_context.deadline = deadline
     try:
+        if deadline is not None and _monotonic() >= deadline:
+            return []
         result = fn(query, opts)
         return list(result) if result else []
     except Exception:
         return []
+    finally:
+        if previous_deadline is None:
+            try:
+                del _request_context.deadline
+            except AttributeError:
+                pass
+        else:
+            _request_context.deadline = previous_deadline
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -1444,17 +1592,35 @@ def _run_parallel(sources, query, opts) -> list:
     results = []
     if not sources:
         return results
-    with ThreadPoolExecutor(max_workers=min(len(sources), 8)) as ex:
-        futures = {
-            ex.submit(_safe_run, fn, query, opts): name for name, fn in sources
-        }
-        for fut in as_completed(futures):
+    try:
+        timeout = max(0.001, float(opts.get("timeout", _DEFAULT_TIMEOUT)))
+    except (TypeError, ValueError):
+        timeout = _DEFAULT_TIMEOUT
+    deadline = opts.get("_deadline") or (_monotonic() + timeout)
+    wait_timeout = max(0.0, deadline - _monotonic())
+    if wait_timeout <= 0:
+        return results
+    ex = ThreadPoolExecutor(max_workers=min(len(sources), 8))
+    futures = {
+        ex.submit(_safe_run, fn, query, opts, deadline): name for name, fn in sources
+    }
+    try:
+        for fut in as_completed(futures, timeout=wait_timeout):
             try:
                 out = fut.result()
             except Exception:
                 out = []
             if out:
                 results.extend(out)
+    except TimeoutError:
+        # Do not wait for a wedged source during executor shutdown. Its network
+        # requests also carry the same absolute deadline and will time out.
+        pass
+    finally:
+        for fut in futures:
+            if not fut.done():
+                fut.cancel()
+        ex.shutdown(wait=False, cancel_futures=True)
     return results
 
 
@@ -1506,8 +1672,9 @@ def search_media_candidates(
     }
     sources = _active_sources(enabled_sources)
 
-    cache_key = "search|{}|{}|{}|{}".format(
-        _identity_key(query), media_type, season, year_hint
+    source_scope = ",".join(name for name, _fn in sources)
+    cache_key = "search|{}|{}|{}|{}|{}".format(
+        _identity_key(query), media_type, season, year_hint, source_scope
     )
     cached = _cache_get(cache_key)
     if cached is not None:
@@ -1559,12 +1726,44 @@ def find_series_by_episode_title(
     }
     sources = _active_sources(enabled_sources)
 
-    cache_key = "reverse|{}|{}|{}".format(episode, _identity_key(episode_title), media_type)
+    source_scope = ",".join(name for name, _fn in sources)
+    cache_key = "reverse|{}|{}|{}|{}".format(
+        episode, _identity_key(episode_title), media_type, source_scope
+    )
     cached = _cache_get(cache_key)
     if cached is not None:
         return [MediaCandidate(**c) for c in cached]
 
+    try:
+        timeout_budget = max(0.001, float(timeout))
+    except (TypeError, ValueError):
+        timeout_budget = _DEFAULT_TIMEOUT
+    deadline = _monotonic() + timeout_budget
+    opts["_deadline"] = deadline
     raw = _run_parallel(sources, "", opts)
+
+    # AniList has no episode-title field, but can corroborate the series and
+    # episode number for matches established by Wikipedia/Jikan/TVMaze.
+    if any(name == "anilist" for name, _fn in sources):
+        previous_deadline = getattr(_request_context, "deadline", None)
+        _request_context.deadline = deadline
+        try:
+            for candidate in list(raw):
+                if _monotonic() >= deadline:
+                    break
+                if candidate.matched_episode:
+                    verified = _anilist_verify_episode_candidate(candidate, opts)
+                    if verified:
+                        raw.append(verified)
+        finally:
+            if previous_deadline is None:
+                try:
+                    del _request_context.deadline
+                except AttributeError:
+                    pass
+            else:
+                _request_context.deadline = previous_deadline
+
     for c in raw:
         _apply_scoring(c, "", opts)
     merged = _merge_candidates(raw)

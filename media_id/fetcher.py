@@ -90,6 +90,20 @@ def fetch_media_metadata(title: str, translator=None, media_type: str = 'unknown
             print(f"{Fore.YELLOW}   [MediaID] Film icin TMDB API anahtari gerekli"
                   f" -> Gelismis Ayarlar -> AI&API'dan ekleyin.{Style.RESET_ALL}")
 
+    # ── Genisletilmis coklu kaynak fallback (Wikipedia/Wikidata/Bangumi/Shikimori) ──
+    if metadata is None:
+        try:
+            from media_id.extended_sources import search_media_candidates as _ext_cands
+            _ext_hits = _ext_cands(title, media_type=media_type, season=season, year_hint=year_hint, limit=3, timeout=5.0)
+            for _cand in _ext_hits or []:
+                _cand_dict = dict(_cand.__dict__) if hasattr(_cand, "__dict__") else (dict(_cand) if isinstance(_cand, dict) else None)
+                if _cand_dict and metadata_matches_request(_cand_dict, title, media_type, year_hint):
+                    metadata = _cand_dict
+                    source_used = f"Extended/{_cand_dict.get('source', 'multi')}"
+                    break
+        except Exception:
+            pass
+
     # ── Hicbir online kaynak bulamadiysa Offline DB son care ─────────────────
     if metadata is None and _offline_pre:
         print(f"{Fore.YELLOW}   [MediaID] Online API bulamadi -> OfflineDB fallback kullaniliyor{Style.RESET_ALL}")
