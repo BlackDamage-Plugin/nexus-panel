@@ -108,6 +108,43 @@ class UniversalSubtitleProtectionEngine:
     INLINE_TIME_RE = re.compile(r"<(?:\d{1,3}:)?\d{1,2}:\d{2}(?:[.:]\d{1,3})?>")
     LRC_TIME_RE = re.compile(r"\[(?:\d{1,3}:)?\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]")
     ASS_ESCAPE_RE = re.compile(r"\\(?:N|n|h)")
+    # Legacy SAMI exports may embed RTF-style escaped byte literals. Keep these
+    # escapes scoped to SAMI rather than treating all backslash text as syntax.
+    SAMI_RTF_BYTE_RE = re.compile(r"\\'[0-9a-fA-F]{2}")
+    SAMI_RTF_FONT_RE = re.compile(r"\\f\d+")
+    # WebVTT defines no backslash quoting; archival files still contain literal
+    # backslash-quote pairs. Shield only the pair, leaving dialogue translatable.
+    VTT_ESCAPED_QUOTE_RE = re.compile(r'\\"')
+    # A small SRT-only lexicon for angle-bracketed SDH/editorial cues observed
+    # in Wave 19. It deliberately requires cue-like vocabulary: arbitrary
+    # <word> text and names such as <Alette> remain dialogue, not markup.
+    SRT_SDH_SIMPLE_TAG_RE = re.compile(
+        r"<\s*(?:ahem|airhorn|amazed|anger|angst|awed|bewildered|bite|blushing|"
+        r"breath|breathing|dead|death|disgust|door|dying|eating|embarrassed|excited|"
+        r"faint|farewells|fawning|fear|flirty|gasp|gasping|giggle|giggles|giggling|groan|growl|"
+        r"grunt|gulp|happy|hmph|hmm?|hmmm|humming|inhale|laughter|laugher|laughing|"
+        r"laugh|land|lick|mad|mew|miffed|moaning|mockings|nerves|nervous|noise|"
+        r"notice|noticing|react|outrage|pain|pained|pains|panic|panicking|panting|pissed|"
+        r"punch|quietly|reaction|realization|relaxes|roar|rumbles|scared|scoff|"
+        r"scream|screams|screaming|seething|shocked|shoving|shy|sigh|silence|"
+        r"smirking|sob|sobbing|startled|static|struggles|stunned|surprise|surprised|"
+        r"swoon|swoony|terror|thud|ugh|vexed|whew|whimper|whimpering|whistle|yawn|"
+        r"yawning)(?:[.!?…]+)?\s*>", re.I)
+    SRT_SDH_COMPOUND_TAG_RE = re.compile(
+        r"<\s*(?:angry|annoyed|battle|breath|breathing|cash|chanting|chomped|"
+        r"clearing|conniving|countermass|cowering|crowd|crying|death|distant|door|"
+        r"dying|earthquake|eating|evil|extended|excited|exhausted|explosion|faint|"
+        r"fear|final|flashback|flinch|food|forming|gasp|gasping|getting|giggling|"
+        r"girls|grunt|hairy|happy|heavy|holding|huge|jet|knock|lascivious|laughing|"
+        r"leather|little|maximum|more|mp|nervous|nodding|notice|notices|ominous|"
+        r"not|om|pain|panic|panting|pained|pissed|remove|restless|revenge|running|rustling|"
+        r"scared|screaming|shocked|sigh|sinister|single|smug|sneaky|snooty|sounds|"
+        r"spit|startled|street|student|students|suddenly|surprise|swoosh|taken|"
+        r"terror|thoughtful|turning|ugh|uneasy|water|whimpering|yawning)(?:\s+|,\s*)"
+        r"[^<>]*(?:laugh|gasp|scream|breath|whimper|grunt|groan|huff|react|noise|"
+        r"foley|death|cry|chatter|mumble|howl|roar|sigh|yell|shout|running|fall|"
+        r"punch|engine|throat|relief|alarm|walla|blow|sleep|smirk|wings|footfall|"
+        r"gigg|sing|scream|pain|sex|sound|knock|slap|torture|speak|creak|growl)[^<>]*\s*>", re.I)
     ASS_COMMAND_RE = re.compile(
         r"\\(?:(?:[1-4]?c)(?:&H?[0-9a-f]{3,8}&?)?|alpha(?:&H?[0-9a-f]{2,8}&?)?|"
         r"an[1-9]|(?:b|i|u|s)-?\d+|(?:fs|fscx|fscy|fsp|bord|shad|blur|be|frx|fry|frz|fax|fay|p)[+-]?\d+(?:\.\d+)?|"
@@ -131,11 +168,11 @@ class UniversalSubtitleProtectionEngine:
     ASS_PARTIAL_COLOR_RE = re.compile(
         r"\\(?:(?:[1-4]?c|[1-4]a|alpha)&H[0-9a-f]{0,8}&?)", re.I)
     VTT_TIME_LINE_RE = re.compile(
-        r"^\s*(?:\d{2}:)?\d{2}:\d{2}\.\d{3}\s*-->\s*"
-        r"(?:\d{2}:)?\d{2}:\d{2}\.\d{3}(?:\s+[^\r\n]*)?\s*$", re.M)
+        r"^[ \t]*(?:\d{2}:)?\d{2}:\d{2}\.\d{3}[ \t]*-->[ \t]*"
+        r"(?:\d{2}:)?\d{2}:\d{2}\.\d{3}(?:[ \t]+[^\r\n]*)?[ \t]*$", re.M)
     SRT_TIME_LINE_RE = re.compile(
-        r"^\s*\d{2,}:\d{2}:\d{2}[,.]\d{1,3}\s*-->\s*"
-        r"\d{2,}:\d{2}:\d{2}[,.]\d{1,3}(?:\s+[^\r\n]*)?\s*$", re.M)
+        r"^[ \t]*\d{2,}:\d{2}:\d{2}[,.]\d{1,3}[ \t]*-->[ \t]*"
+        r"\d{2,}:\d{2}:\d{2}[,.]\d{1,3}(?:[ \t]+[^\r\n]*)?[ \t]*$", re.M)
     SBV_TIME_LINE_RE = re.compile(
         r"^\s*\d{1,2}:\d{2}:\d{2}\.\d{3}\s*,\s*"
         r"\d{1,2}:\d{2}:\d{2}\.\d{3}\s*$", re.M)
@@ -321,7 +358,7 @@ class UniversalSubtitleProtectionEngine:
                 effect_index = bisect_right(effect_starts, start) - 1
                 if (effect_index >= 0 and start >= effect_ranges[effect_index][0]
                         and start + len(raw) <= effect_ranges[effect_index][1]):
-                    mechanic = "ass-event-effect-field"
+                    mechanic = self._ass_effect_mechanic(raw)
             if mechanic is None:
                 mechanic = self._mechanic_for_span(raw, extension, normalized, start)
             if (extension in (".srt", ".ass", ".ssa") and not raw.startswith("{")
@@ -338,8 +375,15 @@ class UniversalSubtitleProtectionEngine:
                 })
             mechanics[marker] = mechanic
             details = self._mechanic_details(raw, extension, mechanic)
-            if mechanic == "ass-event-effect-field":
-                details = tuple(dict.fromkeys((*details, "ass-effect-field-is-opaque-player-or-tool-metadata")))
+            if mechanic in {"ass-banner-scroll-effect", "ass-event-effect-field"}:
+                details = tuple(dict.fromkeys((
+                    *details,
+                    "ass-event-effect-cell-is-player-or-typesetter-metadata",
+                    "ass-effect-field-is-opaque-player-or-tool-metadata",
+                    "effect-parameters-restored-byte-for-byte",
+                )))
+                if mechanic == "ass-banner-scroll-effect":
+                    details = tuple(dict.fromkeys((*details, "banner-or-scroll-geometry-and-speed")))
             mechanic_details[marker] = details
             output.extend((normalized[cursor:start], marker))
             cursor = end
@@ -348,6 +392,16 @@ class UniversalSubtitleProtectionEngine:
         token_map.mechanic_details = mechanic_details
         token_map.effect_groups = tuple(effect_groups)
         return "".join(output), token_map
+
+    @staticmethod
+    def _ass_effect_mechanic(raw: str) -> str:
+        """Name the ASS Effect family without interpreting its numeric payload."""
+        value = raw.strip()
+        if re.match(r"^banner\s*;", value, re.I):
+            return "ass-banner-scroll-effect"
+        if re.match(r"^scroll\s+(?:up|down)\s*;", value, re.I):
+            return "ass-banner-scroll-effect"
+        return "ass-event-effect-field"
 
     def _mechanic_details(self, raw: str, extension: str, primary: str) -> tuple[str, ...]:
         details = [primary]
@@ -461,7 +515,16 @@ class UniversalSubtitleProtectionEngine:
         if extension == ".stl":
             return "ebu-stl-gsi-or-tti-field"
         if self.ESCAPED_CONTROL_RE.fullmatch(raw):
-            return "escaped-unicode-control"
+            return "escaped-unicode-scalar-literal"
+        if extension == ".srt" and (self.SRT_SDH_SIMPLE_TAG_RE.fullmatch(raw)
+                                      or self.SRT_SDH_COMPOUND_TAG_RE.fullmatch(raw)):
+            return "srt-sdh-editorial-cue-tag"
+        if extension in (".smi", ".sami") and self.SAMI_RTF_BYTE_RE.fullmatch(raw):
+            return "sami-legacy-escaped-byte"
+        if extension in (".smi", ".sami") and self.SAMI_RTF_FONT_RE.fullmatch(raw):
+            return "sami-legacy-font-face-control"
+        if extension == ".vtt" and self.VTT_ESCAPED_QUOTE_RE.fullmatch(raw):
+            return "webvtt-literal-backslash-quote"
         if any(unicodedata.category(char) in ("Cf", "Cc", "Zl", "Zp") for char in raw):
             return "unicode-bidi-or-layout-control"
         if self.PLACEHOLDER_RE.fullmatch(raw):
@@ -652,9 +715,17 @@ class UniversalSubtitleProtectionEngine:
             spans.extend(match.span() for match in re.finditer(pattern, text, re.S))
         for match in self._iter_markup(text):
             spans.append(match)
+        if extension == ".srt":
+            for pattern in (self.SRT_SDH_SIMPLE_TAG_RE, self.SRT_SDH_COMPOUND_TAG_RE):
+                spans.extend(match.span() for match in pattern.finditer(text))
         add_re(self.ENTITY_RE)
         add_re(self.PLACEHOLDER_RE)
         add_re(self.ESCAPED_CONTROL_RE)
+        if extension in (".smi", ".sami"):
+            add_re(self.SAMI_RTF_BYTE_RE)
+            add_re(self.SAMI_RTF_FONT_RE)
+        if extension == ".vtt":
+            add_re(self.VTT_ESCAPED_QUOTE_RE)
         add_re(self.VTT_SETTING_RE)
         self._mask_curly_controls(text, spans)
         if extension in (".srt", ".ass", ".ssa"):
@@ -1074,21 +1145,37 @@ class UniversalSubtitleProtectionEngine:
             ranges.append((drawing_start, len(text)))
         return tuple(ranges)
 
+    @staticmethod
+    def _ass_event_field_indexes(format_fields: list[str]) -> tuple[int, int]:
+        """Return (Text, Effect) column indexes, honoring the Events Format row."""
+        normalized = [field.strip().casefold() for field in format_fields]
+        text_index = normalized.index("text") if "text" in normalized else 9
+        effect_index = normalized.index("effect") if "effect" in normalized else 8
+        return text_index, effect_index
+
     def _ass_event_effect_ranges(self, text: str) -> tuple[tuple[int, int], ...]:
         """Locate non-empty ASS/SSA Effect cells once for efficient classification."""
         ranges: list[tuple[int, int]] = []
         section = ""
+        format_fields = ["layer", "start", "end", "style", "name", "marginl",
+                         "marginr", "marginv", "effect", "text"]
         for line, offset in self._iter_lines_with_offsets(text):
             content = line.rstrip("\r\n")
             section_match = re.match(r"^\s*\[([^]]+)\]", content)
             if section_match:
                 section = section_match.group(1).strip().lower()
-            elif section == "events" and content.startswith("Dialogue:"):
-                comma_positions = [m.start() for m in re.finditer(",", content)]
-                if len(comma_positions) >= 9:
-                    left, right = comma_positions[7] + 1, comma_positions[8]
-                    if content[left:right].strip():
-                        ranges.append((offset + left, offset + right))
+            elif section == "events" and re.match(r"^\s*Format\s*:", content, re.I):
+                format_fields = content.split(":", 1)[1].split(",")
+            elif section == "events" and re.match(r"^\s*Dialogue\s*:", content, re.I):
+                record = content.split(":", 1)[1]
+                commas = [match.start() for match in re.finditer(",", record)]
+                text_index, effect_index = self._ass_event_field_indexes(format_fields)
+                if (effect_index < text_index and effect_index < len(commas)
+                        and text_index > 0 and len(commas) >= text_index):
+                    left, right = commas[effect_index - 1] + 1, commas[effect_index]
+                    if record[left:right].strip():
+                        ranges.append((offset + content.index(":") + 1 + left,
+                                       offset + content.index(":") + 1 + right))
         return tuple(ranges)
 
     def _is_ass_drawing_payload(self, text: str, position: int) -> bool:
@@ -1138,36 +1225,52 @@ class UniversalSubtitleProtectionEngine:
 
     def _ass_document_spans(self, text: str, spans: list[tuple[int, int]]) -> None:
         section = ""
+        format_fields = ["layer", "start", "end", "style", "name", "marginl",
+                         "marginr", "marginv", "effect", "text"]
         for line, offset in self._iter_lines_with_offsets(text):
             content = line.rstrip("\r\n")
             section_match = re.match(r"^\s*\[([^]]+)\]", content)
             if section_match:
                 section = section_match.group(1).strip().lower()
                 spans.append((offset, offset + len(content)))
-            elif section != "events" or not content.startswith("Dialogue:"):
+            elif section == "events" and re.match(r"^\s*Format\s*:", content, re.I):
+                # ASS/SSA permit a declared event-field order. Use it instead
+                # of assuming Effect is always the ninth column.
+                format_fields = content.split(":", 1)[1].split(",")
+                spans.append((offset, offset + len(content)))
+            elif section != "events" or not re.match(r"^\s*Dialogue\s*:", content, re.I):
                 spans.append((offset, offset + len(content)))
             else:
-                commas = [match.start() for match in re.finditer(",", content)]
-                if len(commas) < 9:
+                colon = content.index(":")
+                record_offset = colon + 1
+                record = content[record_offset:]
+                commas = [match.start() for match in re.finditer(",", record)]
+                text_index, effect_index = self._ass_event_field_indexes(format_fields)
+                if len(commas) < text_index or text_index <= 0:
                     # Partial Dialogue rows are common in damaged catalogs. Keep
                     # their structural header through the last available comma
                     # opaque, but leave the unfinished text tail translatable.
-                    header_end = commas[-1] + 1 if commas else len("Dialogue:")
+                    header_end = record_offset + commas[-1] + 1 if commas else record_offset
                     spans.append((offset, offset + header_end))
                 else:
-                    prefix_end = commas[8] + 1
-                    effect_start = commas[7] + 1
-                    effect_end = commas[8]
-                    effect_value = content[effect_start:effect_end]
-                    if effect_value.strip():
-                        # Keep the player-defined Effect cell isolated from the
-                        # remaining event columns; custom names are metadata,
-                        # not dialogue, and may be consumed by typesetting tools.
-                        spans.append((offset, offset + effect_start))
-                        spans.append((offset + effect_start, offset + effect_end))
-                        spans.append((offset + effect_end, offset + prefix_end))
+                    prefix_end = commas[text_index - 1] + 1
+                    if effect_index < text_index and effect_index > 0 and effect_index < len(commas):
+                        effect_start = commas[effect_index - 1] + 1
+                        effect_end = commas[effect_index]
+                        effect_value = record[effect_start:effect_end]
                     else:
-                        spans.append((offset, offset + prefix_end))
+                        effect_start = effect_end = -1
+                        effect_value = ""
+                    if effect_value.strip():
+                        # The Effect value is the renderer's special-scroll or
+                        # custom-effect selector, not caption dialogue.
+                        spans.extend((
+                            (offset, offset + record_offset + effect_start),
+                            (offset + record_offset + effect_start, offset + record_offset + effect_end),
+                            (offset + record_offset + effect_end, offset + record_offset + prefix_end),
+                        ))
+                    else:
+                        spans.append((offset, offset + record_offset + prefix_end))
             if line.endswith("\r\n"):
                 spans.append((offset + len(line) - 2, offset + len(line)))
             elif line.endswith(("\r", "\n")):

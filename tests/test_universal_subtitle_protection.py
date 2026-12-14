@@ -87,6 +87,89 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
                     self.assertIn(dialogue_fragment, masked)
                 self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
 
+    def test_v4_srt_and_ttml_markup_families_round_trip_without_hiding_caption_words(self):
+        samples = (
+            ("1\n00:00:01,000 --> 00:00:02,000\n<color=#55BADA>Spell</color> the word <rt>音</rt>", ".srt",
+             ("<color=#55BADA>", "</color>", "<rt>", "</rt>"), ("Spell", "word", "音")),
+            ('<tt xmlns="http://www.w3.org/ns/ttml"><head><styling><style xml:id="s1" tts:color="white"/></styling></head><body><div><p begin="0s" end="2s">Timed words</p></div></body></tt>', ".ttml",
+             ("<tt ", "<style ", "<p ", "</p>"), ("Timed words",)),
+            ('<tt><head><metadata><cn:customMetadata>opaque</cn:customMetadata></metadata></head><body><p>Visible dialogue</p></body></tt>', ".xml",
+             ("<cn:customMetadata>", "</cn:customMetadata>"), ("Visible dialogue",)),
+        )
+        for source, extension, syntax, dialogue in samples:
+            with self.subTest(extension=extension):
+                masked, token_map = ENGINE.protect(source, extension)
+                for fragment in syntax:
+                    self.assertNotIn(fragment, masked)
+                for fragment in dialogue:
+                    self.assertIn(fragment, masked)
+                self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
+    def test_v4_srt_sdh_tags_are_narrow_and_leave_non_cue_angle_text_translatable(self):
+        source = "<gasp> <evil laugh> <happy birthday> <Alette>"
+        masked, token_map = ENGINE.protect(source, ".srt")
+        self.assertNotIn("<gasp>", masked)
+        self.assertNotIn("<evil laugh>", masked)
+        self.assertIn("happy birthday", masked)
+        self.assertIn("Alette", masked)
+        self.assertEqual(list(token_map.mechanics.values()).count("srt-sdh-editorial-cue-tag"), 2)
+        self.assertEqual(ENGINE.restore(masked, token_map), source)
+
+    def test_legacy_sami_escaped_bytes_and_vtt_backslash_quotes_are_family_scoped(self):
+        sami = r"<SYNC Start=21790><P Class=KRCC>\f1 \'b0\'f8\'c6 readable words"
+        masked_sami, sami_map = ENGINE.protect(sami, ".smi")
+        for fragment in (r"\f1", r"\'b0", r"\'f8", r"\'c6"):
+            self.assertNotIn(fragment, masked_sami)
+        self.assertIn("readable words", masked_sami)
+        self.assertIn("sami-legacy-escaped-byte", sami_map.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked_sami, sami_map), sami)
+
+        vtt = 'WEBVTT\n\n00:00.000 --> 00:01.000\nCheck \\\"Get Psyched!\\\" now.'
+        masked_vtt, vtt_map = ENGINE.protect(vtt, ".vtt")
+        self.assertNotIn(r'\"', masked_vtt)
+        self.assertIn("Get Psyched!", masked_vtt)
+        self.assertIn("webvtt-literal-backslash-quote", vtt_map.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked_vtt, vtt_map), vtt_map.normalized_source)
+
+    def test_v4_entity_ass_override_vtt_setting_and_microdvd_examples(self):
+        srt = r"{\fs20\c&HHE73C01}Keep &rf; &Sif; and text"
+        masked, token_map = ENGINE.protect(srt, ".srt")
+        self.assertNotIn(r"{\fs20\c&HHE73C01}", masked)
+        self.assertNotIn("&rf;", masked)
+        self.assertNotIn("&Sif;", masked)
+        self.assertIn("Keep", masked)
+        self.assertIn("text", masked)
+        self.assertEqual(ENGINE.restore(masked, token_map), srt)
+
+        vtt = "WEBVTT\n\n00:00.000 --> 00:01.000 line:% position:bogus% vertical:bogus\nCaption"
+        masked, token_map = ENGINE.protect(vtt, ".vtt")
+        self.assertNotIn("line:%", masked)
+        self.assertNotIn("position:bogus%", masked)
+        self.assertNotIn("vertical:bogus", masked)
+        self.assertIn("Caption", masked)
+        self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
+        microdvd = "{25}{50}{Y:i}Caption|continues"
+        masked, token_map = ENGINE.protect(microdvd, ".sub")
+        for fragment in ("{25}{50}", "{Y:i}", "|"):
+            self.assertNotIn(fragment, masked)
+        self.assertIn("Caption", masked)
+        self.assertEqual(ENGINE.restore(masked, token_map), microdvd)
+
+    def test_ass_banner_scroll_effect_cells_follow_declared_event_format(self):
+        source = (
+            "[Events]\n"
+            "Format: Layer, Start, End, Effect, Style, Name, MarginL, MarginR, MarginV, Text\n"
+            "Dialogue: 0,0:00:01.00,0:00:02.00,Banner;15;0;40,Default,,0,0,0,Scrolling title\n"
+        )
+        masked, token_map = ENGINE.protect(source, ".ass")
+        self.assertIn("Scrolling title", masked)
+        self.assertNotIn("Banner;15;0;40", masked)
+        self.assertIn("ass-banner-scroll-effect", token_map.mechanics.values())
+        self.assertIn("banner-or-scroll-geometry-and-speed",
+                      {detail for values in token_map.mechanic_details.values() for detail in values})
+        self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
     def test_spaced_open_and_close_html_fragments_are_protected_in_text_formats(self):
         cases = (
             ("ou run me through?< i>Where are you on Keen?this ", ".srt", "< i>", "Where are you"),
