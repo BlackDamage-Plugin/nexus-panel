@@ -46,16 +46,17 @@ def build_translate():
     # Show the child's combined stdout/stderr by default. The readable view
     # removes ANSI color/control sequences only; text is not redacted or clipped.
     # Raw output is live-DOM-only, not persisted in page history or diagnostics.
-    state.setdefault("show_worker_output", True)
+    state["show_worker_output"] = True
     def _worker_output_for_display(raw):
         import re as _re
         line = str(raw)
         line = _re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)
+        line = _re.sub(r"(AIza[0-9A-Za-z_\-]{20,}|sk-or-v1-[0-9A-Za-z]{20,}|ghp_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,})", "***", line)
         return line.replace("\x00", "�")
 
     def _queue_worker_raw(raw):
         q = state.get("log_q")
-        if q is not None and state.get("show_worker_output"):
+        if q is not None:
             q.put(("worker_raw", str(raw)))
 
     # ── Quasar ve özel bileşenler — tema renkleriyle uyumlu CSS ────────────────
@@ -118,8 +119,8 @@ def build_translate():
                         state["path"] = p; path_inp.set_value(p)
                         from ng_config import save_prefs as _sp2
                         prefs["last_path"] = p; _sp2(prefs)
-                        if state.get("log_q"): state["log_q"].put("[KLASÖR] Klasör seçildi (yol gizli)")
-                        ui.notify("Klasör seçildi (yol gizli)", type="positive")
+                        if state.get("log_q"): state["log_q"].put(f"[KLASÖR] {p}")
+                        ui.notify(f"Klasör seçildi: {os.path.basename(p) or p}", type="positive")
                 def pick_file_t():
                     import tkinter as tk; from tkinter import filedialog
                     r = tk.Tk(); r.withdraw(); r.attributes("-topmost", True)
@@ -1190,19 +1191,8 @@ def build_translate():
 
         # ── 7. CANLI LOG ──────────────────────────────────────────────────────────
         import html as _html_mod, json as _json_mod
-        with ui.element("div").style("display:flex;align-items:center;gap:12px;flex-wrap:wrap"):
-            _raw_output_switch = ui.switch(
-                "Canlı işçi stdout/stderr çıktısını göster",
-                value=bool(state.get("show_worker_output", True)),
-            )
-            _raw_output_switch.on_value_change(
-                lambda e: state.__setitem__("show_worker_output", bool(e.value)))
-            ui.label(
-                "stdout/stderr birleşik; ANSI renk kodları kaldırılır, metin maskelenmez. "
-                "Canlı görünüm son 5.000 satırı tutar; yollar/anahtarlar görünebilir."
-            ).style("font-size:10px;color:#fbbf24")
         _existing = state.get("log_lines", [])
-        _init_text = "\n".join(_existing[-500:]) if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]"
+        _init_text = "\n".join(_existing[-2000:]) if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]"
         _init_html = _html_mod.escape(_init_text)
 
         ui.html(
@@ -1212,7 +1202,7 @@ def build_translate():
             f'<span style="width:10px;height:10px;border-radius:50%;background:#ef4444;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>'
             f'<span style="width:10px;height:10px;border-radius:50%;background:#10b981;flex-shrink:0"></span>'
-            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 birleşik işçi çıktısı — canlı, maskesiz; son 5.000 satır</span>'
+            f'<span style="font-size:11px;font-weight:600;color:#6b7280;margin-left:4px">🖥 Canlı Terminal — son 5.000 satır</span>'
             f'<span style="font-size:10px;color:#374151;margin-left:auto">(metin seç → CTRL+C)</span>'
             f'<button id="nx-autoscroll-btn" '
             f'title="Otomatik kaydırmayı aç/kapat" '
@@ -1231,11 +1221,11 @@ def build_translate():
 
         class _LogProxy:
             def push(self, msg):
-                _m = public_page_status_line(msg)
+                _m = _worker_output_for_display(msg) if msg is not None else ""
                 if _m:
                     ll = state.setdefault("log_lines", [])
                     ll.append(_m)
-                    if len(ll) > 800: del ll[:len(ll)-800]
+                    if len(ll) > 5000: del ll[:len(ll)-5000]
                     ui.run_javascript(f"if(window.nxLogPush) window.nxLogPush({_json_mod.dumps(_m)})")
             def clear(self):
                 state["log_lines"] = []
@@ -1291,11 +1281,11 @@ def build_translate():
                     raw = q.get_nowait()
                     if (isinstance(raw, tuple) and len(raw) == 2 and
                             raw[0] == "worker_raw"):
-                        if state.get("show_worker_output"):
-                            shown = _worker_output_for_display(raw[1])
-                            display_batch.append("[İŞÇİ HAM] " + shown)
-                        continue  # Raw output is DOM-only; never store it in page history.
-                    line = public_page_status_line(raw)
+                        shown = _worker_output_for_display(raw[1])
+                        display_batch.append(shown)
+                        batch.append(shown)
+                        continue
+                    line = _worker_output_for_display(raw) if raw is not None else ""
                     if line:
                         batch.append(line)
                         display_batch.append(line)
@@ -1306,7 +1296,7 @@ def build_translate():
             if batch:
                 ll = state.setdefault("log_lines", [])
                 ll.extend(batch)
-                if len(ll) > 800: del ll[:len(ll)-800]
+                if len(ll) > 5000: del ll[:len(ll)-5000]
 
                 # ── Ses tetikleyici — log pattern → NexusSound ──────────────
                 _sound_js = None
@@ -1366,7 +1356,7 @@ def build_translate():
                     next_path = pending.pop(0)
                     state["_pending_paths"] = pending
                     _lq("=" * 56)
-                    _lq("[SIRADAKI] Sonraki dosya başlatılıyor (ad gizli)...")
+                    _lq(f"[SIRADAKI] {os.path.basename(next_path) or next_path}...")
                     _lq("=" * 56)
                     env = prepare_worker_env(os.environ.copy())
                     run_id = new_run_id()
@@ -2039,9 +2029,9 @@ def build_translate():
                 state["_worker_exit_code"] = None
                 _lq("=" * 56)
                 if len(paths) > 1:
-                    _lq(f"[BASLATILIYOR] {len(paths)} dosya işlenecek (adlar gizli)")
+                    _lq(f"[BASLATILIYOR] {len(paths)} dosya işlenecek")
                 else:
-                    _lq("[BASLATILIYOR] Dosya/klasör işlenecek (yol gizli)")
+                    _lq(f"[BASLATILIYOR] {paths[0]}")
                 _lq("=" * 56)
 
                 env = prepare_worker_env(os.environ.copy())
@@ -2061,14 +2051,14 @@ def build_translate():
                     cmd_args  = worker_command("manual", [path_arg])
                     state["_pending_paths"] = []
                     if os.path.isdir(path_arg):
-                        _lq("[KLASÖR] Alt dosyalar taranacak (yol gizli)")
+                        _lq(f"[KLASÖR] {path_arg}")
                     else:
-                        _lq("[DOSYA] Dosya seçildi (ad gizli)")
+                        _lq(f"[DOSYA] {os.path.basename(path_arg) or path_arg}")
                 else:
                     # Çoklu dosya → --files modu: TEK process, TAM bağlam!
                     cmd_args = worker_command("manual", ["--files", *paths])
                     state["_pending_paths"] = []   # queue artık gerekli değil
-                    _lq(f"[TOPLU ÇALIŞMA] {len(paths)} dosya — tek işçi (adlar gizli)")
+                    _lq(f"[TOPLU ÇALIŞMA] {len(paths)} dosya — tek işçi")
                     _lq("─" * 40)
 
                 # Worker argv can include private input paths; never echo it.
@@ -2203,7 +2193,7 @@ def build_translate():
             state["running"] = True
             state["_proc_done"] = False
             state["_worker_exit_code"] = None
-            for _ql in ["=" * 56, "QA KONTROL: Dosya seçildi (yol gizli)", "=" * 56]:
+            for _ql in ["=" * 56, f"QA KONTROL: {os.path.basename(path) or path}", "=" * 56]:
                 log_el.push(_ql)
             _q  = _queue.Queue()
             env = prepare_worker_env(os.environ.copy())
@@ -2270,7 +2260,7 @@ def build_translate():
                                     copied = None
                                 if not copied:
                                     record("qa_report_missing", worker="qa", stage="reports", run_id=run_id)
-                                _done_msg = ("[OK] QA bitti — rapor kaydedildi (yol gizli)" if copied
+                                _done_msg = (f"[OK] QA bitti — rapor kaydedildi: {copied}" if copied
                                              else "[UYARI] QA bitti ama rapor kopyalanamadı")
                             else:
                                 _done_msg = f"[HATA] QA başarısız — kod {rc}"
