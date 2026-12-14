@@ -665,12 +665,20 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             )
             
             # Ağır animasyon: aşırı tag/text oranı.
-            # [FIX] Eşik 3.0'dan 6.0'a yükseltildi. Kısa diyaloglu ama birden fazla
-            # stil tag'i olan satırlar (bold+italic+color = ~60 char tag, 10 char text)
-            # yanlış junk sayılıyordu.
-            tag_char_count = sum(len(tag) for tag in tags_list)
-            text_char_count = len(cleaned_content.strip())
-            is_tag_heavy_fx = text_char_count > 0 and (tag_char_count / text_char_count) > 12.0
+            # [FIX] \clip(m ...)/\iclip(m ...) vektör maskeleri binlerce karakter
+            # tutabilir ama arkasındaki cümle tamamen normal insan metnidir
+            # (örn. OP/ED/Signs katmanları). Clip maskelerini oran hesabından çıkar
+            # ve 4+ harfli gerçek metin içeren satırları ASLA is_tag_heavy_fx diye atlama!
+            _tags_no_clip = [re.sub(r'\\i?clip\([^)]*\)', '', tag, flags=re.IGNORECASE) for tag in tags_list]
+            tag_char_count = sum(len(tag) for tag in _tags_no_clip)
+            _vis_clean_str = re.sub(r'__(?:T\d+|NL|SL|HS)__', '', cleaned_content).strip()
+            text_char_count = len(_vis_clean_str)
+            _vis_alpha_count = sum(1 for _ch in _vis_clean_str if _ch.isalpha())
+            is_tag_heavy_fx = (
+                text_char_count > 0
+                and _vis_alpha_count < 4
+                and (tag_char_count / text_char_count) > 12.0
+            )
             # FIX7: Editor notu ([term fix] vb.) ise tag-heavy bypass
             if _is_editor_note and is_tag_heavy_fx:
                 is_tag_heavy_fx = False  # Editor notu = çevrilebilir

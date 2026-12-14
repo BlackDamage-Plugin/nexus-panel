@@ -60,6 +60,25 @@ class RouterPipelineWiringTests(unittest.TestCase):
         out = translate_cues(fake_translate, [line], dialect="vtt")
         self.assertEqual(out[0], "<i.blue>Merhaba dünya</i>")
 
+    def test_huge_vector_iclip_op_layers_are_protected_deduped_and_translated(self):
+        huge_clip = "m 552.33 175 l " + " ".join(f"{550 + i} {170 + (i % 7)}" for i in range(400))
+        layers = [
+            rf"{{\fad(150,150)\pos(960,220)\fnTriggering Fanfares\bord2\blur0.85\iclip({huge_clip})}}"
+            r'"What is the color of your soul?"'
+            for _ in range(5)
+        ]
+        calls = []
+        def fake_translate(batch):
+            calls.append(list(batch))
+            return ['"Ruhunun rengi ne?"' for _ in batch]
+
+        out = translate_cues(fake_translate, layers, dialect="ass")
+        self.assertEqual(calls, [['"What is the color of your soul?"']])
+        self.assertEqual(len(out), 5)
+        for line in out:
+            self.assertIn(r"\iclip(m 552.33 175 l ", line)
+            self.assertTrue(line.endswith('"Ruhunun rengi ne?"'))
+
 
 if __name__ == "__main__":
     unittest.main()
