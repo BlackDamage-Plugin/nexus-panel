@@ -91,7 +91,8 @@ def _manifest_rows(path: Path | None) -> dict[str, dict[str, Any]]:
     with path.open("r", encoding="utf-8") as stream:
         for line_no, line in enumerate(stream, 1):
             row = json.loads(line)
-            if not isinstance(row, dict) or row.get("status") != "CHECKED_LINE_BY_LINE":
+            if not isinstance(row, dict) or row.get("status") not in {
+                    "CHECKED_LINE_BY_LINE", "CHECKED_SOURCE_HASH", "SOURCE_SHA256_RECONCILED"}:
                 continue
             digest = str(row.get("sha256", "")).lower()
             if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
@@ -229,6 +230,7 @@ def replay(paths: list[Path], *, manifest_path: Path | None = None,
                     "extension": ext,
                     "status": preliminary or "pending",
                     "source_sha256": None,
+                    "manifest_record_status": None,
                     "provider_batch_calls": 0,
                     "provider_single_calls": 0,
                     "provider_items": 0,
@@ -255,6 +257,8 @@ def replay(paths: list[Path], *, manifest_path: Path | None = None,
                 manifest_row = manifest.get(digest)
                 if manifest_row:
                     summary["manifest_hash_matches"] += 1
+                    row["manifest_record_status"] = manifest_row.get("status")
+                    summary[f"manifest_{manifest_row.get('status', 'unknown').lower()}"] += 1
                     if len(data) != manifest_row.get("bytes") or _line_count_matches(data, manifest_row) is False:
                         summary["manifest_mismatch"] += 1
                         row["status"] = "manifest_mismatch"
@@ -343,7 +347,7 @@ def main() -> int:
     parser.add_argument("sources", nargs="+", type=Path,
                         help="source ZIP archives, individual subtitle files, or directories")
     parser.add_argument("--manifest", type=Path,
-                        help="optional CHECKED_LINE_BY_LINE SHA-256 manifest to verify against")
+                        help="optional JSONL SHA-256 manifest (CHECKED_LINE_BY_LINE, CHECKED_SOURCE_HASH, or SOURCE_SHA256_RECONCILED) to verify against")
     parser.add_argument("--require-manifest", action="store_true",
                         help="do not replay hashes absent from --manifest")
     parser.add_argument("--max-files", type=int,

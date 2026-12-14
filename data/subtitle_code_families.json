@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "registry_version": 1,
+  "registry_version": 4,
   "evidence_baseline": {
     "dataset": "V10",
     "checked_subtitle_files": 30367,
@@ -64,10 +64,34 @@
     {
       "id": "srt.vtt.sbv.cue_structure",
       "format": "srt_vtt_sbv",
-      "description": "Cue IDs, timestamps, settings, separators, and document boundaries.",
+      "description": "SRT cue identifiers, comma-or-period millisecond timestamps preserved verbatim, optional X1/X2/Y1/Y2 coordinates, blank-line boundaries, and validated payload spans; shared VTT/SBV routes retain their own timing syntax.",
       "translation_action": "preserve_document_structure_translate_payload_only",
       "runtime_status": "implemented",
       "runtime_entrypoint": "subtitle_document.translate_document"
+    },
+    {
+      "id": "srt.timing_anomaly",
+      "format": "srt",
+      "description": "Malformed timestamp rows, missing cue separators, and unrecognized nonblank timing-line suffixes. Preserve the ambiguous cue unchanged and never reinterpret the boundary row as translatable dialogue.",
+      "translation_action": "preserve_ambiguous_cue_fail_closed",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_document.translate_document"
+    },
+    {
+      "id": "srt.braced_ass_control",
+      "format": "srt",
+      "description": "Corpus-observed braced ASS-like SRT controls: preserve balanced blocks opaquely while translating adjacent eligible text; fail closed for unbalanced blocks.",
+      "translation_action": "preserve_balanced_control_translate_adjacent_text_fail_closed_when_unbalanced",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline"
+    },
+    {
+      "id": "srt.inline_timestamp_candidate",
+      "format": "srt",
+      "description": "WebVTT-style inline timestamp-shaped spans are not assumed to be SRT syntax; preserve the entire ambiguous cue fail-closed.",
+      "translation_action": "preserve_ambiguous_cue_fail_closed",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline"
     },
     {
       "id": "inline.markup_entities",

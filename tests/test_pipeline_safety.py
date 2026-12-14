@@ -70,6 +70,108 @@ def _run(tmp_path, texts, spy, monkeypatch, prefs_override=None):
     return source, output, result
 
 
+def test_production_dispatch_routes_srt_through_markup_safe_document_adapter(
+        monkeypatch, tmp_path):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    source = tmp_path / 'production.srt'
+    output = tmp_path / 'translated.srt'
+    original = (
+        '1\n00:00:01,000 --> 00:00:02,000\n'
+        '<i>Safe words</i> stay styled\n\n'
+        '2\n00:00:02,000 --> 00:00:03,000\n'
+        '<script>Do not route as dialogue</script>\n'
+    )
+    source.write_text(original, encoding='utf-8')
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'use_fandom_glossary': False,
+                  'qa_rescue_pass': False, 'generate_html_report': False,
+                  'validate_cps_cpl': False, 'check_timing_overlaps': False,
+                  'cps_shorten': False, 'force_translate': True,
+                  'fail_safe_translation': False})
+    spy = SpyTranslator()
+
+    result = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(output))
+
+    assert result['success'] is True, result
+    translated = output.read_text(encoding='utf-8')
+    assert '<i>Geldi yolu</i> geldi yolu' in translated
+    assert '<script>Do not route as dialogue</script>' in translated
+    assert result['translated'] == 1 and result['skipped'] == 1
+    assert spy.calls == [['Safe words', 'stay styled']]
+    assert source.read_text(encoding='utf-8') == original
+
+
+def test_production_dispatch_quarantines_unseparated_srt_timing_suffix(
+        monkeypatch, tmp_path):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    source = tmp_path / 'unsafe-suffix.srt'
+    output = tmp_path / 'safe-neighbor-translated.srt'
+    original = (
+        '1\n00:00:01,000 --> 00:00:02,000123\nUnsafe cue stays original\n\n'
+        '2\n00:00:03,000 --> 00:00:04,000\nSafe neighboring cue\n'
+    )
+    source.write_text(original, encoding='utf-8')
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'use_fandom_glossary': False,
+                  'qa_rescue_pass': False, 'generate_html_report': False,
+                  'validate_cps_cpl': False, 'check_timing_overlaps': False,
+                  'cps_shorten': False, 'force_translate': True,
+                  'fail_safe_translation': False})
+    spy = SpyTranslator()
+
+    result = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(output))
+
+    translated = output.read_text(encoding='utf-8')
+    assert result['success'] is True, result
+    assert '00:00:02,000123\nUnsafe cue stays original' in translated
+    assert 'Geldi yolu' in translated
+    assert result['translated'] == 1
+    assert spy.calls == [['Safe neighboring cue']]
+    assert source.read_text(encoding='utf-8') == original
+
+
+def test_production_pipeline_accepts_mixed_srt_millisecond_separators_losslessly(
+        monkeypatch, tmp_path):
+    import processor.pipeline.main as pipeline
+    from settings import load_prefs
+
+    _isolate_side_effects(pipeline)
+    source = tmp_path / 'mixed-times.srt'
+    output = tmp_path / 'mixed-times-translated.srt'
+    original = (
+        '1\n00:00:01,800 --> 00:00:03.802\nFirst cue\n\n'
+        '2\n00:00:04.060 --> 00:00:05.780\nSecond cue\n'
+    ).encode('utf-8')
+    source.write_bytes(original)
+    prefs = load_prefs()
+    prefs.update({'translate': True, 'use_fandom_glossary': False,
+                  'qa_rescue_pass': False, 'generate_html_report': False,
+                  'validate_cps_cpl': False, 'check_timing_overlaps': False,
+                  'cps_shorten': False, 'force_translate': True,
+                  'fail_safe_translation': False})
+    spy = SpyTranslator()
+
+    result = pipeline.process_and_replace_subtitle(
+        str(source), prefs, translator=spy, output_path=str(output))
+
+    assert result['success'] is True, result
+    translated = output.read_bytes()
+    assert b'00:00:01,800 --> 00:00:03.802' in translated
+    assert b'00:00:04.060 --> 00:00:05.780' in translated
+    assert b'Geldi yolu' in translated
+    assert source.read_bytes() == original
+    assert result['translated'] == 2 and result['skipped'] == 0
+    assert spy.calls == [['First cue', 'Second cue']]
+
+
 def test_mojibake_repair_candidate_is_skipped_without_blocking_other_cues(
         monkeypatch, tmp_path):
     from types import SimpleNamespace

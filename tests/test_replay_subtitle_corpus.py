@@ -38,6 +38,36 @@ def test_replay_uses_fake_translator_and_writes_metadata_only_report(tmp_path):
     assert "Hello there" not in report.read_text(encoding="utf-8")
 
 
+def test_replay_accepts_source_hash_manifest_without_claiming_line_review(tmp_path):
+    source = tmp_path / "sample.srt"
+    data = b"1\n00:00:01,000 --> 00:00:02,000\nHello there.\n"
+    source.write_bytes(data)
+    import hashlib
+    manifest = tmp_path / "source-hashes.jsonl"
+    manifest.write_text(json.dumps({
+        "status": "SOURCE_SHA256_RECONCILED",
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "bytes": len(data),
+    }) + "\n", encoding="utf-8")
+    report = tmp_path / "replay.jsonl"
+    env = os.environ.copy()
+    env["NEXUS_USER_DIR"] = str(tmp_path / "isolated-profile")
+
+    completed = subprocess.run(
+        [str(PYTHON), str(REPLAYER), "--manifest", str(manifest),
+         "--require-manifest", "--report-jsonl", str(report), str(source)],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=60,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    summary = json.loads(completed.stdout)
+    row = json.loads(report.read_text(encoding="utf-8").splitlines()[0])
+    assert summary["manifest_hash_matches"] == 1
+    assert summary["manifest_source_sha256_reconciled"] == 1
+    assert row["manifest_record_status"] == "SOURCE_SHA256_RECONCILED"
+    assert row["status"] == "success"
+
+
 def test_replay_deduplicates_identical_zip_members(tmp_path):
     archive = tmp_path / "tiny_corpus.zip"
     content = b"1\n00:00:01,000 --> 00:00:02,000\nHello there.\n"

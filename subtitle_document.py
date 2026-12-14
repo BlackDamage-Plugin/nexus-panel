@@ -17,10 +17,13 @@ from provider_guard import ProviderHalt, require_translator
 
 # Treat CRLF as one newline; never split a block at a *single* CRLF.
 _BLOCK_BREAK = re.compile(r'(?:\r\n|(?<!\r)\n|\r(?!\n)){2,}')
-_SRT_TIME = r'\d{2,}:\d{2}:\d{2},\d{1,3}'
+# Real-world SubRip files may use either comma or period milliseconds; preserve
+# the exact source token instead of normalizing a timestamp during translation.
+_SRT_TIME = r'\d{2,}:\d{2}:\d{2}[,.]\d{1,3}'
 _VTT_TIME = r'(?:\d{2,}:)?\d{2}:\d{2}\.\d{3}'
 _SBV_TIME = r'\d{1,2}:\d{2}:\d{2}\.\d{3}'
 _SRT_CUE = re.compile(r'^' + _SRT_TIME + r'[ \t]*-->[ \t]*' + _SRT_TIME + r'(?:[ \t]+[^\r\n]*)?$')
+_SRT_CUEISH_ARROW = re.compile(r'^\s*\d{2,}:\d{2}:[^\s]*\s*-->\s*.*$')
 _VTT_CUE = re.compile(r'^' + _VTT_TIME + r'[ \t]*-->[ \t]*' + _VTT_TIME + r'(?:[ \t]+[^\r\n]*)?$')
 _SBV_CUE = re.compile(r'^' + _SBV_TIME + r',[ \t]*' + _SBV_TIME + r'$')
 _VTT_BLOCK = re.compile(r'^(?:NOTE|STYLE|REGION)(?:[ \t]|$)')
@@ -95,6 +98,12 @@ def _cue_payload(block: str, dialect: str) -> tuple[list[str], int] | None:
         return None
     if not timing_re.fullmatch(lines[timing_idx].rstrip('\r\n')):
         return None
+    if dialect == 'srt' and any(
+            _SRT_CUEISH_ARROW.fullmatch(line.rstrip('\r\n'))
+            for line in lines[timing_idx + 1:]):
+        # A second or malformed timestamp-shaped row inside a cue is an
+        # ambiguous boundary, not dialogue; keep the entire block unchanged.
+        return None
     return lines, timing_idx + 1
 
 
@@ -124,6 +133,16 @@ def _translate_loose_srt_document(source_path: str, target_path: str, translator
             # separators untouched rather than treating it as prior dialogue.
             if lines[prior].strip().isdigit():
                 end = prior
+        if any('-->' in lines[line_idx] and
+               not _SRT_CUE.fullmatch(lines[line_idx].rstrip('\r\n'))
+               for line_idx in range(timing_idx + 1, end)):
+            # In the loose row-separated fallback, a malformed arrow-bearing
+            # row could be a broken cue boundary. Never reinterpret it as
+            # dialogue or let the next valid cue inherit its text.
+            cue_count += 1
+            skipped += 1
+            reasons['malformed cue-like timing row'] += 1
+            continue
         payload_rows = []
         for line_idx in range(timing_idx + 1, end):
             raw = lines[line_idx].rstrip('\r\n')
@@ -344,19 +363,70 @@ _SAMI_SYNC = re.compile(r'<\s*SYNC\b', re.IGNORECASE)
 _SAMI_P = re.compile(r'<\s*P\b', re.IGNORECASE)
 
 
+_MICRODVD_CONTROL = re.compile(r'\{([A-Za-z]):([^{}]*)\}')
+
+
+def _valid_microdvd_control(letter: str, value: str) -> bool:
+    """Validate documented MicroDVD leading controls; never reinterpret payload text."""
+    value = value.strip()
+    if letter in ('y', 'Y'):
+        return bool(value and re.fullmatch(r'[bBiIuUsS](?:[, ]*[bBiIuUsS])*', value))
+    if letter in ('c', 'C'):
+        return bool(re.fullmatch(r'\$[0-9A-Fa-f]{6}', value))
+    if letter in ('s', 'S'):
+        return bool(re.fullmatch(r'\d{1,3}', value))
+    if letter in ('f', 'F'):
+        return bool(value and len(value) <= 80)
+    if letter == 'P':
+        # MicroDVD Player documents 0/1 vertical placement; other implementations
+        # document X,Y absolute placement. Both are opaque renderer controls.
+        return bool(re.fullmatch(r'(?:[01]|[+-]?\d+\s*,\s*[+-]?\d+)', value))
+    if letter == 'o':
+        return bool(re.fullmatch(r'[+-]?\d+\s*,\s*[+-]?\d+', value))
+    # H is valid only on a {DEFAULT} directive, which is never a cue payload.
+    return False
+
+
 def _protect_microdvd_payload(payload: str):
-    """Build a normal protection map while treating MicroDVD `|` as syntax."""
+    """Protect leading MicroDVD controls and `|`; translate only proven dialogue.
+
+    The syntax is read only at each line start (after a pipe, if present), as in
+    the reviewed frame-control grammar. An invalid control-shaped prefix makes
+    the entire cue fail closed. Brace text after dialogue has begun remains text.
+    """
     from subtitle_safety import ProtectedText
     parts: list[tuple[str, str]] = []
     for idx, segment in enumerate(payload.split('|')):
         if idx:
             parts.append(('opaque', '|'))
-        protected = protect_inline(segment, dialect='srt')
-        if protected.reason:
-            return ProtectedText(payload, (), protected.reason)
-        parts.extend(protected.parts)
-    # Match protect_inline's cue-level conservatism for short per-character
-    # typesetting: the individual segments are already checked independently.
+        cursor = 0
+        probe = 0
+        controls: list[str] = []
+        while probe < len(segment):
+            whitespace = re.match(r'\s*', segment[probe:]).end()
+            token_start = probe + whitespace
+            if token_start >= len(segment) or segment[token_start] != '{':
+                break
+            match = _MICRODVD_CONTROL.match(segment, token_start)
+            if match is None:
+                if re.match(r'\{[A-Za-z]:', segment[token_start:]):
+                    return ProtectedText(payload, (), 'unknown or malformed MicroDVD control')
+                break
+            if not _valid_microdvd_control(match.group(1), match.group(2)):
+                return ProtectedText(payload, (), 'invalid MicroDVD control')
+            if whitespace:
+                controls.append(segment[probe:token_start])
+            controls.append(match.group(0))
+            probe = match.end()
+        if controls:
+            parts.extend(('opaque', token) for token in controls)
+            cursor = probe
+        visible = segment[cursor:]
+        if visible:
+            protected = protect_inline(visible, dialect='srt')
+            if protected.reason:
+                return ProtectedText(payload, (), protected.reason)
+            parts.extend(protected.parts)
     return ProtectedText(payload, tuple(parts))
 
 
@@ -623,7 +693,7 @@ def translate_ttml_document(source_path: str, target_path: str, translator, *,
     if not matches:
         raise SubtitleDocumentError('No explicitly timed TTML paragraphs; input untouched')
     from subtitle_safety import protect_inline
-    items = [protect_inline(text[match.start('body'):match.end('body')], dialect='srt')
+    items = [protect_inline(text[match.start('body'):match.end('body')], dialect='xml')
              for match in matches]
     outputs, result = _translate_protected_items(
         items, translator, max_lines=max_lines, max_bytes=max_bytes, escape_vtt=True)

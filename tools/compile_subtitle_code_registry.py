@@ -49,6 +49,10 @@ def _load_families(path: Path) -> tuple[int, dict[str, dict[str, Any]]]:
 def _signature_family(fmt: str, kind: str, pattern: str) -> tuple[str, str]:
     """Return (closed family id, logical feature) for a normalized scanner row."""
     fmt = str(fmt or 'legacy_unspecified')
+    if fmt == 'srt' and kind in {'srt_ass_alignment', 'srt_ass_override_candidate'}:
+        return 'srt.braced_ass_control', kind
+    if fmt == 'srt' and kind == 'srt_inline_timestamp_candidate':
+        return 'srt.inline_timestamp_candidate', 'webvtt_timestamp_shape_in_srt_payload'
     if kind in {'ass_tag', 'ass_escape'}:
         root = pattern if pattern.startswith('\\') else ''
         if root in {r'\N', r'\n', r'\h'}:
@@ -64,6 +68,10 @@ def _signature_family(fmt: str, kind: str, pattern: str) -> tuple[str, str]:
         return _UNKNOWN_FAMILY, 'unknown_ass_token_candidate'
     if kind == 'ass_override_block':
         return 'ass.override_block', 'balanced_ass_override_container'
+    if fmt == 'srt' and kind in {
+            'srt_cue_boundary_candidate', 'srt_malformed_timing_candidate',
+            'srt_timing_suffix_candidate'}:
+        return 'srt.timing_anomaly', kind
     if kind in {'cue_timestamp', 'cue_identifier', 'webvtt_header', 'webvtt_metadata_block',
                 'vtt_inline_timestamp', 'physical_line_boundary'}:
         return 'srt.vtt.sbv.cue_structure', kind
@@ -111,6 +119,10 @@ def _candidate_safety_guidance(fmt: str, kind: str) -> str:
         return 'fail_closed_before_provider_until_event_field_boundary_is_validated'
     if kind == 'unknown_ass_tag':
         return 'preserve_inside_balanced_override; do_not_create_tag_specific_rule_without_dialect_evidence'
+    if kind == 'srt_ass_override_candidate':
+        return 'preserve_balanced_brace_block_opaque; fail_closed_if_unbalanced'
+    if kind == 'srt_inline_timestamp_candidate':
+        return 'fail_closed_entire_srt_cue_until_inline_timestamp_dialect_is_supported'
     if kind == 'unclosed_markup_candidate':
         return 'retain_entire_cue_until_markup_boundary_is_validated'
     if kind == 'unknown_markup_tag':

@@ -4,7 +4,7 @@ Bu belge, ham altyazı örneklerinden çalışma zamanı kuralı üretmediğimiz
 
 ## 1. Bir kod gözleminden sistem davranışına
 
-`data/subtitle_code_registry.json`, mevcut 57 ASS tag'ini tek tek (tam tag adı, mantıksal kategori, aksiyon ve çalışan entrypoint) ve 10 biçim gramer ailesini tekilleştirilmiş, üretilmiş bir indeks olarak saklar. `tools/build_subtitle_code_registry.py` bu dosyayı `ASS_TAG_DATABASE` ve `data/subtitle_code_families.json` kaynaklarından deterministik olarak üretir. Bu, örneğin `\\N` ayıracını `\\k` karaoke zamanlamasıyla aynı davranışa zorlamaz; ikisi farklı mekanik ailelere bağlanır.
+`data/subtitle_code_registry.json`, doğrulanmış 93 ASS tag'ini tek tek (tam tag adı, mantıksal kategori, aksiyon ve çalışan entrypoint) ve 10 biçim gramer ailesini tekilleştirilmiş, üretilmiş toplam 97 girdi indeksinde saklar. `tools/build_subtitle_code_registry.py` bu dosyayı `ASS_TAG_DATABASE` ve `data/subtitle_code_families.json` kaynaklarından deterministik olarak üretir. Bu, örneğin `\\N` ayıracını `\\k` karaoke zamanlamasıyla aynı davranışa zorlamaz; ikisi farklı mekanik ailelere bağlanır.
 
 1. `tools/scan_subtitle_codes.py` kaynak dosyada yapısal span'leri bulur. Her span, dosyanın SHA-256'sı ve offset/line bilgisiyle raporlanır. Normal metin, özel görünür içerik, tanınan kod ve belirsiz aday ayrı sınıflardır.
 2. Tarayıcı envanteri artık biçimi de anahtara katar: `(format_detected, classification, kind, canonical_pattern)`. `<i>` ile `</i>` ayrı imzalardır; `<vendor-code attr="...">` için öznitelik değerleri değil normalize edilmiş tag adı tutulur. ASS tag'leri gerçek kök adı/case ile ayrılır (`\\k` ve `\\K` birleştirilmez). Kodlanmış entity gibi özel yapılar da ayrı imza türü olarak sayılır.
