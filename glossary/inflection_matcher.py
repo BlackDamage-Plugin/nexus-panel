@@ -216,7 +216,8 @@ class TermMatcher:
         self.common_words = (common_words if common_words is not None
                              else DEFAULT_COMMON_WORDS)
         self.term_map: dict = {}        # norm key -> (term, group)
-        self.first_index: dict = {}     # ilk kelime -> [(rest, term, group)]
+        self.single_index: dict = {}    # kelime -> [(term, group)]
+        self.pair_index: dict = {}      # (ilk, ikinci) -> [(kuyruk, term, group)]
         self.term_words: dict = {}      # norm key -> kelime sayısı
         for group, terms in (terms_by_group or {}).items():
             for term in terms:
@@ -243,10 +244,13 @@ class TermMatcher:
         for k in keys:
             if k not in self.term_map:
                 self.term_map[k] = (term, group)
-                self.term_words[k] = len(k.split())
-                first, rest = k.split(" ", 1) if " " in k else (k, "")
-                self.first_index.setdefault(first, []).append(
-                    (tuple(rest.split()) if rest else (), term, group))
+                words = k.split()
+                self.term_words[k] = len(words)
+                if len(words) == 1:
+                    self.single_index.setdefault(words[0], []).append((term, group))
+                else:
+                    self.pair_index.setdefault((words[0], words[1]), []).append(
+                        (tuple(words[2:]), term, group))
 
     # ── eşleştirme ─────────────────────────────────────────────────────────
 
@@ -259,42 +263,49 @@ class TermMatcher:
         matches: list = []
         seen_spans: set = set()
         n = len(tokens)
+
+        def _emit(i: int, last: int, term: str, group: str, used_tags: list) -> None:
+            span = (tokens[i][1], tokens[last][2], term)
+            if span in seen_spans:
+                return
+            seen_spans.add(span)
+            capitalized = raws[i][:1].isupper()
+            low = self._low_confidence(term)
+            matches.append(Match(
+                term=term, group=group,
+                start=tokens[i][1], end=tokens[last][2],
+                suffixes=tuple(dict.fromkeys(used_tags)),
+                capitalized=capitalized,
+                low_confidence=low and not capitalized,
+            ))
+
         for i in range(n):
             for stem, tags in candidates[i]:
-                entries = self.first_index.get(stem)
-                if not entries:
+                # tek kelimeli terimler — O(1) lookup
+                for term, group in self.single_index.get(stem, ()):
+                    _emit(i, i, term, group, list(tags))
+                # çok kelimeli terimler — (ilk, ikinci) kovalarında O(1) lookup
+                if i + 1 >= n:
                     continue
-                for rest, term, group in entries:
-                    last = i + len(rest)
-                    if last >= n:
-                        continue
-                    ok = True
-                    used_tags = list(tags)
-                    for j, want in enumerate(rest, start=i + 1):
-                        found = None
-                        for s2, t2 in candidates[j]:
-                            if s2 == want:
-                                found = t2
+                for stem2, tags2 in candidates[i + 1]:
+                    for tail, term, group in self.pair_index.get((stem, stem2), ()):
+                        last = i + 1 + len(tail)
+                        if last >= n:
+                            continue
+                        ok = True
+                        used_tags = list(tags) + list(tags2)
+                        for j, want in enumerate(tail, start=i + 2):
+                            found = None
+                            for s3, t3 in candidates[j]:
+                                if s3 == want:
+                                    found = t3
+                                    break
+                            if found is None:
+                                ok = False
                                 break
-                        if found is None:
-                            ok = False
-                            break
-                        used_tags.extend(found)
-                    if not ok:
-                        continue
-                    span = (tokens[i][1], tokens[last][2], term)
-                    if span in seen_spans:
-                        continue
-                    seen_spans.add(span)
-                    capitalized = raws[i][:1].isupper()
-                    low = self._low_confidence(term)
-                    matches.append(Match(
-                        term=term, group=group,
-                        start=tokens[i][1], end=tokens[last][2],
-                        suffixes=tuple(dict.fromkeys(used_tags)),
-                        capitalized=capitalized,
-                        low_confidence=low and not capitalized,
-                    ))
+                            used_tags.extend(found)
+                        if ok:
+                            _emit(i, last, term, group, used_tags)
         # R6: yaygın kelime tek eşleşme + küçük harf → düşük güven (toplu doğrulama)
         self._apply_common_rule(matches)
         return matches

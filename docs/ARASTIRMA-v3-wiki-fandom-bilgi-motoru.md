@@ -792,8 +792,9 @@ dosya değiştirilmedi — yalnızca ekleme):
 | `glossary/clean_extractor.py` | L1-L6 gürültü filtresi (SAO çöp corpus: `Aaaa`/`1`/`16.8.5`/`4koma Manga`/bölüm adları elenir), infobox (klasik+Portable), allcategories keşfi, generator+prop hasat | TestCleanExtractor (19) |
 | `glossary/franchise_cache.py` | `franchises/` + `seasons/` + `verification/` şeması v3, atomic yazma, <20 ms okuma, **migrasyon + `series_glossary.json.bak` yedekleme (Karar #3)** | TestFranchiseCache (10) |
 | `glossary/inflection_matcher.py` | Pre-scan + O(n) morfolojik eşleştirme: iyelik (`'s`/`’s`/`Knights'`), honorific (`-san/-kun/-chan/-sama/-senpai/-dono/-nee/-tachi` + bitişik), çoğul/çekim (`-s/-es/-ies/-ed/-ing/-er/-est`, `Swordsman↔Swordsmen`), tireli/bitişik (`Full-Dive`/`FullDive`); R1-R6 FP koruması (`Art≠Party`, `Cat≠Category`, `Rath≠Wrath`, `Ice≠Alice`, `don't≠Don`) | TestInflectionMatcher (38) |
+| `glossary/prescan_orchestrator.py` | P10 akışı: corpus tarama (ASS/SRT dahil), yalnız gerçekten geçen terimler, yalnız eksik yeniler ≤15 terim / ≤6 KB çeviri grupları (bağlam 120 karakter), 10 satırlık diyalog partilerine önem-sıralı enjeksiyon (`select_for_dialogue_batch`), `feature_banner_payload` (Karar #2) | TestPrescanOrchestrator (23) |
 
-**Toplam: 112 offline unittest — `python -m unittest tests/test_wiki_v3_engine.py -v` → OK, `git diff --check` temiz.**
+**Toplam: 162 offline unittest — `python -m unittest tests/test_wiki_v3_engine.py tests/test_inflection_prescan.py` → OK (112 + 50; T1-T5 senaryoları dahil), `git diff --check` temiz.**
 
 Kalan entegrasyon (bir sonraki tur; UI/pipeline dosyaları Arena AI #1 ile paylaşımlı):
 `processor/pipeline/main.py` sıralama değişikliği (P10: corpus taraması ADIM 0),
