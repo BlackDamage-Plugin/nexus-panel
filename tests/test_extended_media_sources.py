@@ -519,9 +519,31 @@ class TestOtherSourcesParsing(unittest.TestCase):
         self.assertEqual(c.external_ids.get("anilist"), "1")
 
     def test_anilist_reverse_returns_empty(self):
-        # AniList public search has no episode titles -> safe no-op.
+        # AniList public search has no episode titles -> candidate-aware
+        # corroboration happens after another source identifies a series.
         res = extended_sources._anilist_reverse_lookup("Beyond Time", 21, 5.0)
         self.assertEqual(res, [])
+
+    def test_anilist_corroborates_series_and_episode_number(self):
+        wiki_match = extended_sources._make_candidate(
+            title="Sword Art Online II",
+            source="Wikipedia",
+            confidence=0.7,
+            matched_episode={"number": 21, "title": "Beyond Time", "synopsis": ""},
+        )
+        anilist_match = extended_sources._make_candidate(
+            title="Sword Art Online II", source="AniList", episode_count=24,
+            confidence=0.5,
+        )
+        with mock.patch.object(
+            extended_sources, "_src_anilist", return_value=[anilist_match]
+        ):
+            verified = extended_sources._anilist_verify_episode_candidate(
+                wiki_match, {"timeout": 1.0, "reverse": True}
+            )
+        self.assertIsNotNone(verified)
+        self.assertEqual(verified.matched_episode["title"], "Beyond Time")
+        self.assertTrue(any("anilist" in r for r in verified.match_reasons))
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -758,9 +780,17 @@ class TestSearchBehaviour(unittest.TestCase):
             {"wikipedia": True, "omdb": True, "bangumi": False}
         )
         names = [n for n, _ in active]
-        self.assertIn("wikipedia", names)
-        self.assertIn("omdb", names)
-        self.assertNotIn("bangumi", names)
+        self.assertEqual(names, ["wikipedia", "omdb"])
+        self.assertEqual(extended_sources._active_sources({}), [])
+        self.assertIn("anilist", [n for n, _ in extended_sources._active_sources(None)])
+
+    def test_explicit_wikipedia_only_never_posts_to_anilist(self):
+        with mock.patch.object(extended_sources.requests, "get", return_value=FakeResp(404)):
+            with mock.patch.object(extended_sources.requests, "post") as post:
+                extended_sources.search_media_candidates(
+                    "Anything", enabled_sources={"wikipedia": True}, timeout=0.2
+                )
+        post.assert_not_called()
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -768,6 +798,37 @@ class TestSearchBehaviour(unittest.TestCase):
 # ──────────────────────────────────────────────────────────────────────────
 
 class TestReverseAndConfidence(unittest.TestCase):
+    def test_wikipedia_reverse_uses_two_queries_and_filters_podcasts(self):
+        queries = []
+
+        def se(url, **kw):
+            params = kw.get("params") or {}
+            if params.get("list") == "search":
+                queries.append(params.get("srsearch"))
+                return FakeResp(200, {"query": {"search": [
+                    {"title": "List of Radiolab episodes"},
+                    {"title": "List of Sword Art Online II episodes"},
+                ]}})
+            if "revisions" in (params.get("prop") or ""):
+                title = params.get("titles", "")
+                category = (
+                    "Category:Podcasts" if "Radiolab" in title
+                    else "Category:Anime television series"
+                )
+                return FakeResp(200, {"query": {"pages": {"1": {
+                    "title": title,
+                    "revisions": [{"slots": {"main": {"*": SAO_WIKITEXT}}}],
+                    "categories": [{"title": category}],
+                }}}})
+            return FakeResp(404)
+
+        with mock_http(se):
+            result = extended_sources._wiki_reverse_lookup("Beyond Time", 21, 1.0)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0].title, "Sword Art Online II")
+        self.assertTrue(any('"Beyond Time" "List of" episodes' == q for q in queries))
+        self.assertTrue(any('"Beyond Time" episode 21' == q for q in queries))
+
     def test_find_series_by_episode_title_beyond_time(self):
         def se(url, **kw):
             params = kw.get("params") or {}
@@ -782,7 +843,7 @@ class TestReverseAndConfidence(unittest.TestCase):
                         }
                     },
                 )
-            if params.get("prop") == "revisions":
+            if "revisions" in (params.get("prop") or ""):
                 return FakeResp(
                     200,
                     {
@@ -854,6 +915,39 @@ class TestReverseAndConfidence(unittest.TestCase):
 # ──────────────────────────────────────────────────────────────────────────
 
 class TestResilience(unittest.TestCase):
+    def setUp(self):
+        # AniList uses POST; keep every resilience test fully offline even if
+        # source filtering or implementation details change.
+        self.post_patcher = mock.patch.object(
+            extended_sources.requests, "post", return_value=FakeResp(404)
+        )
+        self.post_mock = self.post_patcher.start()
+
+    def tearDown(self):
+        self.post_patcher.stop()
+
+    def test_http_request_receives_bounded_timeout(self):
+        with mock.patch.object(
+            extended_sources.requests, "get", return_value=FakeResp(404)
+        ) as get:
+            extended_sources._request_json("https://example.invalid", timeout=0.17)
+        self.assertAlmostEqual(get.call_args.kwargs["timeout"], 0.17, places=2)
+
+    def test_parallel_wait_has_total_timeout(self):
+        import time
+
+        def slow_source(query, opts):
+            time.sleep(0.25)
+            return []
+
+        started = time.monotonic()
+        result = extended_sources._run_parallel(
+            [("slow", slow_source)], "x", {"timeout": 0.04}
+        )
+        elapsed = time.monotonic() - started
+        self.assertEqual(result, [])
+        self.assertLess(elapsed, 0.16)
+
     def test_timeout_graceful(self):
         def se(url, **kw):
             raise extended_sources.requests.exceptions.Timeout("timed out")
@@ -946,7 +1040,7 @@ class TestFilenameParsing(unittest.TestCase):
                         }
                     },
                 )
-            if params.get("prop") == "revisions":
+            if "revisions" in (params.get("prop") or ""):
                 return FakeResp(
                     200,
                     {
