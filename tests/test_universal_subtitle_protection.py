@@ -1,0 +1,227 @@
+"""Standard-library tests for the isolated protection/restore API."""
+from __future__ import annotations
+
+import unittest
+
+from universal_subtitle_protection import (
+    ENGINE,
+    SubtitleContainerDetected,
+    SubtitleFormatMismatch,
+    SubtitleProtectionError,
+)
+
+
+class UniversalSubtitleProtectionTests(unittest.TestCase):
+    def test_magic_bytes_reject_mks_and_zip_even_under_subtitle_extensions(self):
+        payloads = (
+            (b"\x1a\x45\xdf\xa3" + b"matroska", "episode.ass"),
+            (b"PK\x03\x04" + b"zip", "renamed.srt"),
+            (b"PK\x01\x02" + b"zip", "renamed.vtt"),
+            (b"PK\x05\x06" + b"zip", "renamed.xml"),
+            (b"PK\x07\x08" + b"zip", "renamed.sub"),
+            (b"PK\x06\x06" + b"zip", "renamed.smi"),
+        )
+        for raw, name in payloads:
+            with self.subTest(name=name, prefix=raw[:4]):
+                with self.assertRaises(SubtitleContainerDetected):
+                    ENGINE.inspect_bytes(raw, name)
+
+    def test_binary_nul_and_control_density_is_rejected_before_text_decode(self):
+        for raw in (b"\x00" * 128, b"\x01\x02\x03\x04" * 40):
+            with self.subTest(prefix=raw[:4]):
+                with self.assertRaises(SubtitleContainerDetected):
+                    ENGINE.inspect_bytes(raw, "fake.srt")
+
+    def test_utf16_bom_and_unicode_bidi_are_valid_text_not_binary(self):
+        text = "WEBVTT\n\n00:01.000 --> 00:02.000\nHello\u200fthere"
+        raw = b"\xff\xfe" + text.encode("utf-16-le")
+        result = ENGINE.inspect_bytes(raw, "valid.vtt")
+        self.assertEqual(result.encoding_hint, "utf-16-le")
+        self.assertEqual(result.extension, ".vtt")
+
+    def test_strong_wrong_format_signatures_fail_closed(self):
+        cases = (
+            (b"WEBVTT\n", "misnamed.srt"),
+            (b"<tt xmlns=\"http://www.w3.org/ns/ttml\">", "misnamed.srt"),
+            (b"[Script Info]\n", "misnamed.srt"),
+            (b"Scenarist_SCC V1.0\n", "misnamed.srt"),
+            (b"WEBVTT\n", "misnamed.ass"),
+        )
+        for raw, name in cases:
+            with self.subTest(name=name):
+                with self.assertRaises(SubtitleFormatMismatch):
+                    ENGINE.inspect_bytes(raw, name)
+
+    def test_spaced_html_close_is_repaired_and_round_trips(self):
+        source = "<i>Hello</ i>"
+        masked, token_map = ENGINE.protect(source, ".srt")
+        self.assertEqual(token_map.repairs[0].rule, "spaced-html-close")
+        self.assertEqual(ENGINE.restore(masked.replace("Hello", "Merhaba"), token_map),
+                         "<i>Merhaba</i>")
+
+    def test_missing_ass_alignment_slash_is_repaired_and_round_trips(self):
+        masked, token_map = ENGINE.protect("{an8}Hello", "srt")
+        self.assertEqual(token_map.repairs[0].rule, "missing-ass-alignment-slash")
+        self.assertEqual(ENGINE.restore(masked.replace("Hello", "Merhaba"), token_map),
+                         r"{\an8}Merhaba")
+
+    def test_unclosed_ass_alignment_before_html_is_repaired(self):
+        source = r"{\an8<i>Hello</i>"
+        masked, token_map = ENGINE.protect(source, ".srt")
+        self.assertEqual(token_map.repairs[0].rule, "close-ass-before-inline-tag")
+        self.assertEqual(ENGINE.restore(masked.replace("Hello", "Merhaba"), token_map),
+                         r"{\an8}<i>Merhaba</i>")
+
+    def test_ass_extradata_id_and_alignment_are_masked_and_restored(self):
+        source = r"{=ID}{\an5}<i>Visible phrase</i>"
+        masked, token_map = ENGINE.protect(source, ".srt")
+        self.assertNotIn("{=ID}", masked)
+        self.assertNotIn(r"{\an5}", masked)
+        self.assertIn("Visible phrase", masked)
+        self.assertEqual(ENGINE.restore(masked.replace("Visible phrase", "Çevrilmiş ifade"),
+                                        token_map),
+                         r"{=ID}{\an5}<i>Çevrilmiş ifade</i>")
+        self.assertEqual(list(token_map), [f"⟪NX_{i:04d}⟫" for i in range(1, 3)])
+
+    def test_srt_timing_coordinates_and_html_entities_are_opaque(self):
+        source = ("1\n00:00:01,000 --> 00:00:02,000 X1:10 X2:20 Y1:30 Y2:40\n"
+                  "<font color=\"red\">Fish &amp; chips</font>\n")
+        masked, tokens = ENGINE.protect(source, "srt")
+        for opaque in ("00:00:01,000", "X1:10", "&amp;", '<font color="red">'):
+            self.assertNotIn(opaque, masked)
+        self.assertIn("Fish ", masked)
+        output = ENGINE.restore(masked.replace("Fish ", "Balık "), tokens)
+        self.assertIn("00:00:01,000 --> 00:00:02,000 X1:10 X2:20 Y1:30 Y2:40", output)
+        self.assertIn("Balık &amp; chips", output)
+        self.assertIn('</font>', output)
+
+    def test_webvtt_header_note_style_region_settings_and_voice_tags_are_preserved(self):
+        source = (
+            "WEBVTT\nLanguage: en\n\n"
+            "NOTE translator metadata\nDo not translate this note\n\n"
+            "STYLE\n::cue(.red) { color: red; }\n\n"
+            "REGION\nid: bottom\nwidth: 80%\n\n"
+            "cue-1\n00:01.000 --> 00:03.000 line:90% position:20% align:start\n"
+            "<v Ada><c.red>Hello</c></v>\n"
+        )
+        masked, tokens = ENGINE.protect(source, "vtt")
+        for opaque in ("WEBVTT", "NOTE translator metadata", "::cue(.red)",
+                       "id: bottom", "00:01.000", "line:90%", "<v Ada>", "<c.red>"):
+            self.assertNotIn(opaque, masked)
+        self.assertIn("Hello", masked)
+        output = ENGINE.restore(masked.replace("Hello", "Merhaba"), tokens)
+        self.assertIn("NOTE translator metadata\nDo not translate this note", output)
+        self.assertIn("00:01.000 --> 00:03.000 line:90% position:20% align:start", output)
+        self.assertIn("<v Ada><c.red>Merhaba</c></v>", output)
+
+    def test_multiline_ttml_tags_attributes_comments_and_entities_are_opaque(self):
+        source = (
+            '<?xml version="1.0"?>\n'
+            '<tt xmlns="http://www.w3.org/ns/ttml">\n'
+            '  <!-- header comment -->\n'
+            '  <body><div><p\n'
+            '    begin="00:00:01.000"\n'
+            '    end="00:00:02.000">Hello &amp; world</p></div></body>\n'
+            '</tt>'
+        )
+        masked, tokens = ENGINE.protect(source, ".ttml")
+        self.assertNotIn("<?xml", masked)
+        self.assertNotIn("begin=", masked)
+        self.assertNotIn("end=", masked)
+        self.assertNotIn("<!--", masked)
+        self.assertNotIn("&amp;", masked)
+        self.assertIn("Hello ", masked)
+        output = ENGINE.restore(masked.replace("Hello ", "Merhaba "), tokens)
+        self.assertIn('    begin="00:00:01.000"\n    end="00:00:02.000">', output)
+        self.assertIn("Merhaba &amp; world", output)
+
+    def test_bidi_zero_width_soft_hyphen_and_line_breaks_are_restored(self):
+        source = "Hello\u200f world\u202a!\u2069\u200b\u00ad\nnext"
+        masked, tokens = ENGINE.protect(source, ".srt")
+        for ch in ("\u200f", "\u202a", "\u2069", "\u200b", "\u00ad", "\n"):
+            self.assertNotIn(ch, masked)
+        output = ENGINE.restore(masked.replace("Hello", "Merhaba").replace("world", "dünya")
+                               .replace("next", "son"), tokens)
+        self.assertEqual(output, "Merhaba\u200f dünya\u202a!\u2069\u200b\u00ad\nson")
+
+    def test_ass_document_leaves_only_dialogue_text_unmasked(self):
+        source = (
+            "[Script Info]\nTitle: sample\n\n"
+            "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            r"Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\an8}<i>Hello</i>"
+            "\n"
+        )
+        masked, tokens = ENGINE.protect(source, ".ass")
+        self.assertNotIn("[Script Info]", masked)
+        self.assertNotIn("Dialogue:", masked)
+        self.assertNotIn(r"{\an8}", masked)
+        self.assertIn("Hello", masked)
+        output = ENGINE.restore(masked.replace("Hello", "Merhaba"), tokens)
+        self.assertIn(r"{\an8}<i>Merhaba</i>", output)
+        self.assertIn("Title: sample", output)
+
+    def test_microdvd_subviewer_lrc_and_sbv_controls_are_protected(self):
+        samples = (
+            ("{12}{24}{y:i}Hello|world", ".sub", ("{12}{24}", "{y:i}"), "Hello|world"),
+            ("[00:01:23.45][00:02:00.00]Hello", ".lrc",
+             ("[00:01:23.45]", "[00:02:00.00]"), "Hello"),
+            ("0:00:01.000,0:00:02.000\nHello", ".sbv",
+             ("0:00:01.000,0:00:02.000",), "Hello"),
+        )
+        for source, ext, opaque, dialogue in samples:
+            with self.subTest(ext=ext):
+                masked, token_map = ENGINE.protect(source, ext)
+                for syntax in opaque:
+                    self.assertNotIn(syntax, masked)
+                self.assertIn(dialogue, masked)
+                self.assertEqual(ENGINE.restore(masked, token_map), source)
+
+    def test_unsupported_binary_payload_formats_are_entirely_masked(self):
+        for ext in (".scc", ".stl", ".mks", ".zip"):
+            with self.subTest(ext=ext):
+                source = "Scenarist_SCC V1.0\n00:00:00;00 9420 94ae"
+                masked, token_map = ENGINE.protect(source, ext)
+                self.assertEqual(masked, "⟪NX_0001⟫")
+                self.assertEqual(ENGINE.restore(masked, token_map), source)
+
+    def test_malformed_markup_and_xml_dtd_fail_closed(self):
+        for source, ext in (("<i>unclosed", ".srt"), ("{unclosed", ".srt"),
+                            ('<!DOCTYPE tt [<!ENTITY x "y">]><tt/>', ".ttml")):
+            with self.subTest(ext=ext, source=source):
+                masked, token_map = ENGINE.protect(source, ext)
+                self.assertEqual(masked, "⟪NX_0001⟫")
+                self.assertEqual(ENGINE.restore(masked, token_map), source)
+
+    def test_lost_duplicated_invented_or_reordered_placeholders_fallback_to_source(self):
+        source = r"{=ID}{\an5}hello <i>world</i>"
+        masked, token_map = ENGINE.protect(source, ".srt")
+        cases = (
+            masked.replace("⟪NX_0001⟫", ""),
+            masked + "⟪NX_9999⟫",
+            masked.replace("⟪NX_0001⟫", "⟪NX_0001⟫⟪NX_0001⟫"),
+        )
+        reversed_tokens = "".join(reversed(self._markers(masked)))
+        cases += (reversed_tokens + "hello world",)
+        for changed in cases:
+            with self.subTest(changed=changed[:30]):
+                self.assertEqual(ENGINE.restore(changed, token_map), source)
+
+    @staticmethod
+    def _markers(text):
+        return ENGINE.TOKEN_RE.findall(text)
+
+    def test_empty_or_plain_text_uses_empty_token_map(self):
+        for source in ("", "Just dialogue text"):
+            with self.subTest(source=source):
+                masked, token_map = ENGINE.protect(source, ".srt")
+                self.assertEqual(masked, source)
+                self.assertEqual(dict(token_map), {})
+                self.assertEqual(ENGINE.restore(masked, token_map), source)
+
+    def test_unknown_extensions_are_rejected(self):
+        with self.assertRaises(SubtitleProtectionError):
+            ENGINE.protect("text", ".unknown")
+
+
+if __name__ == "__main__":
+    unittest.main()
