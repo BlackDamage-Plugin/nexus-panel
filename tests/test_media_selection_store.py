@@ -51,7 +51,9 @@ class MediaSelectionStoreTests(unittest.TestCase):
                 ],
                 "source": "AniList",
             }
-            items = build_selectable_items_from_metadata(meta, season=2, episode=21)
+            items = build_selectable_items_from_metadata(
+                meta, season=2, episode=21, fetch_extended_lore=False
+            )
             # Deselect one item to verify selective rendering
             for it in items:
                 if it["source_name"] == "Kirito":
