@@ -64,6 +64,28 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
         self.assertEqual(ENGINE.restore(masked.replace("Hello", "Merhaba"), token_map),
                          "<i>Merhaba</i>")
 
+    def test_empty_font_and_backslash_fansub_comments_are_opaque(self):
+        cases = (
+            (r"left {\fn} right", (r"{\fn}",)),
+            (r"left {\Yes?} right", (r"{\Yes?}",)),
+            (r"left {\For this one...} right", (r"{\For this one...}",)),
+        )
+        for source, syntax_fragments in cases:
+            with self.subTest(source=source):
+                masked, token_map = ENGINE.protect(source, ".srt")
+                for fragment in syntax_fragments:
+                    self.assertNotIn(fragment, masked)
+                self.assertIn("left", masked)
+                self.assertIn("right", masked)
+                self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
+        spaced_close = "left </ i> right"
+        masked, token_map = ENGINE.protect(spaced_close, ".srt")
+        self.assertNotIn("</ i>", masked)
+        self.assertIn("left", masked)
+        self.assertIn("right", masked)
+        self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
     def test_orphan_and_truncated_html_markup_is_masked_without_hiding_dialogue(self):
         cases = (
             ("sending droids.</i>", ("</i>",), "sending droids."),

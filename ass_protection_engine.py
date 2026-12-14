@@ -40,7 +40,9 @@ class ASSProtectionEngine:
     HEADER_KEY_RE = re.compile(r"^\s*(?:<b>Notice</b>|Original(?: OP)? Karaoke|Edited Timing|"
                                r"Manbearpig|Video Raw|Video Colorspace|Vid ep-16e)\s*:", re.I)
     HTML_TAG_RE = re.compile(
-        r"</?(?:b|i|u|s|font|br|span|ruby|rt|lyrics|sarcasm)(?:\s+[^<>]*)?/?>", re.I)
+        r"</\s*(?:b|i|u|s|font|br|span|ruby|rt|lyrics|sarcasm)(?:\s+[^<>]*)?/?>|"
+        r"<(?:b|i|u|s|font|br|span|ruby|rt|lyrics|sarcasm)(?:\s+[^<>]*)?/?>", re.I)
+    FANSUB_COMMENT_RE = re.compile(r"\\(?!N[A-Za-z])[A-Z][a-z]+(?:[?!]+|\s+[^{}]+)")
     HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
     ENCODED_HTML_COMMENT_RE = re.compile(r"&lt;!--.*?--&gt;", re.I | re.S)
     OPEN_HTML_COMMENT_RE = re.compile(r"<!--|&lt;!--", re.I)
@@ -209,6 +211,10 @@ class ASSProtectionEngine:
             if self.MICRODVD_TAG_RE.fullmatch(block):
                 self._add(spans, *match.span(), "ssa-microdvd-style-record", "legacy-style-directive")
                 continue
+            if self.FANSUB_COMMENT_RE.fullmatch(body):
+                self._add(spans, *match.span(), "ass-fansub-comment-block",
+                          "backslash-prefixed-editorial-comment")
+                continue
             controls = self._scan_override(body)
             if controls:
                 # Pure ASS override blocks become one reversible state boundary;
@@ -282,9 +288,9 @@ class ASSProtectionEngine:
                     continue
                 suffix = prefix[len(candidate):]
                 key_candidate = candidate.casefold()
-                if key_candidate == "r":
-                    valid = True  # a bare \\r resets to the current/default style.
-                elif key_candidate == "fn" or key_candidate in {"c", "1c", "2c", "3c", "4c", "alpha", "apha", "alph", "aa"}:
+                if key_candidate in {"fn", "r"}:
+                    valid = True  # bare \\fn/\\r atoms are malformed/reset controls to preserve.
+                elif key_candidate in {"c", "1c", "2c", "3c", "4c", "alpha", "apha", "alph", "aa"}:
                     valid = bool(suffix)  # family names / channel values are variable length.
                 elif key_candidate in {item.casefold() for item in self.VENDOR_TAGS}:
                     valid = bool(re.match(r"(?:[+-]?\d|[A-Za-z][A-Za-z0-9_-]*|&|\(|$)", suffix))

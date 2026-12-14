@@ -112,6 +112,8 @@ class UniversalSubtitleProtectionEngine:
         r"an[1-9]|(?:b|i|u|s)-?\d+|(?:fs|fscx|fscy|fsp|bord|shad|blur|be|frx|fry|frz|fax|fay|p)[+-]?\d+(?:\.\d+)?|"
         r"(?:pos|move|org|clip|iclip|fad|fade|t)\([^()\r\n]*(?:\)|$)|"
         r"(?:k|K|kf|ko|kt)\d+|(?:fn|r)[A-Za-z0-9 _-]+|q[0-3])", re.I)
+    ASS_EMPTY_FN_RE = re.compile(r"\\fn$", re.I)
+    FANSUB_COMMENT_RE = re.compile(r"\\(?!N[A-Za-z])[A-Z][a-z]+(?:[?!]+|\s+[^{}]+)")
     UNKNOWN_ASS_COMMAND_RE = re.compile(
         r"\\(?!(?:N|n|h)(?![A-Za-z0-9]))[A-Za-z][A-Za-z0-9]*"
         r"\([^()\r\n]*(?:\)|$)")
@@ -467,6 +469,8 @@ class UniversalSubtitleProtectionEngine:
                     r"\h": "ass-nonbreaking-space"}[raw]
         if raw in ("{", "}"):
             return "ass-malformed-override-delimiter"
+        if raw.startswith("{") and raw.endswith("}") and self.FANSUB_COMMENT_RE.fullmatch(raw[1:-1]):
+            return "ass-fansub-comment-block"
         if (self.ASS_COMMAND_RE.fullmatch(raw) or self.ASS_VENDOR_COMMAND_RE.fullmatch(raw)
                 or self.ASS_MALFORMED_COMMAND_RE.fullmatch(raw)
                 or self.ASS_PARTIAL_KNOWN_RE.fullmatch(raw)
@@ -808,10 +812,14 @@ class UniversalSubtitleProtectionEngine:
         """Protect ASS override syntax without hiding prose in damaged braces."""
         for match in self.CURLY_RE.finditer(text):
             body = match.group()[1:-1]
+            if self.FANSUB_COMMENT_RE.fullmatch(body):
+                spans.append(match.span())
+                continue
             # Most ASS override blocks contain one standard tag. This exact
             # fast path preserves the same atomic boundary without building
             # seven temporary match lists for every karaoke syllable.
             if (self.ASS_COMMAND_RE.fullmatch(body)
+                    or self.ASS_EMPTY_FN_RE.fullmatch(body)
                     or self.ASS_ESCAPE_RE.fullmatch(body)
                     or self.ASS_VENDOR_COMMAND_RE.fullmatch(body)
                     or self.ASS_MALFORMED_COMMAND_RE.fullmatch(body)
@@ -829,7 +837,7 @@ class UniversalSubtitleProtectionEngine:
                 continue
 
             local: list[tuple[int, int]] = []
-            for pattern in (self.ASS_ESCAPE_RE, self.ASS_COMMAND_RE,
+            for pattern in (self.ASS_ESCAPE_RE, self.ASS_COMMAND_RE, self.ASS_EMPTY_FN_RE,
                             self.ASS_VENDOR_COMMAND_RE, self.ASS_MALFORMED_COMMAND_RE,
                             self.ASS_PARTIAL_KNOWN_RE, self.ASS_PARTIAL_COLOR_RE,
                             self.UNKNOWN_ASS_COMMAND_RE):
@@ -903,7 +911,7 @@ class UniversalSubtitleProtectionEngine:
             dangling_scan_end = line_end
             body = text[index + 1:line_end]
             local: list[tuple[int, int]] = []
-            for pattern in (self.ASS_ESCAPE_RE, self.ASS_COMMAND_RE,
+            for pattern in (self.ASS_ESCAPE_RE, self.ASS_COMMAND_RE, self.ASS_EMPTY_FN_RE,
                             self.ASS_VENDOR_COMMAND_RE, self.ASS_MALFORMED_COMMAND_RE,
                             self.ASS_PARTIAL_KNOWN_RE, self.ASS_PARTIAL_COLOR_RE,
                             self.UNKNOWN_ASS_COMMAND_RE):

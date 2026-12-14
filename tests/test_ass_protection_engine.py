@@ -68,6 +68,23 @@ class ASSProtectionEngineTests(unittest.TestCase):
                             (family, families, token_map.mechanic_details))
         self.assertEqual(restore(masked, token_map), source)
 
+    def test_empty_font_tag_spaced_html_close_and_fansub_comments_are_protected(self):
+        cases = (
+            (r"visible {\fn} text", "ass-font-family", r"{\fn}"),
+            ("visible </ i> text", "ass-inline-markup-boundary", "</ i>"),
+            (r"visible {\Yes?} text", "ass-fansub-comment-block", r"{\Yes?}"),
+            (r"visible {\For this one...} text", "ass-fansub-comment-block",
+             r"{\For this one...}"),
+        )
+        for source, expected_family, syntax in cases:
+            with self.subTest(syntax=syntax):
+                masked, token_map = protect(source, ".ass")
+                self.assertNotIn(syntax, masked)
+                self.assertIn("visible", masked)
+                self.assertIn("text", masked)
+                self.assertIn(expected_family, mechanic_labels(token_map))
+                self.assertEqual(restore(masked, token_map), source)
+
     def test_bare_style_reset_extradata_and_short_tag_are_protected(self):
         cases = (
             (r"spoken {\r} words", "ass-style-reset", r"{\r}"),
