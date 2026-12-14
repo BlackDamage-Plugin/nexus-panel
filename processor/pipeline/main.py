@@ -653,58 +653,15 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     "_pysubs2_ev": _ev_item.get('_ev'),
                 })
                 continue
-            # is_fx_line: Gercek ASS scroll/banner mi yoksa fansub editor notu mu?
-            # CrappySubs gibi gruplar effect alanini '[term fix]', '[fix]' seklinde
-            # editor notu olarak kullanir -- bunlar SCROLL/BANNER degil, ATLANMAMALI.
-            # NOT: _EDIT_NOTE_RE module seviyesinde tanimlanmis (asagida / yukarda)
-            _is_editor_note = bool(_EDIT_NOTE_RE_FX.match(effect_field.strip())) if effect_field else False
-            is_fx_line = (
-                effect_field != "" and
-                effect_field.lower() != "none" and
-                not _is_editor_note
-            )
-            
-            # Ağır animasyon: aşırı tag/text oranı.
-            # [FIX] \clip(m ...)/\iclip(m ...) vektör maskeleri binlerce karakter
-            # tutabilir ama arkasındaki cümle tamamen normal insan metnidir
-            # (örn. OP/ED/Signs katmanları). Clip maskelerini oran hesabından çıkar
-            # ve 4+ harfli gerçek metin içeren satırları ASLA is_tag_heavy_fx diye atlama!
-            _tags_no_clip = [re.sub(r'\\i?clip\([^)]*\)', '', tag, flags=re.IGNORECASE) for tag in tags_list]
-            tag_char_count = sum(len(tag) for tag in _tags_no_clip)
-            _vis_clean_str = re.sub(r'__(?:T\d+|NL|SL|HS)__', '', cleaned_content).strip()
-            text_char_count = len(_vis_clean_str)
-            _vis_alpha_count = sum(1 for _ch in _vis_clean_str if _ch.isalpha())
-            is_tag_heavy_fx = (
-                text_char_count > 0
-                and _vis_alpha_count < 4
-                and (tag_char_count / text_char_count) > 12.0
-            )
-            # FIX7: Editor notu ([term fix] vb.) ise tag-heavy bypass
-            if _is_editor_note and is_tag_heavy_fx:
-                is_tag_heavy_fx = False  # Editor notu = çevrilebilir
-            # FIX2: Signs stilinde gercek metin (>=8 char) varsa tag-heavy bypass
-            # is_signs_style: style adi 'sign' ile basliyor veya iceriyor
-            is_signs_style = (
-                style_name.lower().startswith('sign')
-                or 'sign' in style_name.lower()
-            )
-            if is_signs_style and text_char_count >= 8 and is_tag_heavy_fx:
-                is_tag_heavy_fx = False  # Signs + metin = cevirile
-
-
-            # Per-hecel/per-karakter karaoke tespiti
-            # Per-char:    __T0__O__T1__r__T2__i__   → ph ≈ char  (oran ~1.0)
-            # Per-syllable: __T0__Wa__T1__ta__T2__shi → ph ≈ char/3 (oran ~0.33)
-            # Normal diyalog: __T0__Full sentence      → ph << char
-            # Oran eşiği: 1/3 → per-syllable karaoke yakalanır, normal dialog yakalanmaz.
-            _ph_count = len(re.findall(r'__T\d+__', cleaned_content))
-            # __NL__/__SL__/__HS__ da placeholder; bunları da çıkar ki gerçek char sayılsın
-            _actual_chars = len(re.sub(r'__(?:T\d+|NL|SL|HS)__|\s', '', cleaned_content))
-            is_per_char_karaoke = (
-                _ph_count >= 2 and
-                _actual_chars >= 4 and              # En az 4 gerçek karakter
-                _ph_count >= (_actual_chars / 3)    # 1 tag / 3 char → per-syllable eşiği
-            )
+            # ── YENİ MİMARİ: 299K Koruma Motoru + 3 Özel ASS Motoru BİRİNCİL OTORİTEDİR ──
+            # Eski kaba is_fx_line / is_tag_heavy_fx / has_hard_animation / is_per_char_karaoke
+            # blokları KALDIRILDI: \clip(m ...), \iclip(m ...), \t(), \move(), harf-gradient
+            # (\c&H/\frz) ve karaoke satırları doğrudan subtitle_safety + 3 Özel ASS Motoru
+            # tarafından güvenle korunur, dedup yapılır ve çevrilir.
+            # Burada YALNIZCA saf vektör çizim (\p1..9), telif bildirimi ve saf m/l/b koordinatı elenir.
+            is_fx_line = False
+            is_tag_heavy_fx = False
+            is_per_char_karaoke = False
 
             # [COPYRIGHT-SKIP] Telif hakki bildirimi mi? Hicbir zaman cevirmek zorunda degiliz.
             if not is_junk:
@@ -724,18 +681,18 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             vector_pattern = r'\b[mlb]\s+[\d\s.-]+'
             vector_matches = list(re.finditer(vector_pattern, cleaned_content))
             vector_len = sum(len(m.group(0)) for m in vector_matches)
-            
-            # 2. Check Ratio (Is it MOSTLY vector code?) or has drawing tag / FX
-            if has_drawing_tag or is_fx_line or is_tag_heavy_fx or has_hard_animation or is_per_char_karaoke:
-                 is_junk = True
-                 _fn = process_and_replace_subtitle
-                 _fx_key = "FX_ANY"  # Tüm FX türleri tek key altında → sadece 1 mesaj
-                 _fx_seen = getattr(_fn, '_skip_seen', set())
-                 if _fx_key not in _fx_seen:
-                     _fx_seen.add(_fx_key)
-                     print(f"[Skip] FX/karaoke satiri atlaniyor (fx={is_fx_line} draw={has_drawing_tag} anim={has_hard_animation}) -- tekrarlar bastirildi")
-                 _fn._skip_seen = _fx_seen
-                 
+
+            # 2. Yalnızca saf çizim (\p1..9) veya >%60 vektör koordinatı ise atla
+            if has_drawing_tag:
+                is_junk = True
+                _fn = process_and_replace_subtitle
+                _fx_key = "FX_DRAW"
+                _fx_seen = getattr(_fn, '_skip_seen', set())
+                if _fx_key not in _fx_seen:
+                    _fx_seen.add(_fx_key)
+                    print("[Skip] Saf vektor cizim (\\p1..9) satiri atlaniyor -- tekrarlar bastirildi")
+                _fn._skip_seen = _fx_seen
+
             elif vector_len > 0:
                 if (vector_len / len(cleaned_content)) > 0.6: # Strict > 60% is Junk
                     is_junk = True

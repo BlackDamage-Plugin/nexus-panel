@@ -1191,7 +1191,7 @@ def build_translate():
 
         # ── 7. CANLI LOG ──────────────────────────────────────────────────────────
         import html as _html_mod, json as _json_mod
-        _existing = state.get("log_lines", [])
+        _existing = state.get("terminal_lines") or state.get("log_lines", [])
         _init_text = "\n".join(_existing[-2000:]) if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]"
         _init_html = _html_mod.escape(_init_text)
 
@@ -1223,11 +1223,17 @@ def build_translate():
             def push(self, msg):
                 _m = _worker_output_for_display(msg) if msg is not None else ""
                 if _m:
-                    ll = state.setdefault("log_lines", [])
-                    ll.append(_m)
-                    if len(ll) > 5000: del ll[:len(ll)-5000]
+                    tl = state.setdefault("terminal_lines", [])
+                    tl.append(_m)
+                    if len(tl) > 5000: del tl[:len(tl)-5000]
+                    _pub = public_page_status_line(msg)
+                    if _pub:
+                        ll = state.setdefault("log_lines", [])
+                        ll.append(_pub)
+                        if len(ll) > 800: del ll[:len(ll)-800]
                     ui.run_javascript(f"if(window.nxLogPush) window.nxLogPush({_json_mod.dumps(_m)})")
             def clear(self):
+                state["terminal_lines"] = []
                 state["log_lines"] = []
                 ui.run_javascript("(function(){var p=document.getElementById('nx-log-pre');if(p)p.textContent='';})();")
         log_el = _LogProxy()
@@ -1283,20 +1289,24 @@ def build_translate():
                             raw[0] == "worker_raw"):
                         shown = _worker_output_for_display(raw[1])
                         display_batch.append(shown)
-                        batch.append(shown)
                         continue
                     line = _worker_output_for_display(raw) if raw is not None else ""
                     if line:
-                        batch.append(line)
                         display_batch.append(line)
+                    pub_line = public_page_status_line(raw)
+                    if pub_line:
+                        batch.append(pub_line)
             except Exception: pass
             if display_batch:
+                tl = state.setdefault("terminal_lines", [])
+                tl.extend(display_batch)
+                if len(tl) > 5000: del tl[:len(tl)-5000]
                 ui.run_javascript(
                     f"if(window.nxLogPush) window.nxLogPush({_j.dumps(chr(10).join(display_batch))})")
             if batch:
                 ll = state.setdefault("log_lines", [])
                 ll.extend(batch)
-                if len(ll) > 5000: del ll[:len(ll)-5000]
+                if len(ll) > 800: del ll[:len(ll)-800]
 
                 # ── Ses tetikleyici — log pattern → NexusSound ──────────────
                 _sound_js = None
