@@ -627,6 +627,8 @@ button,input,select,textarea{transition:all 0.22s cubic-bezier(.4,0,.2,1) !impor
 header.q-header{display:none !important}
 .q-page{padding:0 !important}
 .q-card{background:transparent !important;box-shadow:none !important}
+.q-dialog .q-card{background:#0f1224 !important;box-shadow:0 24px 72px rgba(0,0,0,0.92) !important;border:1px solid rgba(124,58,237,0.45) !important;opacity:1 !important}
+.q-dialog__backdrop{background:rgba(4,6,14,0.78) !important;backdrop-filter:blur(6px) !important}
 body>.q-page-container{background:var(--bg) !important}
 
 /* ── Quasar Input / Select — TAM İNTERAKTİF (seçilebilir, yazılabilir) ── */
