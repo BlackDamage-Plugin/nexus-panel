@@ -890,6 +890,8 @@ _MICRODVD_LETTERS = frozenset("yYcCfFsSPoH")
 _ARG_TOKEN = re.compile(
     r"(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)|&[0-9A-Fa-f]{1,8}&?|&[A-Za-z]{1,4}[0-9A-Fa-f]*&?)")
 _ENTITY_RE = re.compile(r"&(?:#[xX][0-9A-Fa-f]+|#\d+|[A-Za-z][A-Za-z0-9]*);")
+# A control inside a literal brace group: `\uXXXX`, `\N`, `\h`, `\ì…`.
+_LITERAL_ESCAPE_RE = re.compile(r"\\u[0-9A-Fa-f]{4}|\\[A-Za-z]+|\\[^\\]|\\$")
 # ASS colour token: `&HBBGGRR&` (also the alpha form `&H80&`).
 _COLOUR_RE = re.compile(r"^&[hH][0-9A-Fa-f]{1,8}&?$")
 _ALPHA_RE = re.compile(r"^&[hH][0-9A-Fa-f]{1,2}&?$")
@@ -1011,7 +1013,11 @@ def _parse_inner(inner: str):
             # `\(P)`) is not a valid ASS control, but leaving the payload
             # behind would leak `&H...&`/parenthesis text into the translation.
             # Treat the whole remainder as one opaque, unverified control.
-            if index + 1 < len(inner) and not inner[index + 1].isalnum():
+            if index + 1 < len(inner) and not (inner[index + 1].isascii()
+                                                and inner[index + 1].isalnum()):
+                # A backslash before a non-ASCII letter (`\с&H…`, `\ì…`) or a
+                # punctuation mark is still a control-shaped token; leaving the
+                # tail as literal text would leak it (and drop the braces).
                 raw = inner[index:]
                 name = inner[index + 1]
                 cursor = len(inner)
@@ -1035,6 +1041,11 @@ def _parse_inner(inner: str):
         hexarg = name in _HEX_ARG or name.lower() in _HEX_ARG
         style = name.lower() in _STYLE_ARG
         paren = name in _PAREN_ARG or name.lower() in _PAREN_ARG
+        if not paren and numeric and cursor < len(inner) and inner[cursor] == "(":
+            # SSA-style parenthesised numeric arguments (`\frz(45)`,
+            # `\bord(3)`, `\K(60)`): a numeric control followed directly by
+            # `(` uses the parenthesised form, never dialogue.
+            paren = True
         arg = ""
         paren_close = _balanced_paren(inner, cursor) if paren else None
         if name in _REST_OF_BLOCK or name.lower() in _REST_OF_BLOCK:
@@ -1260,6 +1271,13 @@ def _looks_like_drawing_payload(run: str) -> bool:
 
 _MARKUP_ATTR_RE = re.compile(
     r"""([A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""")
+# A valueless attribute (`<Burst Link>`, `<big font>`, `<silver ARGS>`): HTML
+# permits boolean attributes, and the Accel World/Psycho-Pass payloads use the
+# two-word form as markup.  The bare word is only read *after* a tag name, so
+# a comparison such as `a < b and c > d` never becomes one tag here (the `<`
+# is followed by a space, which `_parse_markup` rejects); the stray path still
+# masks the leading `< b` fragment.
+_MARKUP_BARE_ATTR_RE = re.compile(r"([A-Za-z_:][A-Za-z0-9_.:-]*)")
 _MARKUP_VOID = frozenset({"br", "hr", "img", "input", "meta", "link", "wbr"})
 _MARKUP_BLOCK = frozenset({"script", "style"})
 _MARKUP_SEPARATOR = frozenset({"br"})
@@ -1343,7 +1361,12 @@ def _parse_markup(text: str, start: int) -> Optional[_Markup]:
                 attr.group(3) if attr.group(3) is not None else attr.group(4))
             cursor = attr.end()
             continue
-        # A bare attribute or a stray character: keep the tag opaque.
+        bare = _MARKUP_BARE_ATTR_RE.match(text, cursor)
+        if bare is not None:
+            attrs.setdefault(bare.group(1).lower(), None)
+            cursor = bare.end()
+            continue
+        # A stray character: keep the tag opaque.
         return None
     return None
 
@@ -2101,9 +2124,20 @@ class AssProtectionEngine:
                         index = block.end + 1
                         continue
                     if block.inner:
-                        segments.append(Segment("text", block.inner, index + 1, block.end,
-                                                note="literal brace group"))
-                        drawing["text_outside"] += 1
+                        if "\\" in block.inner:
+                            # A literal brace group that still carries a control
+                            # keeps its braces and masks each escape individually,
+                            # so `{\u3000}`/`{?…\N…}` neither leaks the backslash
+                            # nor loses the translatable words around it.
+                            self._literal_escape_segments(segments, text, index, block.end + 1)
+                        else:
+                            # Keep the braces: dropping them would change the cue
+                            # (`{literal}` -> `literal`), and the braces are part
+                            # of the payload a provider sees.
+                            segments.append(Segment("text", text[index:block.end + 1],
+                                                    index, block.end + 1,
+                                                    note="literal brace group"))
+                            drawing["text_outside"] += 1
                     index = block.end + 1
                     continue
                 if action == SKIP_NON_TRANSLATABLE:
@@ -2167,15 +2201,24 @@ class AssProtectionEngine:
                                  if piece[0] == "tag"]
                 for position, piece in enumerate(pieces):
                     if piece[0] == "text":
+                        if position == 0:
+                            # The opening brace rides on the leading tag group
+                            # when that group comes first; when the block opens
+                            # with text it has to become its own placeholder.
+                            segments.append(Segment("opaque", "{", index, index + 1,
+                                                    action=PROTECT_PLACEHOLDER, family="other",
+                                                    note="opening brace of mixed override block"))
                         segments.append(Segment("text", piece[1], index + 1 + piece[2],
                                                 index + 1 + piece[3]))
                         continue
-                    leading = "{" if position == tag_positions[0] else ""
+                    leading = "{" if position == 0 else ""
                     trailing = ("}" if position == tag_positions[-1] and len(tag_positions) > 1
-                                else "")
+                                and pieces[-1][0] == "tag" else "")
                     self._append_tag_group(segments, block, index, piece[1], action,
                                            leading=leading, trailing=trailing)
-                if len(tag_positions) == 1:
+                if pieces[-1][0] == "text" or len(tag_positions) == 1:
+                    # A closing brace that cannot ride on a tag group becomes its
+                    # own placeholder.
                     segments.append(Segment("opaque", "}", block.end, block.end + 1,
                                             action=PROTECT_PLACEHOLDER, family="other",
                                             note="closing brace of mixed override block"))
@@ -2309,7 +2352,19 @@ class AssProtectionEngine:
                                     warnings.append(Warning("E38", f"unverified markup tag <{markup_tag.name}>", index))
                                 markup_stack.append(markup_tag.name.lower())
                         else:
-                            if not markup_stack or markup_stack[-1] != markup_tag.name.lower():
+                            if not markup_stack:
+                                # A closing tag with no opener (`</b>Hello`,
+                                # `</ u>.`) is a stray fragment, not a reason to
+                                # discard the whole cue: mask it and let the rest
+                                # translate.
+                                warnings.append(Warning("E39", "stray closing markup tag", index))
+                                segments.append(Segment("opaque", markup_tag.raw, index, end,
+                                                        action=PROTECT_PLACEHOLDER,
+                                                        family="markup", note="stray closing markup"))
+                                markup.append(markup_tag)
+                                index = end
+                                continue
+                            if markup_stack[-1] != markup_tag.name.lower():
                                 warnings.append(Warning("E39", "mismatched markup nesting", index))
                                 return _Scan(segments, tuple(tags), tuple(blocks), breaks, tuple(bidi),
                                              ruby_spans, ruby_mode, drawing, controls, tuple(markup),
@@ -2419,6 +2474,30 @@ class AssProtectionEngine:
         masker = _Masker(_next_token_index(source), self.max_tokens)
         masked, runs = _mask_segments(segments, masker, self)
         return masked, masker.map, runs
+
+    @staticmethod
+    def _literal_escape_segments(segments, text: str, start: int, end: int) -> None:
+        """Mask the unbraced controls inside a literal brace group.
+
+        ``{（ダイ）勝てる！\\u3000なぜだか\\N…}`` keeps its braces and its words;
+        only the control-shaped pieces become placeholders.
+        """
+        segments.append(Segment("text", "{", start, start + 1, note="literal brace group"))
+        cursor = start + 1
+        for match in _LITERAL_ESCAPE_RE.finditer(text, start + 1, end - 1):
+            if match.start() > cursor:
+                segments.append(Segment("text", text[cursor:match.start()], cursor, match.start()))
+            raw = match.group(0)
+            name = raw[1:]
+            if name[:1] in {"u", "U"} and len(name) > 1:
+                name = "u"
+            segments.append(Segment("opaque", raw, match.start(), match.end(),
+                                    action=PROTECT_PLACEHOLDER,
+                                    family=family_for(name), note="unbraced escape"))
+            cursor = match.end()
+        if end - 1 > cursor:
+            segments.append(Segment("text", text[cursor:end - 1], cursor, end - 1))
+        segments.append(Segment("text", "}", end - 1, end, note="literal brace group"))
 
     # -- repair -------------------------------------------------------------
     def _repair(self, text: str):

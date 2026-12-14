@@ -1171,5 +1171,121 @@ class DocumentModeTests(unittest.TestCase):
             restore(translated, result.tokens)
 
 
+class V5DeltaRegressionTests(unittest.TestCase):
+    """Wave 19 shapes: SSA parenthesised arguments, valueless HTML attributes,
+    stray closing tags, literal brace groups and non-ASCII control names."""
+
+    def test_ssa_parenthesised_numeric_arguments(self):
+        for cue in (r"{\frz(45)}Text", r"{\bord(3)}Text", r"{\blur(2)}Text",
+                    r"{\K(60)}Text", r"{\kf(30)}Text", r"{\fscx(100)}Text",
+                    r"{\alpha(80)}Text", r"{\1c(0000FF)}Text"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertEqual(result.masked, "\u27eaNX_0001\u27ebText", cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_html_tag_with_valueless_attribute(self):
+        for cue in ("<Burst Link>Hello", "<big font>Hi", "<silver Crow>",
+                    "<CALL ME BABY>", "<kinomania ARGS>Text"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("<", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_html_tag_with_named_attribute(self):
+        result = analyse('<font colo=orange>Hello</font>')
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebHello\u27eaNX_0002\u27eb")
+        self.assertEqual(roundtrip(result), '<font colo=orange>Hello</font>')
+
+    def test_bracketed_dialogue_is_not_a_tag(self):
+        # A `<` followed by a digit or a dash is dialogue punctuation, not markup.
+        for cue in ("<17 Yaşında Erkek>", "<1.2.3！>", "<-互相校对->", "<D.D.D>",
+                    "<3 hearts>", "5 < 3 and 7 > 2"):
+            result = analyse(cue)
+            self.assertEqual(result.masked, cue, cue)
+
+    def test_stray_closing_tag_is_masked_not_rejected(self):
+        for cue in ("</b>Hello", "Hello</b>", "</u>"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("</", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+        result = analyse("</b>Hello")
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebHello")
+
+    def test_mismatched_nesting_still_rejected(self):
+        result = analyse("<i>Hello</b>")
+        self.assertTrue(result.skipped)
+        self.assertEqual(result.reason, "markup-nesting")
+
+    def test_literal_brace_group_keeps_its_braces(self):
+        for cue in ("{literal}", "{?text}", "{song title}"):
+            result = analyse(cue)
+            self.assertEqual(result.masked, cue, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_literal_group_masks_escapes_individually(self):
+        cue = r"{（ダイ）勝てる！\u3000なぜだか\Nこいつ}"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertNotIn("\\", result.masked)
+        # The words around the controls stay translatable.
+        self.assertIn("なぜだか", result.masked)
+        self.assertIn("こいつ", result.masked)
+        self.assertEqual(result.masked.count("\u27ea"), 4)
+
+    def test_non_ascii_control_name_is_opaque(self):
+        for cue in ("{с&H00333333}", "{îîë}"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("\\", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_microdvd_tag_in_ssa(self):
+        result = analyse("{y:i}Hello", ".ssa")
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebHello")
+        self.assertEqual(roundtrip(result), "{y:i}Hello")
+
+    def test_v5_override_shapes_round_trip(self):
+        cues = [
+            r"{\1cH&0000FB}Text", r"{\alpha&HAA&}Text", r"{\1c&H&0020ff}Text",
+            r"{\3cD99437}Text", r"{\move(540,-150,540,050[,0,3000])}Text",
+            r"{\1c52A74D}Text", r"{\1c508EE1}Text", r"{\1cAE7660}Text",
+            r"{\3a&FFF&}Text", r"{\2c&88643E&}Text", r"{\1c&0000E0&}Text",
+            r"{\spec0}Text", r"{\c&E51E3FE&}Text",
+            r"{\1vc(46A8E0,46A8E0,0700BC,0700BC)}Text",
+            r"{\1cHC5FCF3}Text", r"{\3c&FF0000&}Text", r"{\1c&Hffffff&}Text",
+            r"{\alpha&HFF&}Text", r"{\1aHff&}Text", r"{\3c7859BC}Text",
+            r"{\1c00003B}Text", r"{\1vc(&H56CE40&,&H000000&)}Text",
+            r"{\boed0}Text", r"{\bordX}Text", r"{\alphaab}Text",
+            r"{\move(10,376.10,389,0,150)}Text", r"{\fad(t1,t2)}Text",
+            r"{\fscxy70}Text", r"{\fsc(100,100)}Text",
+        ]
+        for cue in cues:
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("\\", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue, cue)
+
+    def test_bracketed_parenthesis_is_absorbed(self):
+        result = analyse(r"{\fad（300,300）}Text")
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebText")
+        self.assertEqual(roundtrip(result), r"{\fad（300,300）}Text")
+
+    def test_document_header_and_section_lines_stay_opaque(self):
+        document = ("[Script Info]\n"
+                    "For\u00e8m\u00e6t: Font\u00e6\u00f0\u00e5\u00e6\u00e6\u00e9,\n"
+                    "Resync Info: [{'delta': 0:00.000}]\n"
+                    "[Custom Info]\n"
+                    "[Events]\n"
+                    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+                    "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\i1}Merhaba{\\i0}\n")
+        result = analyse(document, ".ass")
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), document)
+        self.assertNotIn("For\u00e8m", result.masked)
+
+
 if __name__ == "__main__":
     unittest.main()
