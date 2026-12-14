@@ -160,7 +160,13 @@ its own validation:
 ``[Aegisub Project Garbage]``, ``[Script Info]``, ``[Events]``)
     These are document-level, not cue-level.  :func:`is_metadata_line` and
     :func:`partition_document` classify them so a caller never routes a header
-    or a comment line through the cue engine.
+    or a comment line through the cue engine.  :func:`protect` and
+    :meth:`AssProtectionEngine.analyze` also recognise a whole file (or a single
+    ``Dialogue:`` line): each payload is masked with the ordinary cue mechanics
+    while section headers, ``Format:`` rows, ``Comment:`` lines and event
+    prefixes become opaque placeholders, so a provider cannot translate the
+    timestamps or the ``Dialogue:`` key.  :func:`restore` accepts the line breaks
+    that come back from a translated document.
 
 Placeholder grammar
 -------------------
@@ -998,8 +1004,16 @@ def _parse_inner(inner: str):
         arg = ""
         paren_close = _balanced_paren(inner, cursor) if paren else None
         if name in _REST_OF_BLOCK or name.lower() in _REST_OF_BLOCK:
-            arg = inner[cursor:]
-            cursor = len(inner)
+            # ``\\r``/``\\fn`` own the rest of the block only until a following
+            # control starts; ``{\\r\\fscy50...}`` is a reset plus switches,
+            # not one giant font name.
+            tail = inner.find("\\", cursor)
+            if tail != -1 and tail + 1 < len(inner) and inner[tail + 1].isalnum():
+                arg = inner[cursor:tail]
+                cursor = tail
+            else:
+                arg = inner[cursor:]
+                cursor = len(inner)
         elif paren_close is not None:
             arg = inner[cursor:paren_close + 1]
             cursor = paren_close + 1
@@ -1567,10 +1581,12 @@ class _Masker:
     def new(self, value: str, *, action: str, code: Optional[str], family: Optional[str],
             role: Optional[str], groups, note: str, extra, start: int, end: int):
         key = (value, action, family or "other", code, role, tuple(groups or ()), note)
-        if key in self.cache:
-            entry = self.cache[key]
-            entry["uses"] = entry.get("uses", 1) + 1
-            return entry["token"], entry
+        cached = self.cache.get(key)
+        if cached is not None and len(cached.get("parts", ())) == 1:
+            # A span that was extended by merging carries position-dependent
+            # content, so it can never be shared with a later identical span.
+            cached["uses"] = cached.get("uses", 1) + 1
+            return cached["token"], cached
         if len(self.map) >= self.limit:
             raise ProtectionError("cue contains more protected spans than the token budget")
         token = f"{TOKEN_OPEN}{TOKEN_LABEL}_{self.next_index:04d}{TOKEN_CLOSE}"
@@ -1678,6 +1694,8 @@ class AssProtectionEngine:
         dialect = _dialect(ext)
         if not isinstance(text, str):
             raise TypeError("cue payload must be str")
+        if self._looks_like_document(text):
+            return self._analyze_document(text, dialect)
         if len(text) > MAX_CUE_CHARS:
             return self._skipped(text, "cue-too-long", (), ())
         repaired, repairs = self._repair(text) if self.apply_repairs else (text, ())
@@ -1705,6 +1723,85 @@ class AssProtectionEngine:
         repaired, repairs = self._repair(text)
         return repaired, repairs
 
+    # -- document handling --------------------------------------------------
+
+    def _looks_like_document(self, text: str) -> bool:
+        """True for a subtitle document (or a single event line), not a bare
+        cue payload."""
+        lines = text.splitlines()
+        if len(lines) >= _DOCUMENT_MIN_LINES:
+            return (any(_DOCUMENT_SECTION_RE.match(line) for line in lines)
+                    or any(_DOCUMENT_CUE_RE.match(line) for line in lines))
+        if len(lines) == 1 and _DOCUMENT_CUE_RE.match(lines[0]):
+            return _payload_offset(lines[0]) is not None
+        return False
+
+    def _analyze_document(self, text: str, dialect: dict) -> ProtectionResult:
+        """Mask every cue payload while keeping headers, prefixes and metadata
+        opaque, so a whole ``.ass``/``.ssa`` file can be protected in one call."""
+        lines = text.splitlines(keepends=True)
+        segments = []
+        warnings = []
+        cue_lines = 0
+        cursor = 0
+        for line in lines:
+            start = cursor
+            end = cursor + len(line)
+            body = line.rstrip("\r\n")
+            trailing = line[len(body):]
+            lead = len(body) - len(body.lstrip())
+            stripped = body[lead:]
+            if _DOCUMENT_CUE_RE.match(stripped):
+                cue_lines += 1
+                payload_start = _payload_offset(stripped)
+                if payload_start is None:
+                    segments.append(Segment("opaque", line, start, end,
+                                            action=SKIP_NON_TRANSLATABLE, family="document",
+                                            note="malformed event line"))
+                else:
+                    prefix = stripped[:payload_start]
+                    payload = stripped[payload_start:]
+                    segments.append(Segment("opaque", prefix, start + lead, start + lead + len(prefix),
+                                            action=SKIP_NON_TRANSLATABLE, family="document",
+                                            note="event prefix"))
+                    sub = self._scan(payload, dialect)
+                    if sub.skip_reason:
+                        segments.append(Segment("opaque", payload, start + lead + len(prefix),
+                                                start + lead + len(stripped), action=SKIP_NON_TRANSLATABLE,
+                                                family="document", note="skipped cue payload"))
+                        warnings.extend(sub.warnings)
+                    else:
+                        shift = start + lead + len(prefix)
+                        for segment in sub.segments:
+                            segments.append(Segment(
+                                segment.kind, segment.value, shift + segment.start, shift + segment.end,
+                                code=segment.code, action=segment.action, family=segment.family,
+                                role=segment.role, groups=segment.groups, note=segment.note,
+                                extra=segment.extra))
+                        warnings.extend(sub.warnings)
+                    if trailing:
+                        segments.append(Segment("opaque", trailing, start + len(body),
+                                                end, action=SKIP_NON_TRANSLATABLE,
+                                                family="document", note="line ending"))
+            else:
+                segments.append(Segment("opaque", line, start, end,
+                                        action=SKIP_NON_TRANSLATABLE, family="document",
+                                        note="metadata or blank line"))
+            cursor = end
+        limit = max(self.max_tokens, self.max_tokens * max(1, cue_lines))
+        masker = _Masker(_next_token_index(text), limit)
+        masked, runs = _mask_segments(segments, masker, self)
+        tokens = masker.map
+        tokens["__source__"] = text
+        tokens["__text_runs__"] = runs
+        tokens["__ruby__"] = 0
+        tokens["__bidi__"] = ()
+        tokens["__drawing__"] = {"tokens": 0, "commands": 0, "active": False,
+                                 "text_outside": 0}
+        tokens["__document__"] = True
+        return ProtectionResult(text, masked, tokens, tuple(segments),
+                                (), tuple(warnings))
+
     # -- skip evaluation ----------------------------------------------------
     def _skip_reason(self, scan: _Scan, tokens: dict) -> Optional[str]:
         chunks = [seg.value for seg in scan.segments
@@ -1713,6 +1810,11 @@ class AssProtectionEngine:
         if scan.drawing.get("tokens") and not scan.drawing.get("text_outside"):
             return "drawing"
         if not chunks:
+            # A block made only of controls still has to protect those controls:
+            # masking them as placeholders keeps the tag syntax out of the
+            # translated string instead of echoing the raw cue.
+            if any(not key.startswith("__") for key in tokens):
+                return None
             return "no-translatable-text"
         if scan.drawing.get("active") and not scan.drawing.get("text_outside"):
             return "drawing"
@@ -2436,8 +2538,10 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
         return _fail("unbalanced placeholder stream", source, translated, on_failure)
 
     validated = list(runs)
+    document = bool(token_map.get("__document__"))
     for run in validated:
-        if any(char in run for char in "\r\n\u2028\u2029"):
+        if (not document
+                and any(char in run for char in "\r\n\u2028\u2029")):
             return _fail("translation inserted a physical line break", source, translated, on_failure)
         if reject_controls and _INJECTED_ASS.search(run):
             return _fail("translation injected an ASS escape", source, translated, on_failure)
@@ -2520,7 +2624,8 @@ def _mask_segments(segments, masker: _Masker, engine: "AssProtectionEngine"):
         nonlocal open_token, open_entry, open_end
         if (open_token is not None and open_end == segment.start
                 and action in {PROTECT_PLACEHOLDER, SKIP_NON_TRANSLATABLE}
-                and open_entry.get("action") in {PROTECT_PLACEHOLDER, SKIP_NON_TRANSLATABLE}):
+                and open_entry.get("action") in {PROTECT_PLACEHOLDER, SKIP_NON_TRANSLATABLE}
+                and open_entry.get("uses", 1) == 1):
             open_entry["parts"].append(segment.value)
             open_entry["end"] = segment.end
             open_end = segment.end
@@ -2600,6 +2705,24 @@ def is_metadata_line(line: str) -> bool:
     if lowered.startswith("format:"):
         return True
     return False
+
+
+_DOCUMENT_SECTION_RE = re.compile(r"^\[[^\]]+\]\s*$")
+_DOCUMENT_CUE_RE = re.compile(r"^(?:Dialogue|Comment|Command|Picture)\s*:", re.IGNORECASE)
+# Dialogue/Comment lines carry nine comma-separated fields before the payload.
+_DOCUMENT_CUE_FIELDS = 9
+_DOCUMENT_MIN_LINES = 2
+
+
+def _payload_offset(line: str) -> Optional[int]:
+    """Index just past the ninth comma of a Dialogue/Comment line."""
+    index = 0
+    for _ in range(_DOCUMENT_CUE_FIELDS):
+        found = line.find(",", index)
+        if found < 0:
+            return None
+        index = found + 1
+    return index
 
 
 _DOCUMENT_SECTIONS = {

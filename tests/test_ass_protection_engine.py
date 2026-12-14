@@ -10,6 +10,7 @@ are proven against production shapes rather than invented strings.
 
 import ast
 import os
+import re
 import sys
 import unittest
 
@@ -43,9 +44,9 @@ from ass_protection_engine import (  # noqa: E402
 ENGINE = AssProtectionEngine()
 
 
-def analyse(text, **kwargs):
+def analyse(text, ext="ass", **kwargs):
     instance = AssProtectionEngine(**kwargs) if kwargs else ENGINE
-    return instance.analyze(text)
+    return instance.analyze(text, ext)
 
 
 def roundtrip(result):
@@ -808,8 +809,9 @@ class V3DeltaTests(unittest.TestCase):
     def test_emoji_note_span_is_music(self):
         cue = "\U0001F3B5 Hello \U0001F3B5"
         result = analyse(cue)
-        self.assertTrue(result.skipped)
-        self.assertEqual(result.masked, cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27eb")
+        self.assertEqual(roundtrip(result), cue)
 
     def test_emoji_note_span_with_dialogue_is_protected(self):
         cue = "\U0001F3B5 Hello \U0001F3B5 world"
@@ -853,6 +855,69 @@ class V3DeltaTests(unittest.TestCase):
         result = analyse(cue)
         self.assertTrue(result.skipped)
         self.assertEqual(result.tokens["__skip__"], "karaoke")
+
+
+class DocumentModeTests(unittest.TestCase):
+    """Whole-file protection: metadata stays opaque, payloads are masked."""
+
+    DOCUMENT = (
+        "[Script Info]\nTitle: Test\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\n"
+        "Style: Default,Arial,20\n\n[Events]\nFormat: Layer, Start, End, Style, Name, "
+        "MarginL, MarginR, MarginV, Effect, Text\n"
+        "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\an8}Hello world\n"
+        "Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,{\\r}Second line\n"
+        "Comment: ignore me\n"
+    )
+
+    def test_metadata_and_prefixes_are_not_translatable(self):
+        result = analyse(self.DOCUMENT, ".ass")
+        self.assertFalse(result.skipped)
+        self.assertEqual(result.tokens["__document__"], True)
+        for header in ("[Script Info]", "Title: Test", "Style: Default,Arial,20",
+                       "Format: Layer, Start, End", "Comment: ignore me",
+                       "Dialogue: 0,0:00:01.00"):
+            # masked as placeholders, never exposed as translatable text
+            self.assertNotIn(header, result.masked)
+            self.assertIn(header, restore(result.masked, result.tokens))
+
+    def test_document_roundtrip_is_lossless(self):
+        result = analyse(self.DOCUMENT, ".ass")
+        self.assertEqual(restore(result.masked, result.tokens), self.DOCUMENT)
+
+    def test_document_translation_restores_payloads(self):
+        result = analyse(self.DOCUMENT, ".ass")
+        translated = result.masked.replace("Hello world", "Merhaba dünya")
+        expected = self.DOCUMENT.replace("Hello world", "Merhaba dünya")
+        self.assertEqual(restore(translated, result.tokens), expected)
+
+    def test_document_leaves_no_tag_syntax_outside_placeholders(self):
+        result = analyse(self.DOCUMENT, ".ass")
+        stripped = re.sub(r"\u27eaNX_\d{4}\u27eb", "", result.masked)
+        self.assertEqual(re.findall(r"\\[A-Za-z0-9]", stripped), [])
+
+    def test_chained_r_and_timing_tags_roundtrip(self):
+        cue = (r"{\r\fscy50\pos(320,50)\k20\t(0,200,\1c&H0AFDE7&)"
+               r"\t(0,100,\fscy120)\t(100,200,\fscy100)}")
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(restore(result.masked, result.tokens), cue)
+        self.assertNotIn("\\", result.masked)
+
+    def test_single_event_line_is_treated_as_a_document(self):
+        line = "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\an8}Hello"
+        result = analyse(line, ".ass")
+        self.assertEqual(result.tokens["__document__"], True)
+        self.assertEqual(restore(result.masked, result.tokens), line)
+
+    def test_bare_payload_is_still_a_cue(self):
+        result = analyse(r"{\an8}Hello")
+        self.assertFalse(result.tokens.get("__document__"))
+
+    def test_document_still_rejects_injected_tags(self):
+        result = analyse(self.DOCUMENT, ".ass")
+        translated = result.masked.replace("Hello world", "{\i1}Merhaba")
+        with self.assertRaises(ProtectionError):
+            restore(translated, result.tokens)
 
 
 if __name__ == "__main__":
