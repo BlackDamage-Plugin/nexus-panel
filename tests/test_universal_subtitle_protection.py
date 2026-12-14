@@ -64,6 +64,22 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
         self.assertEqual(ENGINE.restore(masked.replace("Hello", "Merhaba"), token_map),
                          "<i>Merhaba</i>")
 
+    def test_orphan_and_truncated_html_markup_is_masked_without_hiding_dialogue(self):
+        cases = (
+            ("sending droids.</i>", ("</i>",), "sending droids."),
+            ("dne <fexorcisme</i>", ("<fexorcisme", "</i>"), "dne "),
+            ('before <font color="red', ('<font color="red',), "before "),
+            ("<b><i>crossed tags</b></i>", ("<b>", "<i>", "</b>", "</i>"),
+             "crossed tags"),
+        )
+        for source, markup, dialogue in cases:
+            with self.subTest(source=source):
+                masked, token_map = ENGINE.protect(source, ".srt")
+                for fragment in markup:
+                    self.assertNotIn(fragment, masked)
+                self.assertIn(dialogue, masked)
+                self.assertEqual(ENGINE.restore(masked, token_map), source)
+
     def test_missing_ass_alignment_slash_is_repaired_and_round_trips(self):
         masked, token_map = ENGINE.protect("{an8}Hello", "srt")
         self.assertEqual(token_map.repairs[0].rule, "missing-ass-alignment-slash")

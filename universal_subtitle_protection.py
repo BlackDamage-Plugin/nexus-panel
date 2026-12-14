@@ -747,7 +747,15 @@ class UniversalSubtitleProtectionEngine:
                 tag_like = (is_closing or tag_name in known_tags
                             or "=" in text[start:probe_end])
                 if nested >= 0:
-                    return
+                    # A broken opening fragment can run directly into another
+                    # tag (for example ``<fexorcisme</i>``). Quarantine a
+                    # compact, whitespace-free fragment, then continue parsing
+                    # at the nested tag instead of abandoning the rest of line.
+                    fragment = text[start:nested]
+                    if tag_like or not any(char.isspace() for char in fragment):
+                        yield start, nested
+                    index = nested
+                    continue
                 if tag_like:
                     yield start, len(text)
                     return
@@ -786,10 +794,9 @@ class UniversalSubtitleProtectionEngine:
             if closing:
                 if stack and stack[-1][0] == name:
                     stack.pop()
-                elif any(open_name == name for open_name, _, _ in stack):
-                    return False
-                # An isolated closing tag is a common catalog fragment; it is
-                # opaque syntax, not a reason to fail-close its whole sample.
+                # Mismatched, crossed, or orphan closing tags are common in
+                # damaged subtitle exports. _iter_markup protects each tag
+                # independently; they must not invalidate the rest of a cue.
             elif not self_closing and name not in void_tags:
                 stack.append((name, start, end))
         # Unclosed tags are individually protected by _iter_markup, while any

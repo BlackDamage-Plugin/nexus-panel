@@ -68,6 +68,21 @@ class ASSProtectionEngineTests(unittest.TestCase):
                             (family, families, token_map.mechanic_details))
         self.assertEqual(restore(masked, token_map), source)
 
+    def test_bare_style_reset_extradata_and_short_tag_are_protected(self):
+        cases = (
+            (r"spoken {\r} words", "ass-style-reset", r"{\r}"),
+            ("spoken {=0} words", "ass-extradata-reference", "{=0}"),
+            (r"spoken {\1} words", "ass-malformed-override-atom", r"{\1}"),
+        )
+        for source, expected_family, syntax in cases:
+            with self.subTest(syntax=syntax):
+                masked, token_map = protect(source, ".ass")
+                self.assertNotIn(syntax, masked, "malformed/control syntax leaked into translatable text")
+                self.assertIn("spoken", masked)
+                self.assertIn("words", masked)
+                self.assertIn(expected_family, mechanic_labels(token_map))
+                self.assertEqual(restore(masked, token_map), source)
+
     def test_v2a_legacy_alpha_aliases_and_nonstandard_rotation_atoms_are_specific(self):
         cases = (
             (r"{\aa&H50&}", "ass-alpha-channel"),

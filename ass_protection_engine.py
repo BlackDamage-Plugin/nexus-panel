@@ -202,6 +202,10 @@ class ASSProtectionEngine:
             if not body:
                 self._add(spans, *match.span(), "ass-empty-override-boundary", "empty-curly-structure")
                 continue
+            if re.fullmatch(r"=[0-9]+", body.strip()):
+                self._add(spans, *match.span(), "ass-extradata-reference",
+                          "aegisub-event-extradata-id")
+                continue
             if self.MICRODVD_TAG_RE.fullmatch(block):
                 self._add(spans, *match.span(), "ssa-microdvd-style-record", "legacy-style-directive")
                 continue
@@ -261,6 +265,15 @@ class ASSProtectionEngine:
                 output.append((slash, slash + 2, "ass-escaped-literal-backslash", ("doubled-escape",)))
                 index = slash + 2
                 continue
+            # Isolated channel digits (for example ``{\\1}``) are malformed
+            # short tags, not translatable dialogue. The valid ``\\1c`` form
+            # continues through the normal longest-name matcher below.
+            if body[slash + 1] in "1234" and (slash + 2 >= len(body)
+                                               or not body[slash + 2].isalpha()):
+                output.append((slash, slash + 2, "ass-malformed-override-atom",
+                               ("digit-only-short-tag",)))
+                index = slash + 2
+                continue
             prefix = body[slash + 1:]
             known = sorted(self.TAG_NAMES, key=len, reverse=True)
             selected = None
@@ -269,7 +282,9 @@ class ASSProtectionEngine:
                     continue
                 suffix = prefix[len(candidate):]
                 key_candidate = candidate.casefold()
-                if key_candidate in {"fn", "r"} or key_candidate in {"c", "1c", "2c", "3c", "4c", "alpha", "apha", "alph", "aa"}:
+                if key_candidate == "r":
+                    valid = True  # a bare \\r resets to the current/default style.
+                elif key_candidate == "fn" or key_candidate in {"c", "1c", "2c", "3c", "4c", "alpha", "apha", "alph", "aa"}:
                     valid = bool(suffix)  # family names / channel values are variable length.
                 elif key_candidate in {item.casefold() for item in self.VENDOR_TAGS}:
                     valid = bool(re.match(r"(?:[+-]?\d|[A-Za-z][A-Za-z0-9_-]*|&|\(|$)", suffix))
