@@ -1385,20 +1385,34 @@ def _parse_stray_markup(text: str, start: int) -> Optional[str]:
     core_end = cursor
     if core_end == name_start:
         return None
-    # `<i:00:00:01.00>` is an ASS inline timing tag, not a truncated `<i`.
-    if cursor < len(text) and text[cursor] == ":":
-        return None
     if text[name_start:core_end].lower() not in _STRAY_MARKUP_NAMES:
         return None
+    # ``<i:00:00:01.00>`` is an ASS inline timing tag, not a truncated ``<i``.
+    # ``<i:仮に…`` is a mangled ``<i>`` whose argument is ordinary dialogue.
+    if cursor < len(text) and text[cursor] == ":":
+        argument = text[cursor + 1:]
+        if re.match(r"\d{1,3}:\d{1,2}", argument):
+            return None
+        cursor += 1
     cursor = core_end
     end = cursor
-    probe = cursor
-    while probe < len(text) and text[probe].isspace():
-        probe += 1
-    if probe < len(text) and text[probe] == ">":
-        end = probe + 1
-    elif text.startswith("/>", probe):
-        end = probe + 2
+    tail = cursor
+    while True:
+        probe = tail
+        while probe < len(text) and text[probe].isspace():
+            probe += 1
+        if probe < len(text) and text[probe] == ">":
+            end = probe + 1
+            break
+        if text.startswith("/>", probe):
+            end = probe + 2
+            break
+        if probe >= len(text):
+            break
+        attr = _MARKUP_ATTR_RE.match(text, probe)
+        if attr is None:
+            break
+        tail = attr.end()
     return text[start:end]
 
 
@@ -2533,9 +2547,23 @@ _INJECTED_ASS = re.compile(r"\\[A-Za-z0-9]")
 _INJECTED_BRACES = re.compile(r"[{}]")
 _INJECTED_MARKUP = re.compile(
     r"</?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*)?/?>|<!--|<!\[CDATA\[")
+_MARKUP_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _INJECTED_TIME = re.compile(r"(?<!\d)(?:\d{2}:)?\d{2}:\d{2}[.,]\d{2,3}(?!\d)")
 _RUBY_IN_TEXT = re.compile(r"\[[^\[\]\r\n]+/[^\[\]\r\n]+\]")
 _BIDI_IN_TEXT = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def _strip_injected_markup(run: str, document: bool = False) -> str:
+    """Remove markup tags a provider added to the translated prose.
+
+    Tags are invisible syntax: deleting ``<i>``/``</i>`` leaves the rendered
+    text identical, whereas refusing the whole cue would lose the translation.
+    A ``<br>`` is kept as a line break in document mode and as a space in a
+    single-line cue.
+    """
+    if "<br" in run.lower():
+        run = _MARKUP_BREAK.sub("\n" if document else " ", run)
+    return _INJECTED_MARKUP.sub("", run)
 
 
 def _fail(reason: str, source: str, translated: str, on_failure: str) -> str:
@@ -2611,10 +2639,17 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
     Failure modes (all of them refuse rather than guess):
     * a placeholder is missing, repeated more often than the source did, renamed
       (strict mode) or reordered;
-    * the provider injects ASS/HTML control syntax, braces, a physical line
-      break, an inline timestamp, a ruby annotation or a bidi control;
+    * the provider injects ASS control syntax, braces, a physical line break, an
+      inline timestamp, a ruby annotation or a bidi control;
+    * a styled span loses its translated content entirely (strict mode);
     * a drawing command or bare coordinate pair leaks into the dialogue;
     * a stored span no longer matches its own parts (corrupt token map).
+
+    Markup tags a provider adds to the prose (``<i>``, ``<font …>``, ``<!--``) are
+    stripped instead of rejected: they are invisible syntax, so removing them
+    leaves the rendered text intact, while refusing would lose the cue.  A
+    ``<br>`` becomes a space in a single-line cue and a line break in document
+    mode.
 
     With ``tolerant=True`` (or ``strict_tokens=False``) placeholder alignment is
     best-effort instead of fatal: ``_lenient_align`` maps the translated
@@ -2707,7 +2742,7 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
     # back verbatim, so this is the only place a legitimate repeat can surface.)
     source_ruby = set(_RUBY_IN_TEXT.findall(source))
     source_bidi = set(_BIDI_IN_TEXT.findall(source))
-    for run in validated:
+    for position, run in enumerate(validated):
         if (not document
                 and any(char in run for char in "\r\n\u2028\u2029")):
             return _fail("translation inserted a physical line break", source, translated, on_failure)
@@ -2716,7 +2751,10 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
         if reject_controls and _INJECTED_BRACES.search(run):
             return _fail("translation injected braces", source, translated, on_failure)
         if reject_controls and _INJECTED_MARKUP.search(run):
-            return _fail("translation injected markup", source, translated, on_failure)
+            stripped = _strip_injected_markup(run, document)
+            if stripped != run:
+                validated[position] = stripped
+                run = stripped
         if reject_controls and _INJECTED_TIME.search(run):
             return _fail("translation injected an inline timestamp", source, translated, on_failure)
         if (_RUBY_IN_TEXT.search(run)

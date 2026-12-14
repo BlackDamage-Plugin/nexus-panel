@@ -567,6 +567,18 @@ class RestoreIntegrityTests(unittest.TestCase):
         with self.assertRaises(ProtectionError):
             ENGINE.restore(result.masked.replace("Hello", ""), result.tokens)
 
+    def test_injected_markup_is_stripped_not_rejected(self):
+        result = analyse(r"{\an8}Hello world")
+        translated = result.masked.replace("Hello", "<i>Merhaba</i>")
+        restored = ENGINE.restore(translated, result.tokens)
+        self.assertEqual(restored, r"{\an8}Merhaba world")
+
+    def test_injected_br_becomes_a_space(self):
+        result = analyse(r"{\an8}Hello world")
+        translated = result.masked.replace("Hello", "Merhaba<br/>dunya")
+        restored = ENGINE.restore(translated, result.tokens)
+        self.assertEqual(restored, r"{\an8}Merhaba dunya world")
+
     def test_injected_ass_control_is_rejected(self):
         translated = self.masked.replace("Hello", r"{\i1}Merhaba")
         with self.assertRaises(ProtectionError):
@@ -1059,6 +1071,8 @@ class StrayMarkupTests(unittest.TestCase):
         r"ang phuc Chocobi? </ b> Trang phuc </ b>Khong phai",
         r"the Modors Puzzle!</ B>Here you go, sandwich!",
         r"hest rank: F<E<D<C<B<A<SIt won't be a problem.",
+        'glass of tequila."< font color="#B7950B">"Forget all',
+        "\u30b5\u30e9\u30d0\u30c9\u30a2\u30eb\u3067\u4e00\u4e8b\u904b\u6587\u5b57\u306e\u5185\u5bb9\u306e\u76f8\u304f\u7d50\u7d42\u306b<i:\u4f8b\u306e\u7159\u3051\u305f\u3061\u3089\u3044\u3068\u3082\u3001",
     )
 
     # A leftover tag-shaped fragment: an opening bracket plus a known markup
@@ -1075,6 +1089,11 @@ class StrayMarkupTests(unittest.TestCase):
                 leftover = self.LEFTOVER.findall(engine.TOKEN_RE.sub("", result.masked))
                 self.assertEqual(leftover, [], f"stray markup leaked: {result.masked!r}")
                 self.assertEqual(roundtrip(result), cue)
+
+    def test_inline_timing_tag_is_not_a_stray_fragment(self):
+        result = analyse(r"<i:00:00:01.00>Hello")
+        self.assertEqual(roundtrip(result), r"<i:00:00:01.00>Hello")
+        self.assertNotIn("\u27ea", result.masked)
 
     def test_complete_tags_are_untouched_by_the_stray_path(self):
         for cue in ("<i>Hello</i>", "<font color=\uFF0000>red</font>"):
