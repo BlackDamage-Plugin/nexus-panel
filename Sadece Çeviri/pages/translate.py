@@ -2389,8 +2389,10 @@ def build_translate():
 
             dlg = ui.dialog().props("persistent")
             with dlg, ui.card().style(
-                f"width:780px;max-width:95vw;max-height:90vh;overflow-y:auto;"
-                f"background:{C['CARD']};border:1px solid {C['BORDER']};border-radius:16px;padding:20px"
+                "width:780px;max-width:95vw;max-height:90vh;overflow-y:auto;"
+                "background:#0f1224 !important;opacity:1 !important;"
+                "border:1px solid rgba(124,58,237,0.55);border-radius:16px;padding:22px;"
+                "box-shadow:0 24px 72px rgba(0,0,0,0.92);"
             ):
                 ui.html(
                     f'<div style="font-size:17px;font-weight:800;color:{C["TEXT"]}">'
@@ -2518,9 +2520,9 @@ def build_translate():
                             yr = cand.get("year") or "?"
                             genres_txt = ", ".join((cand.get("genres") or [])[:4])
                             with ui.element("div").style(
-                                f"padding:10px 12px;border-radius:10px;cursor:pointer;"
-                                f"background:{C['PANEL']};border:1px solid {C['BORDER']};"
-                                f"display:flex;justify-content:space-between;align-items:center;gap:10px"
+                                "padding:10px 12px;border-radius:10px;cursor:pointer;"
+                                "background:#171b33;border:1px solid rgba(124,58,237,0.35);"
+                                "display:flex;justify-content:space-between;align-items:center;gap:10px"
                             ).on("click", lambda _e=None, c=cand: (
                                 _render_selectable_items(c),
                                 ui.notify(f"Seçildi: {c.get('title')}", type="positive"),
