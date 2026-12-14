@@ -368,7 +368,7 @@ def _vfx_toggle(label, hint, initial, js_code):
 
     def _vfx_click(_c=btn, _v=is_on, _k=_key):
         _v[0] = not _v[0]
-        _c.classes(f"toggle-switch {'on' if _v[0] else ''}")
+        _c.classes(replace=f"toggle-switch {'on' if _v[0] else ''}")
         try:
             _p = get_prefs(); _p[_k] = _v[0]; save_prefs(_p)
         except Exception:

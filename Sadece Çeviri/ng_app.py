@@ -161,6 +161,11 @@ if __name__ == "__main__":
     if _dispatch_worker():
         raise SystemExit(0)
     configure_diagnostics("ui")  # catch failures while importing/starting NiceGUI too
+    # PyInstaller frozen builds load the entrypoint only as __main__, not as
+    # importable module "ng_app". Registering it here prevents pages/theme.py
+    # from crashing with ModuleNotFoundError (blank Theme page) or double-importing
+    # ng_app.py in development mode.
+    sys.modules.setdefault("ng_app", sys.modules[__name__])
 
 from datetime import datetime
 from nicegui import ui, app
@@ -295,6 +300,8 @@ def _play(sound: str):
     ui.run_javascript(f"if(window.NexusSound) NexusSound.{sound}();")
 
 def apply_theme_js(tid):
+    if tid not in THEME_DEFS:
+        tid = "nexus"
     td = THEME_DEFS[tid]
     return f"""
         document.documentElement.setAttribute('data-theme', '{tid}');

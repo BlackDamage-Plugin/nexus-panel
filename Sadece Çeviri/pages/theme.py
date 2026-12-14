@@ -3,7 +3,7 @@ pages/theme.py
 ==============
 Tema ve arkaplan ayarları.
 """
-import os, json
+import os, json, sys
 from nicegui import ui
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
@@ -15,12 +15,33 @@ from nexus_diagnostics import record
 from pages.settings import _vfx_toggle
 
 
+def _resolve_ng_app():
+    """Resolve the running ng_app entrypoint without double-importing or failing in frozen EXEs."""
+    mod = sys.modules.get("ng_app")
+    if mod is not None and hasattr(mod, "THEME_DEFS"):
+        return mod
+    main_mod = sys.modules.get("__main__")
+    if main_mod is not None and hasattr(main_mod, "THEME_DEFS"):
+        return main_mod
+    import ng_app as mod
+    return mod
+
+
 # ── TEMA & SES sayfası ────────────────────────────────────────────────────────
 def build_theme_page():
-    from ng_app import THEME_DEFS, _theme, _sound, _sidebar, apply_theme_js
+    _app_mod = _resolve_ng_app()
+    THEME_DEFS = _app_mod.THEME_DEFS
+    _theme = _app_mod._theme
+    _sound = _app_mod._sound
+    _sidebar = _app_mod._sidebar
+    apply_theme_js = _app_mod.apply_theme_js
+    _content = getattr(_app_mod, "_content", None)
     from ng_config import load_prefs, save_prefs
 
-    cur = _theme["current"]
+    cur = _theme.get("current", "nexus")
+    if cur not in THEME_DEFS:
+        cur = "nexus"
+        _theme["current"] = cur
 
     with ui.element("div").classes("page-header"):
         ui.html('<div class="ph-title">🎨 Tema &amp; Ses Ayarları</div>')
@@ -147,7 +168,8 @@ def build_theme_page():
                 ui.run_javascript("if(window.NexusSound) NexusSound.toggle();"),
                 save_prefs({"ui_sound": _sound["on"]}),   # prefs.json'a kaydet
                 ui.notify("Ses açıldı 🔊" if _sound["on"] else "Ses kapatıldı 🔇", type="positive"),
-                _sidebar.refresh()
+                _sidebar.refresh(),
+                _content.refresh() if _content is not None else None,
             )):
                 with ui.element("div"):
                     ui.html(
