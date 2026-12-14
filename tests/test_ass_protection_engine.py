@@ -815,6 +815,32 @@ class V3DeltaTests(unittest.TestCase):
         result = analyse(cue)
         self.assertEqual(roundtrip(result), cue)
 
+    def test_printf_placeholder_variants_are_protected(self):
+        for cue, token in ((r"%f Hello", "%f"), (r"%83X world", "%83X")):
+            result = analyse(cue)
+            self.assertFalse(result.skipped)
+            self.assertEqual(result.masked, "\u27eaNX_0001\u27eb" + cue[len(token):])
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_escaped_percent_stays_literal(self):
+        cue = "%%s literal"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "%%s literal")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_percent_followed_by_space_is_dialogue(self):
+        cue = "50% done"
+        result = analyse(cue)
+        self.assertEqual(result.masked, cue)
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_subviewer_tag_is_protected(self):
+        for cue in ("[size:20]Hello", "[style:Arial]Hello", "[size]Hello"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped)
+            self.assertEqual(result.masked, "\u27eaNX_0001\u27eb" + cue.split("]")[1])
+            self.assertEqual(roundtrip(result), cue)
+
     def test_merged_vendor_alpha_is_skipped(self):
         cue = r"{\kf34a}"
         result = analyse(cue)

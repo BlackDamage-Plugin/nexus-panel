@@ -124,15 +124,22 @@ its own validation:
     always protected, descriptions translatable).  Music symbols are never sent
     as translatable text under the default profile.
 
-``foreign-format`` (``{y:i}``, ``{C:$FF0000}``, ``{o:x,y}``, ``{S:2}``)
+``foreign-format (brace braces)`` (``{y:i}``, ``{C:$FF0000}``, ``{o:x,y}``, ``{S:2}``)
     MicroDVD/SubViewer controls inside an ASS cue are *not* ASS override tags:
     VSFilter would swallow them as unknown tags.  They are protected verbatim,
     flagged as foreign-format controls, and never converted to ASS colour
     syntax (the byte order of ``$RRGGRR`` and ``&HBBGGRR&`` differs).
 
-``placeholder`` (``{NUM}``, ``%s``)
+``placeholder`` (``{NUM}``, ``%s``, ``%83X``, ``%f``)
     Template variables are protected, not translated; ``{NUM}`` would otherwise
-    be consumed as an override block and disappear from the rendered line.
+    be consumed as an override block and disappear from the rendered line, and
+    ``%`` followed by a conversion letter is a printf slot rather than prose.
+    ``%%`` stays literal dialogue.
+
+``foreign-format (SubViewer brackets)`` (``[size:20]``, ``[style:Arial]``, ``[size]``)
+    SubViewer-style cues that survive inside ASS files are protected whole: a
+    provider that translates ``[size:20]`` breaks the rendered font size.  A
+    ``[JOHN]:`` speaker label is dialogue, not a cue, and stays translatable.
 
 ``mixed blocks``
     When a block mixes tags and dialogue (``{\\k0Hello}``), the opening brace
@@ -1385,6 +1392,15 @@ _ANNOTATION_LEXICON = frozenset({
 })
 _BRACKET_TEMPLATE = frozenset({"bracket_cue", "cue", "music", "sfx", "sound"})
 _SPEAKER_LABEL_RE = re.compile(r"^[^\[\]\r\n]{1,40}\s*:\s*$")
+# SubViewer-style cues that survive inside ASS files (`[size:20]`, `[style:Arial]`).
+_SUBVIEWER_RE = re.compile(
+    r"^(?:size|font|color|colour|ypos|xpos|style|alignment|line|name|effect)\s*:",
+    re.IGNORECASE)
+_SUBVIEWER_BARE = frozenset({"size", "style"})
+# printf-style template variables (`%s`, `%83X`, `%f`, `%%`); a bare percent
+# sign followed by a space or punctuation stays ordinary dialogue.
+_PRINTF_RE = re.compile(
+    r"%(?:[0-9]*)(?:\.[0-9]+)?[lhjztL]*[diouxXeEfFgGaAcspn%]")
 
 
 @dataclass(frozen=True)
@@ -1481,18 +1497,30 @@ def _split_annotations(run: str, policy: str) -> list:
                 cursor += len(value)
                 continue
             kind = _annotation_kind(value)
+            if kind is None and (value[1:-1].strip().lower() in _SUBVIEWER_BARE
+                                 or _SUBVIEWER_RE.match(value[1:-1].strip())):
+                # `[size:20]` is a SubViewer control, not dialogue; protecting it
+                # keeps the font size from being translated as text.
+                kind = "subviewer"
             if kind is not None:
                 flush_buffer()
-                out.append(("annotation", value, _Annotation(value, kind, SDH_CAUTION)))
+                action = (PROTECT_PLACEHOLDER if kind == "subviewer" else SDH_CAUTION)
+                out.append(("annotation", value, _Annotation(value, kind, action)))
                 cursor += len(value)
                 continue
         parenthetical = _PAREN_RE.match(run, cursor)
         if parenthetical is not None:
             value = parenthetical.group(0)
             kind = _annotation_kind(value)
+            if kind is None and (value[1:-1].strip().lower() in _SUBVIEWER_BARE
+                                 or _SUBVIEWER_RE.match(value[1:-1].strip())):
+                # `[size:20]` is a SubViewer control, not dialogue; protecting it
+                # keeps the font size from being translated as text.
+                kind = "subviewer"
             if kind is not None:
                 flush_buffer()
-                out.append(("annotation", value, _Annotation(value, kind, SDH_CAUTION)))
+                action = (PROTECT_PLACEHOLDER if kind == "subviewer" else SDH_CAUTION)
+                out.append(("annotation", value, _Annotation(value, kind, action)))
                 cursor += len(value)
                 continue
         buffer += char
@@ -2074,13 +2102,22 @@ class AssProtectionEngine:
                     markup.append(markup_tag)
                     index = end
                     continue
-            if char == "%" and text.startswith("%s", index):
-                flush()
-                segments.append(Segment("tag", "%s", index, index + 2,
-                                        code="%s", action=PROTECT_PLACEHOLDER,
-                                        family="placeholder", note="printf placeholder"))
-                index += 2
-                continue
+            if char == "%":
+                if text.startswith("%%", index):
+                    # Escaped percent: ordinary dialogue, not a template slot.
+                    append_pending("%", index)
+                    append_pending("%", index + 1)
+                    index += 2
+                    continue
+                printf = _PRINTF_RE.match(text, index)
+                if printf is not None:
+                    flush()
+                    raw = printf.group(0)
+                    segments.append(Segment("tag", raw, index, printf.end(),
+                                            code=raw, action=PROTECT_PLACEHOLDER,
+                                            family="placeholder", note="printf placeholder"))
+                    index = printf.end()
+                    continue
             if char == "&":
                 entity = _ENTITY_RE.match(text, index)
                 if entity is not None:
@@ -2510,6 +2547,7 @@ def _mask_segments(segments, masker: _Masker, engine: "AssProtectionEngine"):
                 out.append(segment.value)
                 continue
             if (engine.sdh_mode == "protect_music"
+                    and segment.action == SDH_CAUTION
                     and segment.note not in {"music", "music-prefix"}):
                 current.append(segment.value)
                 out.append(segment.value)
