@@ -1,0 +1,667 @@
+# NEXUS V3 DELTA (155.074 DOSYA) — ARENA AI #2 (YARI B)
+V1 ve V2 ile 0 tekrar, Arena AI #1 (Yarı A) ile 0 çakışma.
+
+## Yeni Bilinen Kod Şablonları (29,194 yeni tekil)
+
+### `.ass` / `ass_effect_field` (29,190 yeni)
+- `mushishi` — 66 dosya / 178 hit | örnek: `w17_77856_en_extreme_0105_The_Traveling_Swamp_17cd98c5.ass: Dialogue: 2,0:01:11.32,0:01:29.48,Mushishi_TS,,0,0`
+- `Episode` — 52 dosya / 55 hit | örnek: `w17_65069_en_extreme_Nauti_Isekai_Quartet_-_01_1080p-HEVC_2CB_67599c92.ass: Dialogue: 1,0:05:26.97,0:05:31.85,`
+- `enDura` — 42 dosya / 126 hit | örnek: `w17_54558_en_extreme_Kametsu_Durarara_x2_-_01_v3_-_Shou_BD_10_3d91915d.ass: Dialogue: 0,0:23:45.03,0:24:00.04,`
+- `LEFT SIDE` — 32 dosya / 94 hit | örnek: `w17_94705_en_extreme_UTW-Mazui_Toaru_Kagaku_no_Railgun_S_-_09_9e1d526c.ass: Dialogue: 0,0:12:27.97,0:12:30.85,`
+- `RIGHT SIDE` — 32 dosya / 94 hit | örnek: `w17_94705_en_extreme_UTW-Mazui_Toaru_Kagaku_no_Railgun_S_-_09_9e1d526c.ass: Dialogue: 0,0:12:27.97,0:12:30.85,`
+- `KARA` — 26 dosya / 49,270 hit | örnek: `w17_54558_en_extreme_Kametsu_Durarara_x2_-_01_v3_-_Shou_BD_10_3d91915d.ass: Dialogue: 0,0:00:21.37,0:00:21.58,`
+- `howdies` — 26 dosya / 364 hit | örnek: `w17_72444_en_extreme_Yuru_Camp_S2_EP_01_55392006.ass: Dialogue: 0,0:03:24.93,0:03:25.97,OP2-EN,bg,0,0,0,howdie`
+- `breeze` — 26 dosya / 156 hit | örnek: `w17_72444_en_extreme_Yuru_Camp_S2_EP_01_55392006.ass: Dialogue: 0,0:03:10.87,0:03:11.96,OP2-EN,bg,0,0,0,breeze`
+- `j02` — 26 dosya / 141 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:02:35.69,0:02:40.50,`
+- `j01` — 26 dosya / 121 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:02:31.17,0:02:35.69,`
+- `j03` — 26 dosya / 103 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:02:40.50,0:02:45.34,`
+- `j04` — 26 dosya / 103 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:02:49.28,0:02:53.31,`
+- `j05` — 26 dosya / 103 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:02:53.31,0:02:56.94,`
+- `j06` — 26 dosya / 103 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:02:56.94,0:03:00.86,`
+- `j07` — 26 dosya / 103 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:03:11.35,0:03:13.62,`
+- `j08` — 26 dosya / 103 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:03:13.62,0:03:22.63,`
+- `j09` — 26 dosya / 103 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:03:23.20,0:03:29.51,`
+- `j10` — 26 dosya / 103 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:03:29.51,0:03:35.99,`
+- `j11` — 26 dosya / 103 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:03:35.99,0:03:41.33,`
+- `j12` — 26 dosya / 94 hit | örnek: `w17_78336_en_extreme_Underwater-Vivid_Nagi_no_Asukara_-_18_72_61f6dcf8.ass: Dialogue: 0,0:03:41.33,0:03:48.77,`
+- `template syl loop 120 noblank` — 24 dosya / 48 hit | örnek: `w17_72488_en_extreme_In_the_Land_of_Leadale_2022_-_S01E01_-_A_4afb5cdf.ass: Comment: 0,0:22:11.11,0:22:15.97,E`
+- `optitle` — 23 dosya / 92 hit | örnek: `w17_60937_en_extreme_track3_eng_3efe9a9a.ass: Dialogue: 0,0:00:38.85,0:00:43.29,Hana Yamete,,0,0,0,optitle,{\f`
+- `Next Episode Preview` — 23 dosya / 23 hit | örnek: `w17_66602_en_high_Nauti_Kakegurui_XX_-_02_D254F5AD_4d6d666d.ass: Dialogue: 0,0:24:17.64,0:24:20.64,Default2,Ch`
+- `EFFF` — 22 dosya / 54,252 hit | örnek: `w17_54558_en_extreme_Kametsu_Durarara_x2_-_01_v3_-_Shou_BD_10_3d91915d.ass: Dialogue: 0,0:22:16.85,0:22:17.10,`
+- `gradient @6d7 1` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 10` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 11` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 12` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 13` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 14` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 15` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 16` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 17` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 18` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 19` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 2` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 20` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 21` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 22` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 23` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 24` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 25` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 26` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 27` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 28` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 3` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 4` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 5` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 6` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 7` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 8` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `gradient @6d7 9` — 22 dosya / 110 hit | örnek: `w17_85411_en_extreme_WhyNot_Robotics_Notes_-_01_BF2A6213_11d84f12.ass: Dialogue: 1,0:00:00.00,0:00:02.98,Discl`
+- `{ED START FRAME}` — 22 dosya / 33 hit | örnek: `w17_93933_en_extreme_13.en_1ab1cd5a.ass: Comment: 0,0:22:05.51,0:22:05.55,ED2 - English,,0,0,0,{ED START FRAME`
+- `eye right` — 22 dosya / 26 hit | örnek: `w17_60937_en_extreme_track3_eng_3efe9a9a.ass: Dialogue: 0,0:12:19.05,0:12:24.01,Hana Yamete,,0,0,0,eye right,{`
+- `gradient @f90 10` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 11` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 12` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 13` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 3` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 4` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 5` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 6` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 7` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 8` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `gradient @f90 9` — 21 dosya / 21 hit | örnek: `w17_95578_en_extreme_A-Destiny_Toriko_-_101_1280x720_Hi10p_AA_56c4d73a.ass: Dialogue: 0,0:22:07.01,0:22:10.93,`
+- `k-timed` — 20 dosya / 7,359 hit | örnek: `w17_56455_en_extreme_Soldado_Soldado_Full_Moon_wo_Sagashite_-_c330dd87.ass: Dialogue: 1,0:15:25.73,0:15:27.73,`
+- `Trans-in` — 20 dosya / 6,309 hit | örnek: `w17_56455_en_extreme_Soldado_Soldado_Full_Moon_wo_Sagashite_-_c330dd87.ass: Dialogue: 0,0:15:50.01,0:15:50.42,`
+- `trans-in` — 20 dosya / 1,050 hit | örnek: `w17_56455_en_extreme_Soldado_Soldado_Full_Moon_wo_Sagashite_-_c330dd87.ass: Dialogue: 0,0:15:25.11,0:15:25.73,`
+- `{OP START FRAME}` — 20 dosya / 30 hit | örnek: `w17_93933_en_extreme_13.en_1ab1cd5a.ass: Comment: 1,0:01:13.97,0:01:14.01,OP 2 - English,,0,0,0,{OP START FRAM`
+- `gradient @b2f 1` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 10` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 11` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 12` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 13` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 14` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 15` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 16` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 17` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 18` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 19` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 2` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 20` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 21` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 22` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 23` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 24` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 25` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 26` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 3` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 4` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 5` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 6` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 7` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 8` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @b2f 9` — 20 dosya / 20 hit | örnek: `w17_57853_en_extreme_Sekai_Gekkan_Shoujo_Nozaki-kun_-_04_720p_65b5db5b.ass: Dialogue: 0,0:05:27.97,0:05:32.01,`
+- `gradient @49d 1` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 10` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 11` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 12` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 13` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 14` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 15` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 16` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 17` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 18` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 19` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 2` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 20` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 21` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 22` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 23` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 24` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 25` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 26` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 3` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 4` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 5` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 6` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 7` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 8` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @49d 9` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:13.15,0:02:16.99,OP`
+- `gradient @818 1` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 10` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 11` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 12` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 13` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 14` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 15` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 16` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 17` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 18` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 19` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 2` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 20` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 21` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 22` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 23` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 24` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 25` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 26` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 3` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 4` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 5` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 6` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 7` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 8` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `gradient @818 9` — 19 dosya / 19 hit | örnek: `w17_85320_en_extreme_Commie_Rinne_no_Lagrange_-_13_D6282E61_4df46cef.ass: Dialogue: 0,0:02:05.64,0:02:11.86,OP`
+- `eye left` — 18 dosya / 20 hit | örnek: `w17_60937_en_extreme_track3_eng_3efe9a9a.ass: Dialogue: 0,0:12:14.04,0:12:19.00,Hana Yamete,,0,0,0,eye left,{\`
+- `template syl fx fadein` — 17 dosya / 34 hit | örnek: `w17_78310_en_extreme_Lemon_The_Disappearance_of_Nagato_Yuki-c_af26bfce.ass: Comment: 1,0:23:33.01,0:23:35.01,E`
+- `template syl fx left` — 17 dosya / 34 hit | örnek: `w17_78310_en_extreme_Lemon_The_Disappearance_of_Nagato_Yuki-c_af26bfce.ass: Comment: 1,0:23:33.01,0:23:35.01,E`
+- `template syl fx left1` — 17 dosya / 34 hit | örnek: `w17_78310_en_extreme_Lemon_The_Disappearance_of_Nagato_Yuki-c_af26bfce.ass: Comment: 1,0:23:33.01,0:23:35.01,E`
+- `template syl fx left2` — 17 dosya / 34 hit | örnek: `w17_78310_en_extreme_Lemon_The_Disappearance_of_Nagato_Yuki-c_af26bfce.ass: Comment: 1,0:23:33.01,0:23:35.01,E`
+- `template syl fx right` — 17 dosya / 34 hit | örnek: `w17_78310_en_extreme_Lemon_The_Disappearance_of_Nagato_Yuki-c_af26bfce.ass: Comment: 1,0:23:33.01,0:23:35.01,E`
+- `template line normal keeptags` — 17 dosya / 17 hit | örnek: `w17_78310_en_extreme_Lemon_The_Disappearance_of_Nagato_Yuki-c_af26bfce.ass: Comment: 1,0:23:33.01,0:23:35.01,E`
+- `template line normal2 keeptags` — 17 dosya / 17 hit | örnek: `w17_78310_en_extreme_Lemon_The_Disappearance_of_Nagato_Yuki-c_af26bfce.ass: Comment: 2,0:23:33.01,0:23:35.01,E`
+- `template line normal3 keeptags` — 17 dosya / 17 hit | örnek: `w17_78310_en_extreme_Lemon_The_Disappearance_of_Nagato_Yuki-c_af26bfce.ass: Comment: 1,0:23:33.01,0:23:35.01,E`
+- `template line normal4 keeptags` — 17 dosya / 17 hit | örnek: `w17_78310_en_extreme_Lemon_The_Disappearance_of_Nagato_Yuki-c_af26bfce.ass: Comment: 2,0:23:33.01,0:23:35.01,E`
+- `EDIT` — 15 dosya / 165 hit | örnek: `w17_76146_en_high_Minami-ke_Betsubara_gleam_Minami-ke_Bets_435e90e9.ass: Dialogue: 0,0:03:04.15,0:03:06.75,Def`
+- `Inner` — 14 dosya / 1,042 hit | örnek: `w17_87907_en_extreme_H_D_Senki_Zesshou_Symphogear_GX_-_09_128_641113ab.ass: Dialogue: 0,0:19:45.37,0:19:45.41,`
+- `RETL` — 13 dosya / 98 hit | örnek: `w17_76146_en_high_Minami-ke_Betsubara_gleam_Minami-ke_Bets_435e90e9.ass: Dialogue: 0,0:01:54.54,0:01:59.43,Def`
+- `edit` — 13 dosya / 96 hit | örnek: `w17_86310_en_medium_gleam_Saint_Seiya_The_Lost_Canvas_-_02_7_3436d0a6.ass: Dialogue: 0,0:07:10.16,0:07:15.16,D`
+- `OP Mask` — 13 dosya / 26 hit | örnek: `w17_70941_en_extreme_DNB_Kobayashi-san_Chi_no_Maid_Dragon_BD__174aae1e.ass: Dialogue: 0,0:03:33.98,0:03:34.86,`
+- `xx` — 13 dosya / 26 hit | örnek: `w17_98165_en_extreme_SallySubs_Yamada-kun_to_7-nin_no_majo_-__d8864236.ass: Dialogue: 0,0:23:12.16,0:23:18.10,`
+- `Marker Point` — 13 dosya / 13 hit | örnek: `w17_56428_en_extreme_Full_Moon_wo_Sagashite_-_07_DVDRip_952x7_459fb217.ass: Comment: 2,0:21:36.06,0:23:04.56,D`
+- `gradient @bf3 1` — 13 dosya / 13 hit | örnek: `w17_74400_en_medium_Nutbladder_Puella_Magi_Madoka_Magica_-_0_5b2ffd8b.ass: Dialogue: 0,0:24:15.51,0:24:18.96,n`
+- `gradient @bf3 2` — 13 dosya / 13 hit | örnek: `w17_74400_en_medium_Nutbladder_Puella_Magi_Madoka_Magica_-_0_5b2ffd8b.ass: Dialogue: 0,0:24:15.51,0:24:18.96,n`
+- `gradient @bf3 3` — 13 dosya / 13 hit | örnek: `w17_74400_en_medium_Nutbladder_Puella_Magi_Madoka_Magica_-_0_5b2ffd8b.ass: Dialogue: 0,0:24:15.51,0:24:18.96,n`
+- `gradient @bf3 4` — 13 dosya / 13 hit | örnek: `w17_74400_en_medium_Nutbladder_Puella_Magi_Madoka_Magica_-_0_5b2ffd8b.ass: Dialogue: 0,0:24:15.51,0:24:18.96,n`
+- `gradient @bf3 5` — 13 dosya / 13 hit | örnek: `w17_74400_en_medium_Nutbladder_Puella_Magi_Madoka_Magica_-_0_5b2ffd8b.ass: Dialogue: 0,0:24:15.51,0:24:18.96,n`
+- `EDK7` — 12 dosya / 830 hit | örnek: `w17_57905_en_extreme_Anime-Koi_Genshiken_Nidaime_-_02v2_h264-_38603f32.ass: Comment: 4,0:22:28.95,0:22:35.91,G`
+- `EDK9` — 12 dosya / 796 hit | örnek: `w17_57905_en_extreme_Anime-Koi_Genshiken_Nidaime_-_02v2_h264-_38603f32.ass: Comment: 4,0:22:43.84,0:22:50.68,G`
+- `gradient @84e 1` — 12 dosya / 46 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 81` — 12 dosya / 25 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 10` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 11` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 12` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 13` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 14` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 15` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 16` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 17` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 18` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 19` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 2` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 20` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 21` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 22` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 23` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 24` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 25` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 26` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 27` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 28` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 29` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 3` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 30` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 31` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 32` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 33` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 34` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 35` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 36` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 37` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 38` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 39` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 4` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 40` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 41` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 42` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 43` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 44` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 45` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 46` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 47` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 48` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 49` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 5` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 50` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 51` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 52` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 53` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 54` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 55` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 56` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 57` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 58` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 59` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 6` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 60` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 61` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 62` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 63` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 64` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 65` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 66` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 67` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 68` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 69` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 7` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 70` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 71` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 72` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 73` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 74` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 75` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 76` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 77` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 78` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 79` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- `gradient @84e 8` — 12 dosya / 24 hit | örnek: `w17_89746_en_extreme_Chihiro_Shokei_Shoujo_no_Virgin_Road_01__0f2d0142.ass: Dialogue: 0,0:11:34.02,0:11:37.73,`
+- *(+28,940 adet nadir 1-dosyalık varyant kısaltıldı)*
+
+### `.ssa` / `ass_effect_field` (4 yeni)
+- `Effect` — 67 dosya / 67 hit | örnek: `w17_96422_en_basic_LRE_Urusei_Yatsura_-_003v2_B21CB3EC_2da8df4f.ssa: Comment: Marked=0,Start,End,*Default,Name`
+- `Italic` — 67 dosya / 67 hit | örnek: `w17_96422_en_basic_LRE_Urusei_Yatsura_-_003v2_B21CB3EC_2da8df4f.ssa: Comment: Marked=0,Fontname,Fontsize,*Defa`
+- `0000` — 1 dosya / 7 hit | örnek: `w17_91001_en_high_Slyrmv1B_f1358582.ssa: Dialogue: Marked=0,0:30:56.60,0:31:03.93,*Default,SONG:yami yo,ame yo`
+- `NOTE` — 1 dosya / 1 hit | örnek: `w17_56097_en_basic_Figure_17_Tsubasa_Hikaru_Ep_08_9cffc337.ssa: Dialogue: Marked=0,0:07:34.82,0:07:36.77,*Defa`
+
+## Yeni Bilinmeyen / Bozuk Şüpheli Kodlar (6,872 yeni tekil)
+
+- `[.ass]` `UNKNOWN_ASS_TAG:\&H4C9AA4&` — 21 dosya / 21 hit | örnek: `w17_60229_en_extreme_TenB_Haiyore_Nyaruko-san_-_01v3_848x480__d950cef4.ass: {\fad(0,100)\&H4C9AA4&}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\&H566447&` — 21 dosya / 21 hit | örnek: `w17_60229_en_extreme_TenB_Haiyore_Nyaruko-san_-_01v3_848x480__d950cef4.ass: {\fad(0,100)\&H566447&}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(240,252,` — 20 dosya / 60 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(980,990,` — 20 dosya / 40 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(105,110.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1105,1108.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1130,1135,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1150,1156,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1190,1194.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1280,1284.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1300,1304.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1330,1335,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1360,1369,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1385,1390.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(140,147,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(145,152.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1580,1590.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1600,1608.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1630,1640,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1660,1668,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1680,1689.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1815,1822.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1865,1868.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(1940,1943,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(210,220.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2135,2143.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2175,2190.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2250,2254.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2270,2290.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(230,235,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2370,2391.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2405,2426.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2630,2644.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2685,2691.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2845,2855.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2875,2885.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(2940,2947.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3045,3051.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3105,3107.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3120,3123,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3150,3153.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3185,3189.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3295,3300.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3330,3335.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3350,3353.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3425,3437.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3495,3499.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3505,3507.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3515,3518.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3680,3683.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3700,3707.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3755,3764.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3890,3897,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(3925,3929.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4050,4055.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4125,4129.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4160,4175.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4275,4278.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4320,4324,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4430,4435.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4485,4490.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4565,4570.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4685,4689.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4720,4732.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4765,4769.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(485,491.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4915,4919.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(4955,4959.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(505,510.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(5170,5179,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(5195,5206.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(5240,5255,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(5480,5483,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(5560,5570.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(5660,5666,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(5710,5726.5,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(590,598,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(595,603.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(635,645.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(65,68.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(685,695.25,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(710,715,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(715,721.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(895,901.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(940,944,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(945,951.75,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(970,981,` — 20 dosya / 20 hit | örnek: `w17_69252_en_extreme_Yellow-Flash_Kenichi_The_Mightiest_Disci_6cfce7c7.ass: {\r\org(22375,0)\frz-.25\\alpha&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NFlower Girl:` — 20 dosya / 20 hit | örnek: `w17_73426_en_high_Macross_7_16_DVD_-_f58a71fe_Central_Anim_f37eb0ef.ass: {Physica:\N\NDr. Chiba:\N\NFlower Gir`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NDr. Chiba:` — 19 dosya / 20 hit | örnek: `w17_73426_en_high_Macross_7_16_DVD_-_f58a71fe_Central_Anim_f37eb0ef.ass: {Physica:\N\NDr. Chiba:\N\NFlower Gir`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NHase Arihiro` — 19 dosya / 19 hit | örnek: `w17_73426_en_high_Macross_7_16_DVD_-_f58a71fe_Central_Anim_f37eb0ef.ass: {Suyama Akio\N\NSonobe Keiichi\N\NNak`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NNakagawa Akiko` — 19 dosya / 19 hit | örnek: `w17_73426_en_high_Macross_7_16_DVD_-_f58a71fe_Central_Anim_f37eb0ef.ass: {Suyama Akio\N\NSonobe Keiichi\N\NNak`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Preview` — 16 dosya / 17 hit | örnek: `w17_62210_en_extreme_High_School_DxD_FFF_Highschool_DxD_-_08__9e03edb2.ass: {\ch\Preview\blur2\pos(253,173)\c&`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nturns to a riderkick｣` — 14 dosya / 16 hit | örnek: `w17_67395_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_S_2d2f5af2.ass: {｢A jump to the sky\Nturns to a rider`
+- `[.ass]` `UNKNOWN_ASS_TAG:\2s&HHEX&` — 13 dosya / 234 hit | örnek: `w17_90271_en_extreme_Formula_Shugo_Chara_-_27v2_576p_FEAB0FB0_f81e313f.ass: {\pos(352,397)\be1\bord5\3c&HEFEEA`
+- `[.ass]` `UNKNOWN_ASS_TAG:\159` — 13 dosya / 57 hit | örnek: `w17_53146_en_extreme_Digimon_Tamers_51_4d7de3a3.ass: {\159}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\136` — 13 dosya / 41 hit | örnek: `w17_53146_en_extreme_Digimon_Tamers_51_4d7de3a3.ass: {\136}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\121` — 13 dosya / 27 hit | örnek: `w17_53146_en_extreme_Digimon_Tamers_51_4d7de3a3.ass: {\121}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\162` — 13 dosya / 13 hit | örnek: `w17_53146_en_extreme_Digimon_Tamers_51_4d7de3a3.ass: {\162}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\147` — 12 dosya / 96 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(821,40)\fscx130\147\frz-38\t(`
+- `[.ass]` `UNKNOWN_ASS_TAG:\154` — 12 dosya / 72 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(646,40)\fscx160\154\frz-54\t(`
+- `[.ass]` `UNKNOWN_ASS_TAG:\122` — 12 dosya / 48 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(485,40)\fscx126\122\frz42\t(0`
+- `[.ass]` `UNKNOWN_ASS_TAG:\151` — 12 dosya / 48 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(934,40)\fscx123\151\frz-20\t(`
+- `[.ass]` `UNKNOWN_ASS_TAG:\123` — 12 dosya / 36 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(735,40)\fscx131\123\frz-62\t(`
+- `[.ass]` `UNKNOWN_ASS_TAG:\135` — 12 dosya / 36 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(613,40)\fscx143\135\frz64\t(0`
+- `[.ass]` `UNKNOWN_ASS_TAG:\144` — 12 dosya / 36 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(521,40)\fscx158\144\frz42\t(0`
+- `[.ass]` `UNKNOWN_ASS_TAG:\168` — 12 dosya / 36 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(780,40)\t(0,100,\fscx148\168\`
+- `[.ass]` `UNKNOWN_ASS_TAG:\138` — 12 dosya / 32 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(565,40)\fscx132\138\frz-12\t(`
+- `[.ass]` `UNKNOWN_ASS_TAG:\145` — 12 dosya / 32 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(526,40)\fscx160\145\frz-3\t(0`
+- `[.ass]` `UNKNOWN_ASS_TAG:\119` — 12 dosya / 28 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(583,40)\fscx157\119\frz32\t(0`
+- `[.ass]` `UNKNOWN_ASS_TAG:\148` — 12 dosya / 24 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(405,40)\t(0,160,\fscx171\148\`
+- `[.ass]` `UNKNOWN_ASS_TAG:\160` — 12 dosya / 24 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(553,40)\t(0,190,\fscx150\160\`
+- `[.ass]` `UNKNOWN_ASS_TAG:\164` — 12 dosya / 24 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(601,40)\t(0,105,\fscx173\164\`
+- `[.ass]` `UNKNOWN_ASS_TAG:\170` — 12 dosya / 24 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(607,40)\t(0,150,\fscx157\170\`
+- `[.ass]` `UNKNOWN_ASS_TAG:\177` — 12 dosya / 24 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(653,40)\t(0,260,\fscx164\177\`
+- `[.ass]` `UNKNOWN_ASS_TAG:\134` — 12 dosya / 20 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(482,40)\fscx154\134\frz-2\t(0`
+- `[.ass]` `UNKNOWN_ASS_TAG:\150` — 12 dosya / 20 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(491,40)\fscx138\150\frz4\t(0,`
+- `[.ass]` `UNKNOWN_ASS_TAG:\117` — 12 dosya / 12 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(530,40)\fscx142\117\frz62\t(0`
+- `[.ass]` `UNKNOWN_ASS_TAG:\130` — 12 dosya / 12 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(757,40)\fscx153\130\frz-60\t(`
+- `[.ass]` `UNKNOWN_ASS_TAG:\142` — 12 dosya / 12 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(794,40)\fscx153\142\frz21\t(0`
+- `[.ass]` `UNKNOWN_ASS_TAG:\169` — 12 dosya / 12 hit | örnek: `w17_62739_en_extreme_Hitsugi_no_Chaika_S01E01_7514cd83.ass: {\an5\c&HFFFFFF&\pos(778,40)\t(0,230,\fscx166\169\`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nヒューマギアがもたらすのは人類の希望か絶望か→` — 12 dosya / 12 hit | örnek: `w17_67390_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_2dbd3985.ass: {〈人工知能搭載人型ロボ\Nヒューマギアがもたらすのは人類の希望か絶望か→`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N新たに立ち上げた若き社長が→` — 12 dosya / 12 hit | örnek: `w17_67390_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_2dbd3985.ass: {〈ＡＩテクノロジー企業を\N新たに立ち上げた若き社長が→}`
+- `[.ass]` `RESIDUAL_BSLASH:\c&HNUM&\NUMc&HNUM&)}While` — 11 dosya / 11 hit | örnek: `w17_55868_en_high_Salender-Raws_Fate_stay_night_Unlimited__6e673aad.ass: 6423,\c&H6D5188&\3c&H120100&)\t(10678`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nその瞳は何を見る？〉` — 11 dosya / 11 hit | örnek: `w17_67815_en_high_RiderTime_Masked_Rider_Decade_01-23_subs_3a864e5d.ass: {〈９つの世界をめぐり\Nその瞳は何を見る？〉\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N｢オーソライズ！｣` — 10 dosya / 24 hit | örnek: `w17_67390_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_2dbd3985.ass: {｢シャイニングジャンプ！｣\N｢オーソライズ！｣\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N(銃声)` — 9 dosya / 14 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {ヒューマギアはぶっ潰す｡\N(銃声)}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nof the modern era!` — 9 dosya / 9 hit | örnek: `w17_52117_en_extreme_Detective_Conan_-_Episode_One_Honorifics_6344b5e1.ass: {I want to become the Sherlock Hol`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N｢ゼツメライズ！｣` — 8 dosya / 13 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {｢ショットライズ！｣\N｢ゼツメライズ！｣}`
+- `[.ass]` `RESIDUAL_BSLASH:\clip(NUM,NUM,NUM,NUM)` — 8 dosya / 8 hit | örnek: `w17_70757_en_extreme_Underwater_Knights_of_Sidonia_10_-_Deter_a10406c6.ass: {\clip(104,270,277,452){\an5\b1\fs`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N anywhere in the world,` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {There are almost no civilian stations\N anywhere in the world,}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N so hand them over.` — 8 dosya / 8 hit | örnek: `w17_91225_en_extreme_track3_eng_fdcdee7c.ass: {I don't want you losing them,\N so hand them over.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N with the performance?` — 8 dosya / 8 hit | örnek: `w17_91233_en_extreme_track3_eng_3c94f370.ass: {Why even bother\N with the performance?}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N100 kilograms, including body weight...` — 8 dosya / 8 hit | örnek: `w17_91223_en_extreme_track3_eng_276c01a7.ass: {But it just needs to be less than \N100 kilograms, including bo`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NI had to dress that way.` — 8 dosya / 8 hit | örnek: `w17_91221_en_extreme_track3_eng_373eb0ed.ass: {I was at work last time. \NI had to dress that way.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NI'll be giving you a condensed ver...` — 8 dosya / 8 hit | örnek: `w17_91221_en_extreme_track3_eng_373eb0ed.ass: {Based on that documentation,\NI'll be giving you a condensed ve`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NYou're basically establishing who yo...` — 8 dosya / 8 hit | örnek: `w17_91219_en_extreme_track3_eng_ff52e64b.ass: {Proper relationships and groups...\NYou're basically establishi`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nand doing observation...` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {keep sending expeditions \Nand doing observation...}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nand we'll get almost no compensation,` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {Our budget has been mostly stripped away, \Nand we'll get almos`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nat the other building for three years,` — 8 dosya / 8 hit | örnek: `w17_91233_en_extreme_track3_eng_3c94f370.ass: {But because there hasn't been maintenance \Nat the other buildi`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nbeen prioritizing my own feelings.` — 8 dosya / 8 hit | örnek: `w17_91219_en_extreme_track3_eng_ff52e64b.ass: {At the end of the day, I've mainly \Nbeen prioritizing my own f`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nbut the horizon is all I can see.` — 8 dosya / 8 hit | örnek: `w17_91229_en_extreme_track3_eng_60a08b49.ass: {I strain my eyes, \Nbut the horizon is all I can see.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Ncould be very dangerous.` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {Even though she knew that feeling \Ncould be very dangerous.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Ndo as civilians in the future` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {is the most important thing we can \Ndo as civilians in the fut`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Neverybody loves things like that!` — 8 dosya / 8 hit | örnek: `w17_91231_en_extreme_track3_eng_d3c4e370.ass: {Whatever they might claim, \Neverybody loves things like that!}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Ngo ahead and try" kind of thing.` — 8 dosya / 8 hit | örnek: `w17_91231_en_extreme_track3_eng_d3c4e370.ass: {An "If you really want to go there, \Ngo ahead and try" kind of`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nhere in the mountains and all!` — 8 dosya / 8 hit | örnek: `w17_91221_en_extreme_track3_eng_373eb0ed.ass: {It'd be a waste not to, being up \Nhere in the mountains and al`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nis a serious crime.` — 8 dosya / 8 hit | örnek: `w17_91223_en_extreme_track3_eng_276c01a7.ass: {Underestimating your weight \Nis a serious crime.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nlike adults from now on, okay?` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {Just so you know, we're going to treat you \Nlike adults from n`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nme right now anyway.` — 8 dosya / 8 hit | örnek: `w17_91221_en_extreme_track3_eng_373eb0ed.ass: {It's not as if they'd believe \Nme right now anyway.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nneeding you to fuss over me.` — 8 dosya / 8 hit | örnek: `w17_91223_en_extreme_track3_eng_276c01a7.ass: {I'm always uncertain, \Nneeding you to fuss over me.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nof the sort you can't get where you...` — 8 dosya / 8 hit | örnek: `w17_91235_en_extreme_track3_eng_d9638a24.ass: {She's having a really fulfilling trip \Nof the sort you can't g`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nplay video games with.` — 8 dosya / 8 hit | örnek: `w17_91223_en_extreme_track3_eng_276c01a7.ass: {I'd be someone you could \Nplay video games with.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nsame research as the new station` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {but I think being able to do the \Nsame research as the new sta`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nso figure out who'll go where.` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {You have desks and lockers, \Nso figure out who'll go where.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nso you can get up on deck soon.` — 8 dosya / 8 hit | örnek: `w17_91229_en_extreme_track3_eng_60a08b49.ass: {Anyway, work hard \Nso you can get up on deck soon.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nsurfaces for a while, after this.` — 8 dosya / 8 hit | örnek: `w17_91229_en_extreme_track3_eng_60a08b49.ass: {You won't be touching any warm \Nsurfaces for a while, after th`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nthe indoor work short.` — 8 dosya / 8 hit | örnek: `w17_91233_en_extreme_track3_eng_3c94f370.ass: {We need to keep \Nthe indoor work short.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nthere until two days from now.` — 8 dosya / 8 hit | örnek: `w17_91221_en_extreme_track3_eng_373eb0ed.ass: {Though we won't be going out \Nthere until two days from now.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nto form them right now.` — 8 dosya / 8 hit | örnek: `w17_91219_en_extreme_track3_eng_ff52e64b.ass: {I need to start working hard \Nto form them right now.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nto is around, it's like` — 8 dosya / 8 hit | örnek: `w17_91223_en_extreme_track3_eng_276c01a7.ass: {When someone she's hostile \Nto is around, it's like}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nwe discovered with Takako...` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {Three years ago, in the place \Nwe discovered with Takako...}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nwe're probably good.` — 8 dosya / 8 hit | örnek: `w17_91223_en_extreme_track3_eng_276c01a7.ass: {If we do it within the hour, \Nwe're probably good.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nwhen we were coming here...` — 8 dosya / 8 hit | örnek: `w17_91227_en_extreme_track3_eng_379e93d3.ass: {I never even thought about that \Nwhen we were coming here...}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nwith the other thing?` — 8 dosya / 8 hit | örnek: `w17_91233_en_extreme_track3_eng_3c94f370.ass: {But how are things going \Nwith the other thing?}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nyear's worth of garbage it'll be like...` — 8 dosya / 8 hit | örnek: `w17_91233_en_extreme_track3_eng_3c94f370.ass: {But they say when they take back a whole \Nyear's worth of garb`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nyou don't want to do it!` — 8 dosya / 8 hit | örnek: `w17_91235_en_extreme_track3_eng_d9638a24.ass: {Don't claim later that \Nyou don't want to do it!}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nyou'll be denied bathroom privileges!` — 8 dosya / 8 hit | örnek: `w17_91233_en_extreme_track3_eng_3c94f370.ass: {If you don't clean your plate, \Nyou'll be denied bathroom priv`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nyou, it's hard to express it, huh?` — 8 dosya / 8 hit | örnek: `w17_91233_en_extreme_track3_eng_3c94f370.ass: {But when the question gets put to \Nyou, it's hard to express i`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N俺だ！` — 8 dosya / 8 hit | örnek: `w17_67399_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_13bb7318.ass: {お前を止められるのは ただ一人\N俺だ！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\4shadNUM` — 7 dosya / 147 hit | örnek: `w17_66373_en_extreme_Kaguya-sama_wa_Kokurasetai_Ultra_Romanti_ef922b96.ass: {\an5\pos(960,987)\xshad-1.5\4c&HF`
+- `[.ass]` `UNKNOWN_ASS_TAG:\4shad2.NUM` — 7 dosya / 49 hit | örnek: `w17_66373_en_extreme_Kaguya-sama_wa_Kokurasetai_Ultra_Romanti_ef922b96.ass: {\an5\pos(960,987)\xshad-1.5\4c&H0`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N変身！` — 7 dosya / 17 hit | örnek: `w17_67390_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_2dbd3985.ass: {｢プログライズ！｣\N変身！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N｢ショットライズ！｣` — 7 dosya / 13 hit | örnek: `w17_67392_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_9567ec06.ass: {｢スラッシュライズ！｣\N｢ショットライズ！｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NYanada Kiyoyuki` — 7 dosya / 11 hit | örnek: `w17_73439_en_high_Macross_7_29_DVD_-_f1215b1f_Central_Anim_9d350df8.ass: {Miki Shinichiro\N\NSuzumura Kenichi\`
+- `[.ass]` `RESIDUAL_BSLASH:\!` — 7 dosya / 7 hit | örnek: `w17_69544_en_basic_Sergeant_Keroro_-_185_6c0aba1f.ass: ﻿/\! Ml ! tf/ !\NViva! Viva! Viva!`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N because of you, Megu-chan.` — 7 dosya / 7 hit | örnek: `w17_91224_en_extreme_track4_enm_dd8fa477.ass: {It was probably\N because of you, Megu-chan.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N(電子音声)｢ディエンド｣` — 7 dosya / 7 hit | örnek: `w17_67813_en_high_RiderTime_Masked_Rider_Decade_01-23_subs_860ed072.ass: {変身！\N(電子音声)｢ディエンド｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NSuzumura Kenichi` — 7 dosya / 7 hit | örnek: `w17_73439_en_high_Macross_7_29_DVD_-_f1215b1f_Central_Anim_9d350df8.ass: {Miki Shinichiro\N\NSuzumura Kenichi\`
+- `[.ass]` `UNKNOWN_ASS_TAG:\m(NUM,NUM,NUM,NUM)` — 7 dosya / 7 hit | örnek: `w17_71645_en_extreme_evilbean_Hundred_Stories_-_01_DVD_720x48_79cefcb8.ass: {\blur4\fad(0,500)\m(61.972,150,66`
+- `[.ass]` `RESIDUAL_BSLASH:\||/` — 6 dosya / 72 hit | örnek: `w17_80490_en_extreme_Coalgirls_08_Edited_track3_eng_73a73fd0.ass: {\fsp15\blur28.5\fs43.5\bord0\shad3\c&H00000`
+- `[.ass]` `RESIDUAL_BSLASH:\fscyNUM\c&HAACEDNUM&\pos(NUM,` — 6 dosya / 42 hit | örnek: `w17_80489_en_extreme_Coalgirls_07_Edited_track3_eng_8971bf2f.ass: {\an7\blur45\bord0\shad0\fscx100\fscy100\c&H`
+- `[.ass]` `RESIDUAL_BSLASH:\/\||/\|//` — 6 dosya / 18 hit | örnek: `w17_80490_en_extreme_Coalgirls_08_Edited_track3_eng_73a73fd0.ass: {\fsp15\fs43.5\blur18\bord0\shad3\c&H000000&`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N｢Ｋａｍｅｎ Ｒｉｄｅｒ｣` — 6 dosya / 10 hit | örnek: `w17_67390_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_2dbd3985.ass: {｢オールライズ！｣\N｢Ｋａｍｅｎ Ｒｉｄｅｒ｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N[NUM:NUM AM] skiddiks: use "Next ...` — 6 dosya / 6 hit | örnek: `w17_87742_en_extreme_track1_und_cb43e695.ass: {[8:19 AM] skiddiks: lol if you want a real commie-approved rele`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nnot just this scenery, this sky, thi...` — 6 dosya / 6 hit | örnek: `w17_91239_en_extreme_track3_eng_92da8a0a.ass: {the reason my mother loved this place was \Nnot just this scene`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Novercome things with your team,` — 6 dosya / 6 hit | örnek: `w17_91239_en_extreme_track3_eng_92da8a0a.ass: {where you have no choice but to \Novercome things with your tea`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nthings from Antarctica,` — 6 dosya / 6 hit | örnek: `w17_91239_en_extreme_track3_eng_92da8a0a.ass: {It's forbidden to take \Nthings from Antarctica,}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nwe're allowed to take freely.` — 6 dosya / 6 hit | örnek: `w17_91239_en_extreme_track3_eng_92da8a0a.ass: {so it's the only souvenir \Nwe're allowed to take freely.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nwill find you right away.` — 6 dosya / 6 hit | örnek: `w17_91239_en_extreme_track3_eng_92da8a0a.ass: {People who feel the same way \Nwill find you right away.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nすべてをつなげ！〉` — 6 dosya / 6 hit | örnek: `w17_67814_en_high_RiderTime_Masked_Rider_Decade_01-23_subs_5bc8b606.ass: {〈すべてを破壊し\Nすべてをつなげ！〉\i0}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N人間の大量殺戮だった｡` — 6 dosya / 6 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {ヒューマギアによる\N人間の大量殺戮だった｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N単純なものじゃねえんだよ！` — 6 dosya / 6 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {検索すればわかるような→そんな\N単純なものじゃねえんだよ！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N若き社長が→` — 6 dosya / 6 hit | örnek: `w17_67421_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_a00802d5.ass: {〈ＡＩテクノロジー企業の\N若き社長が→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N行くぞ｡` — 5 dosya / 8 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {今のは ｢新入社員｣と…｡\N行くぞ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NReady to utilize｣` — 5 dosya / 7 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {｢Progrise key confirmed\NReady to ut`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nエマージェンシー｣` — 5 dosya / 7 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {(ｻﾞｯﾄ)｢エマージェンシー\Nエマージェンシー｣}`
+- `[.ass]` `MALFORMED_ANGLE:<->` — 5 dosya / 5 hit | örnek: `w17_57773_en_medium_Ayako_GA_-_Geijutsuka_Art_Design_Class_-_42079fb0.ass: {\an8\fs25\fad(250,250)}Note: They `
+- `[.ass]` `RESIDUAL_BSLASH:\Ke` — 5 dosya / 5 hit | örnek: `w17_69616_en_basic_Sergeant_Keroro_-_257_f9058fda.ass: ﻿^■Today ma^ks^the first year B <fc ^oCtrTe \Ke~r.&ro J`
+- `[.ass]` `RESIDUAL_BSLASH:\y` — 5 dosya / 5 hit | örnek: `w17_69414_en_basic_Sergeant_Keroro_-_053_e9458620.ass: ﻿get your sorr\y butt back to planet Angol!`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nthe reaches of the universe.` — 5 dosya / 5 hit | örnek: `w17_91237_en_extreme_track3_eng_1e515905.ass: {To that place further than \Nthe reaches of the universe.}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nwaiting a while yet, still...` — 5 dosya / 5 hit | örnek: `w17_91237_en_extreme_track3_eng_1e515905.ass: {Though we're going to keep you \Nwaiting a while yet, still...}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nあっ…｡` — 5 dosya / 5 hit | örnek: `w17_67390_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_2dbd3985.ass: {熱い！ やけどしたらどうする？\Nあっ…｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nヒューマギアが→` — 5 dosya / 5 hit | örnek: `w17_67421_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_a00802d5.ass: {〈人工知能搭載人型ロボ\Nヒューマギアが→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N変身｡` — 5 dosya / 5 hit | örnek: `w17_67390_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_2dbd3985.ass: {｢ポイズン！｣\N変身｡\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\TS,NUM` — 4 dosya / 16 hit | örnek: `w17_84767_en_high_FroZen_Rainbow_01_d027055c.ass: {\fad(1000, 900)\TS,2.112\fscx100\fscy100\b0\an4\pos(334,410`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N｢カメンライド ディケイド｣` — 4 dosya / 9 hit | örnek: `w17_67813_en_high_RiderTime_Masked_Rider_Decade_01-23_subs_860ed072.ass: {(電子音声)\N｢カメンライド ディケイド｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N使用の…｡` — 4 dosya / 7 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {我が社の社長の座に就く者のみ\N使用の…｡}`
+- `[.ass]` `RESIDUAL_BSLASH:\Guardian` — 4 dosya / 6 hit | örnek: `w17_96627_en_extreme_EP02_Pinky_Swear_2089e264.ass: {\fnRoboto\fs18\c&H343A39&\blur1.42\fscx72\b1\frz20.17\pos`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NIwao Junko` — 4 dosya / 5 hit | örnek: `w17_73416_en_high_Macross_7_06_DVD_-_e3e89997_Central_Anim_c272d9f3.ass: {\N\NNatsuki Rio\N\NIwao Junko}`
+- `[.ass]` `RESIDUAL_BSLASH:\for` — 4 dosya / 4 hit | örnek: `w17_69427_en_basic_Sergeant_Keroro_-_066_92b5deb7.ass: ﻿Forfcratibiness, clrink mill<\for calcium!`
+- `[.ass]` `RESIDUAL_BSLASH:\tt-` — 4 dosya / 4 hit | örnek: `w17_69628_en_basic_Sergeant_Keroro_-_269_e4568d65.ass: ﻿25l^t> rrfiacrea'torX.[,\tt-`
+- `[.ass]` `UNKNOWN_ASS_TAG:\ED` — 4 dosya / 4 hit | örnek: `w17_78260_en_high_Nagasarete_Airantou_-_13_H264_Ayako_3643_fdf60344.ass: {\ED}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N(自主で落下していくのかな）)` — 4 dosya / 4 hit | örnek: `w17_59093_en_extreme_MoyaiSubs_Godzilla_Singular_Point_-_02_W_42eab7ea.ass: {\N(自主で落下していくのかな）)}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NChitose:` — 4 dosya / 4 hit | örnek: `w17_73446_en_high_Macross_7_36_DVD_-_c27069d8_Central_Anim_012ff9e5.ass: {Docker:\N\NBarton:\N\NChitose:\N\NDi`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NGardes pilots Sidonia has to offer.` — 4 dosya / 4 hit | örnek: `w17_70749_en_extreme_Underwater_Knights_of_Sidonia_02_-_Starl_e7ca5555.ass: {the best \NGardes pilots Sidonia `
+- `[.ass]` `UNKNOWN_ASS_TAG:\NNatsuki Rio` — 4 dosya / 4 hit | örnek: `w17_73416_en_high_Macross_7_06_DVD_-_e3e89997_Central_Anim_c272d9f3.ass: {\N\NNatsuki Rio\N\NIwao Junko}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NTiger！ Polarbear！ Scorpion！｣` — 4 dosya / 4 hit | örnek: `w17_67412_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_a6626f81.ass: {｢Mammoth！ Cheetah！ Hornet！\NTiger！ P`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nbattlefield and hasn't returned` — 4 dosya / 4 hit | örnek: `w17_97042_en_extreme_OVA_Surely_Someday_You_Will_Understand_L_53bdbd28.ass: {Imagine that Modesto has gone to `
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nhiding underground.` — 4 dosya / 4 hit | örnek: `w17_70748_en_extreme_Underwater_Knights_of_Sidonia_01_-_First_bd222f1f.ass: {You used to live with your grandf`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nあの日 あの場所で…｡` — 4 dosya / 4 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {(諫の声)俺は\Nあの日 あの場所で…｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nこの場所を破壊して｡` — 4 dosya / 4 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {君は僕の友達だ｡\Nこの場所を破壊して｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nただ一人…→` — 4 dosya / 4 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {お前を止められるのは\Nただ一人…→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nどうやってやるの？` — 4 dosya / 4 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {(迅)何？ それ｡\Nどうやってやるの？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nデイブレイク｡` — 4 dosya / 4 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {かつて 町一つが消えた爆発事故\Nデイブレイク｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nヒューマギアは殺人マシンだ｡` — 4 dosya / 4 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {隠し通せると思うな｡\Nヒューマギアは殺人マシンだ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nラーニングしたよ｡` — 4 dosya / 4 hit | örnek: `w17_67399_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_13bb7318.ass: {(迅)ゼロワン お前のおかげで\Nラーニングしたよ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N人の夢を笑うんじゃねえよ！` — 4 dosya / 4 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {何もわかってないくせに\N人の夢を笑うんじゃねえよ！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N俺がルールだ｡` — 4 dosya / 4 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {俺がやると言ったらやる！\N俺がルールだ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N創業者→飛電是之助代表取締役社長の` — 4 dosya / 4 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {(ﾏｷﾞｱﾅ)飛電インテリジェンスの\N創業者→飛電是之助代表取締役社長`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N大丈夫だ` — 4 dosya / 4 hit | örnek: `w17_68051_en_extreme_XIG_Kamen_Rider_49v2_Raw_ea90a1e7.ass: {滝 無理して大丈夫か？\N大丈夫だ}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N意志のままに｣` — 4 dosya / 4 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {(ﾏﾓﾙ)｢滅亡迅雷.ｎｅｔの\N意志のままに｣\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N検索してください｡` — 4 dosya / 4 hit | örnek: `w17_67421_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_a00802d5.ass: {飛行能力に対する対抗手段を\N検索してください｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N社長｡` — 4 dosya / 4 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {イズ！\N社長｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N私の仕事ですから｡` — 4 dosya / 4 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {或人社長｡ 社員を守るのが\N私の仕事ですから｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N間違ってる｡` — 4 dosya / 4 hit | örnek: `w17_67827_en_high_RiderTime_Masked_Rider_Decade_RiderTime__952704c3.ass: {ライダー同士が戦うなんて\N間違ってる｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N飛べ…｡` — 4 dosya / 4 hit | örnek: `w17_67399_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_13bb7318.ass: {(飛電其雄)或人… 夢に向かって…\N飛べ…｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N（いずれ青い果実ように)` — 4 dosya / 4 hit | örnek: `w17_59093_en_extreme_MoyaiSubs_Godzilla_Singular_Point_-_02_W_42eab7ea.ass: {\N（いずれ青い果実ように)}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N｢ゼロワンドライバー！｣` — 4 dosya / 4 hit | örnek: `w17_67390_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_2dbd3985.ass: {やめろ 滅！\N｢ゼロワンドライバー！｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N｢ブレードライズ！｣` — 4 dosya / 4 hit | örnek: `w17_67413_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_d1f54f28.ass: {ハッ！\N｢ブレードライズ！｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\218.NUM` — 3 dosya / 636 hit | örnek: `w17_97899_en_extreme_Commie_Yahari_Ore_no_Seishun_Love_Comedy_d5a71586.ass: {\blur0.6\frz0.05\blur0.7\fsp3\c&H`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NFirst- for several hours, second- for ...` — 3 dosya / 360 hit | örnek: `w17_66614_en_extreme_Nauti_Kakegurui_XX_-_09v3_1080p-HEVC_972_32e1f7fb.ass: {Oh, crap! Again delay of your wor`
+- `[.ass]` `MARKUP_KV:color ` — 3 dosya / 116 hit | örnek: `w17_98131_en_extreme_Commie_Yama_no_Susume_-_13_BD_720p_AAC_F_4645c907.ass: {\fs20\an1\q2\blur0.6\pos(254.01,-`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Sign` — 3 dosya / 29 hit | örnek: `w17_52684_en_extreme_RyRo_Digimon_Adventure_01_h264_B065F2BF_51d61665.ass: {\Sign\b1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N≫(男の子)おじさん！` — 3 dosya / 9 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {その場の勢いで…｡\N≫(男の子)おじさん！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N｢名刺｣と｢名シーン｣という…｡` — 3 dosya / 9 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {これは 伝統的な言葉遊びで\N｢名刺｣と｢名シーン｣という…｡\pos(`
+- `[.ass]` `RESIDUAL_BSLASH:\move(NUM,NUM,NUM,NUM)` — 3 dosya / 6 hit | örnek: `w17_52520_en_extreme_Diamond_no_Ace-OVA4-The_Seidou_Dairy_asc_353287d3.ass: {\move(300,70,310,40){\frz 7}Our b`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N Volunteers Club!` — 3 dosya / 6 hit | örnek: `w17_97901_en_extreme_Commie_Yahari_Ore_no_Seishun_Love_Comedy_4c963e37.ass: { Application FormI'll join the \N`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N(根津)ああ！` — 3 dosya / 6 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {ホント？\N(根津)ああ！\Nだから これからも\Nこの遊園地は→お客様`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N(記者たち)おお！` — 3 dosya / 6 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {輝け！\N(記者たち)おお！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nあの刃は本物` — 3 dosya / 6 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {（鈴井）\Nあの刃は本物\N蟲喰はホントに分かってるのか？\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nこの遊園地は→お客様に笑顔を届けます！` — 3 dosya / 6 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {だから これからも\Nこの遊園地は→お客様に笑顔を届けます！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nですよね？` — 3 dosya / 6 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {“失うことも やむなし”\Nですよね？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nやべえ！ すっかり忘れてた｡` — 3 dosya / 6 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {これだよな 絶対｡\Nやべえ！ すっかり忘れてた｡\pos(990,81`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nフライングファルコン！｣` — 3 dosya / 6 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {｢Fly to the sky\Nフライングファルコン！｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N人類の夢だ！` — 3 dosya / 6 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {人類の敵だ！\N人類の夢だ！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N拷問が仕事だって？` — 3 dosya / 6 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {しっかし いいこと聞いたぜ\N拷問が仕事だって？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N痛めつけてくれるってことだよな` — 3 dosya / 6 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {あたしを躊躇(ちゅうちょ)なく\N痛めつけてくれるってことだよな}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N随分あっさり切ったな` — 3 dosya / 6 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {（恵利美）\Nこいつら まだ確率が低いとはいえ\N随分あっさり切ったな\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N｢ファイナルアタックライド→` — 3 dosya / 5 hit | örnek: `w17_67815_en_high_RiderTime_Masked_Rider_Decade_01-23_subs_3a864e5d.ass: {(電子音声)\N｢ファイナルアタックライド→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nたくさん仕事があるじゃない！` — 3 dosya / 4 hit | örnek: `w17_67395_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_S_2d2f5af2.ass: {紹介できます！\Nたくさん仕事があるじゃない！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nディディディ ディエンド｣` — 3 dosya / 4 hit | örnek: `w17_67817_en_high_RiderTime_Masked_Rider_Decade_01-23_subs_c4a73380.ass: {(電子音声)｢ﾌｧｲﾅﾙｱﾀｯｸﾗｲﾄﾞ\Nディディディ ディエンド｣}`
+- `[.ass]` `RESIDUAL_BSLASH:\.` — 3 dosya / 3 hit | örnek: `w17_69525_en_basic_Sergeant_Keroro_-_166_b628756e.ass: ﻿'»» .T/\.\NAh, I thought it was a free invite, but it `
+- `[.ass]` `RESIDUAL_BSLASH:\anNUM\shadNUM\c&HNUMDNUMENUM&` — 3 dosya / 3 hit | örnek: `w17_68666_en_high_HorribleSubs_Kanojo_Okarishimasu_-_05_72_ac2fa761.ass: {\fad(357,1)\fnArial\b1\fs40\bord1\an`
+- `[.ass]` `RESIDUAL_BSLASH:\fad(NUM,NUM)\fnArial\bNUM\fsN` — 3 dosya / 3 hit | örnek: `w17_68666_en_high_HorribleSubs_Kanojo_Okarishimasu_-_05_72_ac2fa761.ass: {\fad(357,1)\fnArial\b1\fs40\bord1\an`
+- `[.ass]` `RESIDUAL_BSLASH:\ftal<edian` — 3 dosya / 3 hit | örnek: `w17_69616_en_basic_Sergeant_Keroro_-_257_f9058fda.ass: ﻿7s y 7j\ftal<edian .Jsweafl`
+- `[.ass]` `RESIDUAL_BSLASH:\iat` — 3 dosya / 3 hit | örnek: `w17_69620_en_basic_Sergeant_Keroro_-_261_87579273.ass: ﻿No'oooo, donlt.make t\iat trdubfed'face!`
+- `[.ass]` `RESIDUAL_BSLASH:\se,` — 3 dosya / 3 hit | örnek: `w17_69597_en_basic_Sergeant_Keroro_-_238_ccd22448.ass: ﻿Even Barw'\n;~dr*anyone-e\se,`
+- `[.ass]` `UNKNOWN_ASS_TAG:\(^o^)/` — 3 dosya / 3 hit | örnek: `w17_79558_en_medium_Ayako-Himatsubushi_Needless_-_12_720p_H2_1a88b6c8.ass: {\(^o^)/}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Depends on the TL of onegai suru` — 3 dosya / 3 hit | örnek: `w17_78236_en_extreme_Moozzi2_Nagasarete_Airantou_-_15_BD_1920_66693316.ass: {\Depends on the TL of onegai suru`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N All ahead two thirds!` — 3 dosya / 3 hit | örnek: `w17_90484_en_extreme_Simoun_19_DVD_x264_1024x576_FLAC_km_Trac_29369828.ass: {Set course for the patrol area.\N`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N I'll join the` — 3 dosya / 3 hit | örnek: `w17_97901_en_extreme_Commie_Yahari_Ore_no_Seishun_Love_Comedy_4c963e37.ass: { \N I'll join the \N Volunteers C`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N That which each of us bears.` — 3 dosya / 3 hit | örnek: `w17_90486_en_extreme_Simoun_21_DVD_x264_1024x576_FLAC_km_Trac_26925575.ass: {Pride in what we are.\N That whic`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N enemy, no... an enemy to peace.` — 3 dosya / 3 hit | örnek: `w17_68150_en_high_YoY-Earthly_Kamen_Rider_Kabuto_-_46_30A4_08a6082e.ass: {With this, Kabuto is society's\N ene`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N transports you to another` — 3 dosya / 3 hit | örnek: `w17_90486_en_extreme_Simoun_21_DVD_x264_1024x576_FLAC_km_Trac_26925575.ass: {The ultimate Ri Maajon\N transpor`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N(山下)はっ！` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {緊急取締役会を招集しろ｡\N(山下)はっ！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N(男性)おいしい｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {(女性)はい あーん｡\N(男性)おいしい｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N(ｵｸﾚﾙ)うわあーっ！` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {人間を殺すんだよ｡\N(ｵｸﾚﾙ)うわあーっ！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N(ｼｪｽﾀ)お帰りください｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {(記者)おい！ そんなんじゃ…｡\N(ｼｪｽﾀ)お帰りください｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NFalcon！ Wolf！｣` — 3 dosya / 3 hit | örnek: `w17_67413_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_d1f54f28.ass: {｢Shark！ Kong！\NFalcon！ Wolf！｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NNUM人｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {ねえねえ １人？\N１人｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\NThis isn't even a famous place` — 3 dosya / 3 hit | örnek: `w17_89432_en_extreme_Triad_Shinigami_s_Ballad_-_06_DVD-fixed_53a94ebd.ass: {We're getting a tour...\NThis isn'`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nmotorcycle mode｣` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {｢Changing to super bike\Nmotorcycle `
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nof nibbling on your ear.` — 3 dosya / 3 hit | örnek: `w17_64515_en_high_Inugami-san_to_Nekoyama-san_Kaylith_Inug_c2c07523.ass: {And all I did was a bit\Nof nibbling`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nprepare for a force｣` — 3 dosya / 3 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {｢Spread your wings and\Nprepare for `
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nuntil six months ago, you know?` — 3 dosya / 3 hit | örnek: `w17_96633_en_extreme_EP06_My_Tree_884a7015.ass: {NIS: To think we weren't even aware Rin existed \Nuntil six m`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nweighing down the arms carrying her?` — 3 dosya / 3 hit | örnek: `w17_89632_en_extreme_Akai_Shirobako_-_15_BD_720p_Hi444PP_AAC__8ea50477.ass: {Physically? So you mean how she i`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nあっちに逃げてった！` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {隠してねえって！\Nあっちに逃げてった！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nあっ！ うわっ！` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {皆殺し！\Nあっ！ うわっ！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nありがとう` — 3 dosya / 3 hit | örnek: `w17_68076_en_extreme_XIG_Kamen_Rider_74v2_Raw_14b5a609.ass: {さすがは少年仮面ライダー隊員だ\Nありがとう}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nいかなる理由においても→ 人間に危害を加えてはならない｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {ヒューマギアは\Nいかなる理由においても→ 人間に危害を加えてはならない`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nいろいろなお仕事があるんですね` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {へえ〜 世の中\Nいろいろなお仕事があるんですね}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nええ？` — 3 dosya / 3 hit | örnek: `w17_100236_en_high_mSubs_Yuusha_Raideen_37_95A8A7CD_track3__4f778820.ass: {\Nええ？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nおつもりですか？ 社長｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {会社として どう対応する\Nおつもりですか？ 社長｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nお前の番だぞ 蟲喰！` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {そりゃいい\Nお前の番だぞ 蟲喰！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nお疲れさまでした 副社長｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {(山下三造)社長の告別式\Nお疲れさまでした 副社長｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nかなぐり捨てるようなもの` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {自ら権力の座を\Nかなぐり捨てるようなもの}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nこいつと 班 組んでやれー！` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {そっか｡ 誰か\Nこいつと 班 組んでやれー！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nここを守ってくれたんだ｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {謎の黄色いヒーローが\Nここを守ってくれたんだ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nこの会社が私のものに｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {(福添)ついに\Nこの会社が私のものに｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nこの会社を破壊して｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {君も僕の友達だ｡\Nこの会社を破壊して｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nこの状況で選挙など` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {あの蛇喰夢子によって連敗を喫した\Nこの状況で選挙など}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nこれは防犯訓練です｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {何度も申し上げますが\Nこれは防犯訓練です｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nこんな孫がいたとはねえ｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {(山下)あの社長に\Nこんな孫がいたとはねえ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nご期待ください` — 3 dosya / 3 hit | örnek: `w17_68093_en_extreme_XIG_Kamen_Rider_91_Raw_c92a3b8e.ass: {次回 ｢兇悪！にせ仮面ﾗｲﾀﾞｰ｣に\Nご期待ください}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nご自宅までお送りいたします｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {或人社長\Nご自宅までお送りいたします｡\pos(966,798)}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nしょうがないな｡じゃあ 貸そうか？` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {\Nしょうがないな｡じゃあ 貸そうか？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nすいません 通ります！` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {すいません！\Nすいません 通ります！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nそう簡単に指は抜かない` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {でも 夢子も生志摩も\Nそう簡単に指は抜かない\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nそして 捜査官の…｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {私は技術顧問の刃唯阿｡\Nそして 捜査官の…｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nその場の勢いで…｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {その場の勢いで…｡\N≫(男の子)おじさん！\Nその場の勢いで…｡\N≫`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nそれがハッタリであろうとも` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {私の細工に気付いたなら\Nそれがハッタリであろうとも\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nただでは死ななかったみたいだね｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {先代の社長も\Nただでは死ななかったみたいだね｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nだから これからも` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {ホント？\N(根津)ああ！\Nだから これからも\Nこの遊園地は→お客様`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nってことか｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {こういう笑いのとり方もある\Nってことか｡\pos(964,790)}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nできそうですね` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {心からギャンブルを楽しむことが\Nできそうですね}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nともかく…` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {話には聞いていた蛇喰夢子は\Nともかく…\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nどうぞ皆様 お入りください` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {準備完了であります\Nどうぞ皆様 お入りください}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nどうなってんだよ｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {あっ… うっ…\Nどうなってんだよ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nどんどんスリルが増すな` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {紐が少なくなると\Nどんどんスリルが増すな}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nなぜ所有されていたのですか？` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {しかし こんなすてきな道具を\Nなぜ所有されていたのですか？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nなんだよ ワケ分かんねえ` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {おいおい\Nなんだよ ワケ分かんねえ}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nなんで お前が泣いてんだよ？` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {お前が用意したギャンブルやって\Nなんで お前が泣いてんだよ？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nなんで？` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {\Nなんで？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nはあ？` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {滅亡迅雷.ｎｅｔの意志のままに｡\Nはあ？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nぶった切られる この感じ` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {失敗すりゃ 問答無用で\Nぶった切られる この感じ}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nまた悲劇を繰り返す気か！` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {そうやって\Nまた悲劇を繰り返す気か！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nもう ないぞ！` — 3 dosya / 3 hit | örnek: `w17_67395_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_S_2d2f5af2.ass: {亡…！ お前の居場所など\Nもう ないぞ！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nやっぱり気が合うよな` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {あたしたち\Nやっぱり気が合うよな}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nよ〜く考えねえと` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {指が落ちるかの瀬戸際だ\Nよ〜く考えねえと}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nわかってるぞ｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {隠しごとをしてるのは\Nわかってるぞ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nアビリティ！｣` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {｢グラスホッパーズ\Nアビリティ！｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nウへッ 確かにな` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {（妄）\Nウへッ 確かにな\N何に使うんだよ こんなもん}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nコントロールするための→` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {｢我々 人間の手によって→ヒューマギアを\Nコントロールするための→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nサポート〉` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {〈通信衛星ゼアによって\N制御された ヒューマギアが→さまざまな お仕事`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nゼロ イチをかけた→` — 3 dosya / 3 hit | örnek: `w17_67399_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_13bb7318.ass: {それは ゼロワンと\Nゼロ イチをかけた→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nテロリスト｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {真犯人は滅亡迅雷.ｎｅｔという\Nテロリスト｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nナメないでいただきたい` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {選挙管理委員会を\Nナメないでいただきたい}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nハハッ！ ハハッ…！` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {(迅)ハハハッ！ いけ いけ！\Nハハッ！ ハハッ…！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nヒューマギアは→` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {一度 データを改ざんされた\Nヒューマギアは→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nヒューマギアをハッキングし→` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {やつらは\Nヒューマギアをハッキングし→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nブラック将軍` — 3 dosya / 3 hit | örnek: `w17_68087_en_extreme_XIG_Kamen_Rider_85v2_Raw_8bf7d85e.ass: {どんな手があるというのだ\Nブラック将軍}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nマジか！ たったNUM日でクビ？` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {何してんだ！ お前｡\Nマジか！ たった１日でクビ？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\Nライズホッパー！｣` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {｢モーターライズ！\Nライズホッパー！｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N一方的に鑑賞するだけの拷問` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {相手の恐れおののく姿を\N一方的に鑑賞するだけの拷問\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N不破諫の今までの人生です｡` — 3 dosya / 3 hit | örnek: `w17_67392_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_3_9567ec06.ass: {以上｡ これが\N不破諫の今までの人生です｡\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N事実を隠蔽した疑いがあります｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {飛電インテリジェンスが\N事実を隠蔽した疑いがあります｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N人にされたからといって` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {（夢子）\N自分が業とすることを\N人にされたからといって}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N人を笑わせることだから…！` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {私の仕事は\N人を笑わせることだから…！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N人間と心を通わせるパートナーだ｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {ヒューマギアは\N人間と心を通わせるパートナーだ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N人間の笑いは理解できないでしょ｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {いや… 人工知能に\N人間の笑いは理解できないでしょ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N人間を超える…｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {(滅)自我が芽生えた人工知能が\N人間を超える…｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N今のは違うんだって｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {おい ちょっと待ってくれよ｡\N今のは違うんだって｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N今の黄色いやつをどこに隠した!?` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {おい！\N今の黄色いやつをどこに隠した!?}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N今日の笑い天気予報は>?` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {ハーイ ライズフォン｡\N今日の笑い天気予報は>?}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N代表取締役社長→` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {飛電インテリジェンス\N代表取締役社長→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N仮面ライダー 一文字隼人` — 3 dosya / 3 hit | örnek: `w17_68027_en_extreme_XIG_Kamen_Rider_25v3_Raw_eaed9749.ass: {苦戦の末 キノコモルグを倒した\N仮面ライダー 一文字隼人}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N仮面ライダーへの変身を遂行した｡` — 3 dosya / 3 hit | örnek: `w17_67398_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_K_853e88e3.ass: {滅亡迅雷が\N仮面ライダーへの変身を遂行した｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N任務でありますから` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {ああ 無論であります\N任務でありますから}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N会社を私物化する気か！` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {同族経営で\N会社を私物化する気か！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N何に使うんだよ こんなもん` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {（妄）\Nウへッ 確かにな\N何に使うんだよ こんなもん}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N使用した時点で我が社の社長に就任することに` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {ゼロワンドライバーを\N使用した時点で我が社の社長に就任することに\N同`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N俺の家族みてえなもんだな｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {そっか｡ じゃあ\N俺の家族みてえなもんだな｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N先に名乗るわけにはまいりません` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {（零）\N私ごときが\N先に名乗るわけにはまいりません}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N全員でひとつのリスクを負う` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {あたしが間違ってた\N全員でひとつのリスクを負う}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N内蔵されている｣` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {新時代セキュリティーシステムが\N内蔵されている｣}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N刃が落ちても指に届く前に止まる` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {この台には鉄板が仕込んであって\N刃が落ちても指に届く前に止まる\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N分かった` — 3 dosya / 3 hit | örnek: `w17_68054_en_extreme_XIG_Kamen_Rider_52v2_Raw_67261e58.ass: {みんなに渡してくれ\N分かった}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N制御された ヒューマギアが→さまざまな お仕事の現場を` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {〈通信衛星ゼアによって\N制御された ヒューマギアが→さまざまな お仕事`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N務めさせていただきます→` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {改めまして 社長秘書を\N務めさせていただきます→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N取り外していただけましたね？` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {ちゃんと\N取り外していただけましたね？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N同意したと判断します｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {ゼロワンドライバーを\N使用した時点で我が社の社長に就任することに\N同`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N名前は？` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {お前のことは覚えておくよ｡\N名前は？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N啓もうしていった` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {その輩は 水槽に馴染(なじ)んだ者すら\N啓もうしていった}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N多数 検出しました｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {或人様の夢である笑いの表情を\N多数 検出しました｡\pos(952,8`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N夢のマシンだってことを→` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {いろんな仕事をサポートできる\N夢のマシンだってことを→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N大損だ` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {よそ見してるうちに終わったら\N大損だ}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N学園にいらっしゃった方々です` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {それぞれの分家を代表して\N学園にいらっしゃった方々です}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N完璧を目指せ` — 3 dosya / 3 hit | örnek: `w17_59098_en_extreme_MoyaiSubs_Godzilla_Singular_Point_-_07_W_75cae99e.ass: {\N完璧を目指せ}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N対人工知能特務機関→` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {(刃 唯阿)内閣官房直属の\N対人工知能特務機関→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N小学校 卒業した時に→みんな なくすもんなんだよ｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {ものさしなんて\N小学校 卒業した時に→みんな なくすもんなんだよ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N引きずり下ろしてやる！` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {すぐに社長の座から\N引きずり下ろしてやる！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N待ちなさい！` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {（清華(さやか)）\N待ちなさい！\N今は重要な会議中ですよ}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N心はデータ化できますか？` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {(一貫ニギロー)\N心はデータ化できますか？}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N必要なのは無謀な勇気だけだ` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {運も知略も関係ない\N必要なのは無謀な勇気だけだ}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N我々 エイムズには→` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {人工知能特別法の制定に伴い\N我々 エイムズには→}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N我が社の信用は地に落ちます｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {この問題が表沙汰になれば\N我が社の信用は地に落ちます｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N我が社の通信衛星ゼアの思考回路｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {ここは\N我が社の通信衛星ゼアの思考回路｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N或人は面白いな｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {(飛電其雄)ハハハハ…！\N或人は面白いな｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N手をつけられなくなるかもしれない` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {やがて\N手をつけられなくなるかもしれない}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N指をギロチンに挿し込んでください` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {チップを賭け\N指をギロチンに挿し込んでください}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N文句は言わねえよ` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {お前が当たりを引いても\N文句は言わねえよ}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N新たな価値を創造します〉` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {〈新時代の働き方の\N新たな価値を創造します〉}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N時代はヒューマギアだよ｡` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {やっぱりね\N時代はヒューマギアだよ｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N最初から このNUM人には通用しない` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {このギャンブルは\N最初から この２人には通用しない\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N根源的な恐怖のはず` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {見慣れた肉体を失うことは\N根源的な恐怖のはず\i1}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N権限があります｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {ヒューマギアの違反を取り締まる\N権限があります｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N残っていませんでした｡` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {主犯になったﾋｭｰﾏｷﾞｱの痕跡が\N残っていませんでした｡}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N油断はできませんね` — 3 dosya / 3 hit | örnek: `w17_66601_en_extreme_Nauti_Kakegurui_XX_-_01_5BD79EEA_55b9ff78.ass: {まだ紐が多いからといって\N油断はできませんね}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N熱い 熱い 熱い…！` — 3 dosya / 3 hit | örnek: `w17_67391_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_ab3086fe.ass: {ブーッ…！\N熱い 熱い 熱い…！}`
+- `[.ass]` `UNKNOWN_ASS_TAG:\N物体認識の技術によって→` — 3 dosya / 3 hit | örnek: `w17_67411_en_high_IzuSubs_IzuSubs_Kamen_Rider_Zero-One_-_0_81c8525c.ass: {(是之助)彼は\N物体認識の技術によって→}`
+- *(+6,472 adet nadir şüpheli kısaltıldı)*

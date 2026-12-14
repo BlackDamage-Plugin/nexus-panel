@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import re
+import time
 import unittest
 import unicodedata
 
@@ -13,6 +15,7 @@ from universal_subtitle_protection import ENGINE
 
 CATALOG_PATH = Path(__file__).resolve().parent / "data" / "subtitle_catalog_actions.json"
 V2_DELTA_CATALOG_PATH = Path(__file__).resolve().parent / "data" / "v2_delta_yari_b_catalog.json"
+V3_DELTA_CATALOG_PATH = Path(__file__).resolve().parent / "data" / "v3_delta_yari_b_catalog.md"
 ASS_DOCUMENT_PREFIX = (
     "[Script Info]\nScriptType: v4.00+\n[Events]\n"
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
@@ -355,6 +358,141 @@ class V2DeltaYariBCoverageTests(unittest.TestCase):
                     "ass-effect-field-is-opaque-player-or-tool-metadata",
                     {detail for values in tokens.mechanic_details.values() for detail in values},
                 )
+
+
+class V3DeltaYariBCoverageTests(unittest.TestCase):
+    """Exercise every complete V3-B listing, not only selected hand-picked tags."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.catalog_bytes = V3_DELTA_CATALOG_PATH.read_bytes()
+        cls.catalog = cls.catalog_bytes.decode("utf-8")
+        cls.known_fields: list[tuple[str, str]] = []
+        cls.suspicious: list[tuple[str, str, str]] = []
+        section = ""
+        for line in cls.catalog.splitlines():
+            if line.startswith("### `.ass`"):
+                section = "ass"
+            elif line.startswith("### `.ssa`"):
+                section = "ssa"
+            elif line.startswith("## Yeni Bilinmeyen"):
+                section = "suspicious"
+            if section in ("ass", "ssa"):
+                match = re.match(r"^- `([^`]*)` —", line)
+                if match:
+                    cls.known_fields.append((section, match.group(1)))
+            elif section == "suspicious" and line.startswith("- `[."):
+                match = re.match(r"^- `\[(\.ass|\.ssa)\]` `([^`]*)`", line)
+                if not match:
+                    continue
+                sample_part = line.split(" | örnek: `", 1)[1].rsplit("`", 1)[0]
+                example = re.split(r"\.(?:ass|ssa): ", sample_part, maxsplit=1)[-1]
+                # The report serializes source backslashes doubled inside its
+                # inline code examples; decode that display escaping once.
+                example = example.replace(chr(92) * 2, chr(92))
+                cls.suspicious.append((match.group(1), match.group(2), example))
+
+    def test_catalog_snapshot_is_complete_and_all_listed_effect_fields_are_opaque(self):
+        self.assertEqual(len(self.catalog_bytes), 126334)
+        self.assertEqual(hashlib.sha256(self.catalog_bytes).hexdigest(),
+                         "cc050c6cb4547267a118df7d66b9ea5651fd74e0b4160de1fe52fed86d7a9589")
+        self.assertEqual(len(self.known_fields), 254)
+        self.assertEqual(sum(ext == "ass" for ext, _ in self.known_fields), 250)
+        self.assertEqual(sum(ext == "ssa" for ext, _ in self.known_fields), 4)
+        # The source itself says its V3 list is shortened; do not imply these
+        # listed rows represent the omitted 28,940 effect values.
+        self.assertIn("(+28,940 adet nadir 1-dosyalık varyant kısaltıldı)", self.catalog)
+
+        # Check exact catalog-entry overlap against the available preceding
+        # Yari-B delta snapshot. Shared ASS parser mechanics are expected (the
+        # player grammar is shared); this assertion is only about code values.
+        previous = json.loads(V2_DELTA_CATALOG_PATH.read_text(encoding="utf-8"))
+        self.assertFalse({value for _, value in self.known_fields} &
+                         {row["pattern"] for row in previous["effect_fields"]})
+        self.assertFalse({pattern for _, pattern, _ in self.suspicious} &
+                         {row["pattern"] for row in previous["unknown_patterns"]})
+
+        for extension, effect in self.known_fields:
+            with self.subTest(extension=extension, effect=effect):
+                dialect = "ssa" if extension == "ssa" else "ass"
+                if dialect == "ass":
+                    fmt = "Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
+                else:
+                    fmt = "Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
+                source = (
+                    f"[Events]\nFormat: {fmt}\n"
+                    f"Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,{effect},V3 visible dialogue\n"
+                )
+                masked, tokens = ENGINE.protect(source, f".{dialect}")
+                self.assertEqual(ENGINE.restore(masked, tokens), tokens.normalized_source)
+                self.assertIn("ass-event-effect-field", tokens.mechanics.values())
+                self.assertIn("ass-effect-field-is-opaque-player-or-tool-metadata",
+                              {detail for values in tokens.mechanic_details.values() for detail in values})
+                self.assertIn(effect, tokens.values())
+                self.assertIn("V3 visible dialogue", masked)
+                self.assertNotIn("V3 visible dialogue", tokens.values())
+
+    def test_every_listed_suspicious_example_has_no_code_leak_or_unrelated_word_masking(self):
+        self.assertEqual(len(self.suspicious), 400)
+        self.assertEqual(len({pattern for _, pattern, _ in self.suspicious}), 400)
+        leaks: list[tuple[str, str]] = []
+        false_masks: list[tuple[str, str]] = []
+        no_syntax_rows: list[str] = []
+        mechanic_counts: Counter[str] = Counter()
+        for index, (extension, pattern, sample) in enumerate(self.suspicious):
+            with self.subTest(pattern=pattern, row=index):
+                # Each example is an excerpt, not a complete ASS event. Put it
+                # in a valid dialogue text cell so event parsing stays realistic.
+                source = (ASS_DOCUMENT_PREFIX + ASS_DIALOGUE_TEXT_PREFIX + sample + "\n")
+                payload_start = len(ASS_DOCUMENT_PREFIX + ASS_DIALOGUE_TEXT_PREFIX)
+                payload_end = payload_start + len(sample)
+                masked, tokens = ENGINE.protect(source, extension)
+                self.assertEqual(ENGINE.restore(masked, tokens), tokens.normalized_source)
+                self.assertEqual(set(tokens), set(tokens.mechanics))
+                protected = token_value_spans(tokens.normalized_source, tokens)
+                payload_protected = [(max(a, payload_start), min(b, payload_end))
+                                     for a, b in protected if a < payload_end and payload_start < b]
+                expected = [(payload_start + a, payload_start + b)
+                            for a, b in delta_ass_syntax_spans(sample)]
+                if not expected:
+                    no_syntax_rows.append(pattern)
+                for start, end in expected:
+                    if not _covers(start, end, payload_protected):
+                        leaks.append((pattern, tokens.normalized_source[start:end]))
+                        break
+                for word in WORD_RE.finditer(sample):
+                    start, end = payload_start + word.start(), payload_start + word.end()
+                    if (_overlaps(start, end, payload_protected)
+                            and not _overlaps(start, end, expected)):
+                        false_masks.append((pattern, word.group()))
+                        break
+                mechanic_counts.update(
+                    mechanic for (start, end), mechanic in zip(protected, tokens.mechanics.values())
+                    if start < payload_end and payload_start < end)
+        print(
+            "V3 DELTA YARI B: "
+            f"listed suspicious={len(self.suspicious)}, syntax-bearing={len(self.suspicious)-len(no_syntax_rows)}, "
+            f"no-syntax prose samples={len(no_syntax_rows)}, leaks={len(leaks)}, "
+            f"unrelated-word masks={len(false_masks)}, mechanics={dict(mechanic_counts)}"
+        )
+        self.assertEqual(leaks, [], f"V3 code syntax leaked: {leaks[:30]}")
+        self.assertEqual(false_masks, [], f"V3 ordinary dialogue masked: {false_masks[:30]}")
+
+    def test_dense_large_ass_file_uses_non_quadratic_paths_and_round_trips(self):
+        # Dense karaoke override blocks reproduce the high-token-count shape
+        # that previously triggered repeated scans of all prior blocks.
+        event = r"Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\k10}la{\k10}la{\k10}la" + "\n"
+        source = "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + event * 12000
+        started = time.perf_counter()
+        masked, tokens = ENGINE.protect(source, ".ass")
+        elapsed = time.perf_counter() - started
+        self.assertGreater(len(tokens), 30000)
+        self.assertEqual(ENGINE.restore(masked, tokens), tokens.normalized_source)
+        # A generous CI bound catches superlinear regressions without pretending
+        # Python's full-text parse is literally sub-millisecond at megabyte scale.
+        self.assertLess(elapsed, 5.0,
+                        f"{len(source.encode('utf-8'))} byte dense ASS took {elapsed:.2f}s")
+
 
 
 if __name__ == "__main__":

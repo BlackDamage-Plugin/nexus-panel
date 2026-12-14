@@ -25,6 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 import re
+from bisect import bisect_right
 import unicodedata
 from typing import Mapping, Optional
 
@@ -101,6 +102,8 @@ class UniversalSubtitleProtectionEngine:
     PLACEHOLDER_RE = re.compile(r"%(?:d|i|s|u)|\{\{[^{}\r\n]+\}\}|\{(?:NUM|[A-Z][A-Z0-9_]*|\d+)\}|\{\}")
     ESCAPED_CONTROL_RE = re.compile(r"\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{2})")
     CURLY_RE = re.compile(r"\{[^{}\r\n]*\}")
+    PHYSICAL_LINE_RE = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
+    MARKUP_START_RE = re.compile(r"</?([A-Za-z][A-Za-z0-9_.:-]*)\b")
     INLINE_TIME_RE = re.compile(r"<(?:\d{1,3}:)?\d{1,2}:\d{2}(?:[.:]\d{1,3})?>")
     LRC_TIME_RE = re.compile(r"\[(?:\d{1,3}:)?\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]")
     ASS_ESCAPE_RE = re.compile(r"\\(?:N|n|h)")
@@ -287,6 +290,16 @@ class UniversalSubtitleProtectionEngine:
             spans = [(0, len(normalized))]  # malformed/ambiguous => opaque source
         spans = self._merge_spans(spans)
         spans = self._compress_repeated_static_effects(normalized, spans)
+        # Drawing state is computed once, then queried by binary search while
+        # emitting tokens. Re-scanning every earlier override block per token
+        # made karaoke-heavy documents quadratic in their number of events.
+        drawing_ranges = (self._ass_drawing_ranges(normalized)
+                          if extension in (".ass", ".ssa", ".srt")
+                          and ("\\p" in normalized or "\\P" in normalized) else ())
+        drawing_starts = [start for start, _ in drawing_ranges]
+        effect_ranges = (self._ass_event_effect_ranges(normalized)
+                         if extension in (".ass", ".ssa") else ())
+        effect_starts = [start for start, _ in effect_ranges]
 
         output = []
         mechanics: dict[str, str] = {}
@@ -297,9 +310,16 @@ class UniversalSubtitleProtectionEngine:
             marker = f"⟪NX_{number:04d}⟫"
             raw = normalized[start:end]
             token_map[marker] = raw
-            mechanic = self._mechanic_for_span(raw, extension, normalized, start)
+            mechanic = None
+            if extension in (".ass", ".ssa"):
+                effect_index = bisect_right(effect_starts, start) - 1
+                if (effect_index >= 0 and start >= effect_ranges[effect_index][0]
+                        and start + len(raw) <= effect_ranges[effect_index][1]):
+                    mechanic = "ass-event-effect-field"
+            if mechanic is None:
+                mechanic = self._mechanic_for_span(raw, extension, normalized, start)
             if (extension in (".srt", ".ass", ".ssa") and not raw.startswith("{")
-                    and self._is_ass_drawing_payload(normalized, start)):
+                    and self._range_contains(drawing_ranges, drawing_starts, start)):
                 mechanic = "ass-vector-drawing-payload"
             repeated = self._repeated_static_effect_count(raw)
             if repeated > 1:
@@ -325,7 +345,7 @@ class UniversalSubtitleProtectionEngine:
 
     def _mechanic_details(self, raw: str, extension: str, primary: str) -> tuple[str, ...]:
         details = [primary]
-        if extension in (".ass", ".ssa", ".srt"):
+        if extension in (".ass", ".ssa", ".srt") and "\\" in raw:
             ass_tags = re.findall(r"\\([1-4]?[A-Za-z]+)(?=[0-9&(+\-]|\b)", raw)
             for tag in ass_tags:
                 key = tag.lower()
@@ -376,6 +396,8 @@ class UniversalSubtitleProtectionEngine:
         return tuple(dict.fromkeys(details))
 
     def _repeated_static_effect_count(self, raw: str) -> int:
+        if len(raw) < 6 or not raw.startswith("{") or raw.count("{") < 2:
+            return 0
         blocks = list(re.finditer(r"\{[^{}\r\n]*\}", raw))
         if len(blocks) < 2 or "\\t(" in raw.lower() or "\\k" in raw.lower() or "\\p" in raw.lower():
             return 0
@@ -417,19 +439,8 @@ class UniversalSubtitleProtectionEngine:
 
     def _mechanic_for_span(self, raw: str, extension: str,
                            source: Optional[str] = None, span_start: Optional[int] = None) -> str:
-        if extension in (".ass", ".ssa") and source is not None and span_start is not None:
-            line_start = source.rfind("\n", 0, span_start) + 1
-            line_end = source.find("\n", span_start)
-            if line_end < 0:
-                line_end = len(source)
-            line = source[line_start:line_end].rstrip("\r")
-            if line.startswith("Dialogue:"):
-                commas = [m.start() for m in re.finditer(",", line)]
-                if len(commas) >= 9:
-                    effect_start = line_start + commas[7] + 1
-                    effect_end = line_start + commas[8]
-                    if effect_start <= span_start and span_start + len(raw) <= effect_end:
-                        return "ass-event-effect-field"
+        # ASS event Effect cells are classified from a once-per-document range
+        # index in protect(); do not rescan the line for each emitted span.
         if extension == ".scc":
             if self._SCC_HEADER_RE.fullmatch(raw):
                 return "cea608-header-and-frame-mode"
@@ -656,15 +667,19 @@ class UniversalSubtitleProtectionEngine:
         # All physical line separators and invisible Unicode controls remain at
         # their original source positions through the translate/restore pass.
         for index, char in enumerate(text):
-            category = unicodedata.category(char)
-            if char in "\r\n" or (category in ("Cf", "Cc", "Zl", "Zp")
-                                   and char not in "\t"):
+            if char in "\r\n":
+                spans.append((index, index + 1))
+            elif ord(char) >= 128 and unicodedata.category(char) in ("Cf", "Cc", "Zl", "Zp"):
+                spans.append((index, index + 1))
+            elif (ord(char) < 32 and char != "\t") or char == "\x7f":
                 spans.append((index, index + 1))
 
         return spans
 
     def _iter_markup(self, text: str):
         """Yield definite markup spans, avoiding angle-bracketed dialogue."""
+        closing_names = {match.group(1).lower() for match in re.finditer(
+            r"</\s*([A-Za-z][A-Za-z0-9_.:-]*)\s*>", text)}
         known_tags = {
             "a", "b", "body", "br", "c", "caption", "col", "div", "font",
             "head", "i", "img", "initial", "lang", "layout", "meta", "metadata",
@@ -700,7 +715,7 @@ class UniversalSubtitleProtectionEngine:
                 yield start, end + 2
                 index = end + 2
                 continue
-            name_match = re.match(r"</?([A-Za-z][A-Za-z0-9_.:-]*)\b", text[start:])
+            name_match = self.MARKUP_START_RE.match(text, start)
             if not name_match:
                 index = start + 1
                 continue
@@ -723,12 +738,14 @@ class UniversalSubtitleProtectionEngine:
                 elif char == "<":
                     nested = pos
                     break
-            raw_tail = text[start:]
-            is_closing = raw_tail.startswith("</")
+            is_closing = text.startswith("</", start)
             if end < 0:
-                # Catalog samples can end mid-attribute. Protect the trailing
-                # fragment only when it is structurally tag-like, not prose.
-                tag_like = (is_closing or tag_name in known_tags or "=" in raw_tail)
+                # Catalog samples can end mid-attribute. Inspect only a bounded
+                # prefix; slicing/scanning the entire remainder per '<' is
+                # quadratic on damaged, tag-dense text.
+                probe_end = min(len(text), start + 256)
+                tag_like = (is_closing or tag_name in known_tags
+                            or "=" in text[start:probe_end])
                 if nested >= 0:
                     return
                 if tag_like:
@@ -740,7 +757,7 @@ class UniversalSubtitleProtectionEngine:
             inner = raw[1:-1].strip()
             self_closing = inner.endswith("/")
             has_attribute = "=" in inner
-            paired = bool(re.search(r"</\s*" + re.escape(tag_name) + r"\s*>", text[end + 1:], re.I))
+            paired = tag_name in closing_names
             tag_like = (is_closing or self_closing or has_attribute or tag_name in known_tags or paired)
             if tag_like:
                 yield start, end + 1
@@ -784,6 +801,17 @@ class UniversalSubtitleProtectionEngine:
         """Protect ASS override syntax without hiding prose in damaged braces."""
         for match in self.CURLY_RE.finditer(text):
             body = match.group()[1:-1]
+            # Most ASS override blocks contain one standard tag. This exact
+            # fast path preserves the same atomic boundary without building
+            # seven temporary match lists for every karaoke syllable.
+            if (self.ASS_COMMAND_RE.fullmatch(body)
+                    or self.ASS_ESCAPE_RE.fullmatch(body)
+                    or self.ASS_VENDOR_COMMAND_RE.fullmatch(body)
+                    or self.ASS_MALFORMED_COMMAND_RE.fullmatch(body)
+                    or self.ASS_PARTIAL_KNOWN_RE.fullmatch(body)
+                    or self.ASS_PARTIAL_COLOR_RE.fullmatch(body)):
+                spans.append(match.span())
+                continue
             stripped = body.strip()
             if stripped.startswith("="):
                 # ASS extradata IDs bind an event to external vector/shape data.
@@ -806,12 +834,18 @@ class UniversalSubtitleProtectionEngine:
             # anchored by a recognized ASS control. Bare slash-words such as
             # "\\become" stay as dialogue instead of becoming guessed tags.
             if has_ass:
+                local_index = 0
+                extra: list[tuple[int, int]] = []
                 for found in self.ASS_UNKNOWN_ATOM_RE.finditer(body):
-                    if any(found.start() < end and start < found.end() for start, end in local):
+                    while local_index < len(local) and local[local_index][1] <= found.start():
+                        local_index += 1
+                    if (local_index < len(local)
+                            and found.start() < local[local_index][1]
+                            and local[local_index][0] < found.end()):
                         continue
                     if found.group()[1:2].isupper():
-                        local.append(found.span())
-                local = self._merge_spans(local)
+                        extra.append(found.span())
+                local = self._merge_spans(local + extra)
 
             if not has_ass:
                 # Ambiguous standalone slash-words are localized to the escape
@@ -843,19 +877,23 @@ class UniversalSubtitleProtectionEngine:
         # A dangling brace is punctuation, not grounds to suppress surrounding
         # words. Still isolate the malformed delimiter so it cannot be altered.
         curly_matches = list(self.CURLY_RE.finditer(text))
+        curly_index = 0
+        dangling_scan_end = -1
         for index, char in enumerate(text):
+            while curly_index < len(curly_matches) and curly_matches[curly_index].end() <= index:
+                curly_index += 1
             if char not in "{}":
                 continue
-            containing = next((m for m in curly_matches
-                               if m.start() <= index < m.end()), None)
-            if containing is not None:
+            if (curly_index < len(curly_matches)
+                    and curly_matches[curly_index].start() <= index < curly_matches[curly_index].end()):
                 continue
             spans.append((index, index + 1))
-            if char != "{":
+            if char != "{" or index < dangling_scan_end:
                 continue
             line_end = text.find("\n", index + 1)
             if line_end < 0:
                 line_end = len(text)
+            dangling_scan_end = line_end
             body = text[index + 1:line_end]
             local: list[tuple[int, int]] = []
             for pattern in (self.ASS_ESCAPE_RE, self.ASS_COMMAND_RE,
@@ -865,13 +903,18 @@ class UniversalSubtitleProtectionEngine:
                 local.extend(found.span() for found in pattern.finditer(body))
             local = self._merge_spans(local)
             if local:
+                local_index = 0
+                extra: list[tuple[int, int]] = []
                 for found in self.ASS_UNKNOWN_ATOM_RE.finditer(body):
-                    if (found.group()[1:2].isupper()
-                            and not any(found.start() < end and start < found.end()
-                                        for start, end in local)):
-                        local.append(found.span())
+                    while local_index < len(local) and local[local_index][1] <= found.start():
+                        local_index += 1
+                    overlaps = (local_index < len(local)
+                                and found.start() < local[local_index][1]
+                                and local[local_index][0] < found.end())
+                    if found.group()[1:2].isupper() and not overlaps:
+                        extra.append(found.span())
                 spans.extend((index + 1 + start, index + 1 + end)
-                             for start, end in self._merge_spans(local))
+                             for start, end in self._merge_spans(local + extra))
             else:
                 spans.extend((index + 1 + found.start(), index + 2 + found.start())
                              for found in self.ASS_UNKNOWN_ATOM_RE.finditer(body))
@@ -955,15 +998,49 @@ class UniversalSubtitleProtectionEngine:
         for match in re.finditer(r"(?m)^\s*\d{2}:\d{2}:\d{2}[.,]\d{2,3}\s*,\s*\d{2}:\d{2}:\d{2}[.,]\d{2,3}\s*$", text):
             spans.append(match.span())
 
-    def _is_ass_drawing_payload(self, text: str, position: int) -> bool:
-        level = 0
+    @staticmethod
+    def _range_contains(ranges: tuple[tuple[int, int], ...], starts: list[int], position: int) -> bool:
+        index = bisect_right(starts, position) - 1
+        return index >= 0 and position < ranges[index][1]
+
+    def _ass_drawing_ranges(self, text: str) -> tuple[tuple[int, int], ...]:
+        """Return drawing payload intervals in one pass over ASS override blocks."""
+        ranges: list[tuple[int, int]] = []
+        drawing_start: Optional[int] = None
         for block in self.CURLY_RE.finditer(text):
-            if block.start() >= position:
-                break
-            match = re.search(r"\\p([+-]?\d+)", block.group(), re.I)
-            if match:
+            for match in re.finditer(r"\\p([+-]?\d+)", block.group(), re.I):
                 level = int(match.group(1))
-        return level > 0
+                if level > 0 and drawing_start is None:
+                    drawing_start = block.end()
+                elif level == 0 and drawing_start is not None:
+                    if block.start() > drawing_start:
+                        ranges.append((drawing_start, block.start()))
+                    drawing_start = None
+        if drawing_start is not None and drawing_start < len(text):
+            ranges.append((drawing_start, len(text)))
+        return tuple(ranges)
+
+    def _ass_event_effect_ranges(self, text: str) -> tuple[tuple[int, int], ...]:
+        """Locate non-empty ASS/SSA Effect cells once for efficient classification."""
+        ranges: list[tuple[int, int]] = []
+        section = ""
+        for line, offset in self._iter_lines_with_offsets(text):
+            content = line.rstrip("\r\n")
+            section_match = re.match(r"^\s*\[([^]]+)\]", content)
+            if section_match:
+                section = section_match.group(1).strip().lower()
+            elif section == "events" and content.startswith("Dialogue:"):
+                comma_positions = [m.start() for m in re.finditer(",", content)]
+                if len(comma_positions) >= 9:
+                    left, right = comma_positions[7] + 1, comma_positions[8]
+                    if content[left:right].strip():
+                        ranges.append((offset + left, offset + right))
+        return tuple(ranges)
+
+    def _is_ass_drawing_payload(self, text: str, position: int) -> bool:
+        """Compatibility helper: evaluate the renderer's drawing-state at an offset."""
+        ranges = self._ass_drawing_ranges(text)
+        return self._range_contains(ranges, [a for a, _ in ranges], position)
 
     def _mask_ass_drawing_runs(self, text: str, spans: list[tuple[int, int]]) -> None:
         """Keep vector commands opaque between ASS drawing-mode on/off tags."""
@@ -994,10 +1071,20 @@ class UniversalSubtitleProtectionEngine:
         for pattern in (self._STL_GSI_RE, self._STL_TTI_HEX_RE):
             spans.extend(match.span() for match in pattern.finditer(text))
 
+    @classmethod
+    def _iter_lines_with_offsets(cls, text: str):
+        """Yield physical lines without materializing a list of every input line."""
+        offset = 0
+        for separator in cls.PHYSICAL_LINE_RE.finditer(text):
+            end = separator.end()
+            yield text[offset:end], offset
+            offset = end
+        if offset < len(text):
+            yield text[offset:], offset
+
     def _ass_document_spans(self, text: str, spans: list[tuple[int, int]]) -> None:
         section = ""
-        offset = 0
-        for line in text.splitlines(keepends=True):
+        for line, offset in self._iter_lines_with_offsets(text):
             content = line.rstrip("\r\n")
             section_match = re.match(r"^\s*\[([^]]+)\]", content)
             if section_match:
@@ -1031,7 +1118,6 @@ class UniversalSubtitleProtectionEngine:
                 spans.append((offset + len(line) - 2, offset + len(line)))
             elif line.endswith(("\r", "\n")):
                 spans.append((offset + len(line) - 1, offset + len(line)))
-            offset += len(line)
 
     @staticmethod
     def _merge_spans(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
