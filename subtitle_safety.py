@@ -439,33 +439,89 @@ def protect_inline(source: str, *, dialect: str = 'auto') -> ProtectedText:
 
 
 def translate_cues(translate_batch, sources: Sequence[str], *, dialect: str = 'ass',
-                   max_chunks: int = 20, max_bytes: int = 1500) -> list[str]:
+                   max_chunks: int = 20, max_bytes: int = 1500,
+                   whole_sentence_inline: bool = False) -> list[str]:
     """Translate subtitle cues through an opaque, locally verified boundary.
 
     Uses deduplication across identical visible chunks (e.g. 36-layer \\clip
     gradients or 134-frame animated OP signs) so each unique phrase is translated
     once and broadcast identically to every layer while preserving each layer's
-    exact styling/geometry tags. Also runs live unknown-syntax telemetry and
-    unified router protection for non-ASS formats.
+    exact styling/geometry tags.
+
+    For ASS/SSA cues:
+    - Per-character color/rotation gradients are detected via
+      ``ass_gradient_interpolator``, translated as one clean phrase, and
+      smoothly re-interpolated across the translated Turkish characters.
+    - When ``whole_sentence_inline=True``, mid-sentence inline styles
+      (e.g. ``{\\i1}Kirito{\\i0}-kun``) are masked via
+      ``ass_inline_span_translator`` so the AI sees the complete sentence in
+      natural Turkish word order instead of disconnected fragments.
     """
     sources = list(sources)
     protected = [protect_inline(text, dialect=dialect) for text in sources]
+
+    # Special ASS mechanics pre-detection (gradient + optional whole-sentence inline span)
+    _grad_map: dict[int, Any] = {}
+    _inline_map: dict[int, Any] = {}
+    if dialect in ('ass', 'ssa'):
+        try:
+            from ass_gradient_interpolator import detect_per_char_gradient as _det_grad
+        except Exception:
+            _det_grad = None
+        try:
+            from ass_inline_span_translator import prepare_whole_sentence as _prep_inline
+        except Exception:
+            _prep_inline = None
+
+        for idx, (src, item) in enumerate(zip(sources, protected)):
+            # 1. Per-character gradient (e.g. {\c&H...&}H{\c&H...&}e...)
+            # Note: protect_inline intentionally flags these as 'per-character typesetting',
+            # so we rescue them here when ass_gradient_interpolator detects a clean ramp!
+            if _det_grad is not None and (not item.reason or item.reason == 'per-character typesetting'):
+                try:
+                    _g = _det_grad(src)
+                    if _g is not None and _g.clean_text and any(c.isalpha() for c in _g.clean_text):
+                        _grad_map[idx] = _g
+                        continue
+                except Exception:
+                    pass
+            if item.reason:
+                continue
+            # 2. Whole-sentence mid-inline style (when enabled by live pipeline)
+            if whole_sentence_inline and _prep_inline is not None and len(item.chunks) >= 2:
+                try:
+                    _p = _prep_inline(src)
+                    if _p is not None and _p.placeholders and _p.masked_text:
+                        _inline_map[idx] = _p
+                except Exception:
+                    pass
 
     # Deduplicate identical visible chunks across stacked layers / animated frames
     unique_chunks: list[str] = []
     chunk_to_uid: dict[str, int] = {}
     slot_refs: list[tuple[int, int, int]] = []  # (cue_idx, part_idx, uid)
+    grad_refs: dict[int, int] = {}    # cue_idx -> uid
+    inline_refs: dict[int, int] = {}  # cue_idx -> uid
+
+    def _intern(chunk: str) -> int:
+        uid = chunk_to_uid.get(chunk)
+        if uid is None:
+            uid = len(unique_chunks)
+            chunk_to_uid[chunk] = uid
+            unique_chunks.append(chunk)
+        return uid
 
     for idx, item in enumerate(protected):
+        if idx in _grad_map:
+            grad_refs[idx] = _intern(_grad_map[idx].clean_text)
+            continue
+        if idx in _inline_map:
+            inline_refs[idx] = _intern(_inline_map[idx].masked_text)
+            continue
         if item.reason or len(item.chunks) > 24:
             continue
         for part, chunk in enumerate(item.chunks):
-            uid = chunk_to_uid.get(chunk)
-            if uid is None:
-                uid = len(unique_chunks)
-                chunk_to_uid[chunk] = uid
-                unique_chunks.append(chunk)
-            slot_refs.append((idx, part, uid))
+            slot_refs.append((idx, part, _intern(chunk)))
 
     unique_answers: list[str | None] = [None] * len(unique_chunks)
     batch: list[tuple[int, str]] = []
@@ -501,12 +557,37 @@ def translate_cues(translate_batch, sources: Sequence[str], *, dialect: str = 'a
     for cue_idx, part_idx, uid in slot_refs:
         answers[cue_idx][part_idx] = unique_answers[uid]
 
-    # Reconstruct every cue; if legacy protect_inline failed on a non-ASS cue
-    # (e.g. classed WebVTT <i.blue>, SAMI, MicroDVD, spaced HTML), also allow
-    # the 299K-verified SubtitleProtectionRouter to protect/translate/restore it.
+    # Reconstruct every cue; handle per-char gradient, whole-sentence inline,
+    # standard protect_inline rebuild, and non-ASS universal router fallback.
     rebuilt_out: list[str] = []
     ext = _dialect_to_ext(dialect)
     for idx, item in enumerate(protected):
+        if idx in grad_refs:
+            _tr_grad = unique_answers[grad_refs[idx]]
+            if isinstance(_tr_grad, str) and _tr_grad.strip() and '\n' not in _tr_grad and '\r' not in _tr_grad:
+                try:
+                    from ass_gradient_interpolator import reapply_gradient as _reapply_grad
+                    _restored_grad = _reapply_grad(_tr_grad.strip(), _grad_map[idx])
+                    if _restored_grad and '\n' not in _restored_grad and '\r' not in _restored_grad:
+                        rebuilt_out.append(_restored_grad)
+                        continue
+                except Exception:
+                    pass
+            rebuilt_out.append(sources[idx])
+            continue
+        if idx in inline_refs:
+            _tr_inl = unique_answers[inline_refs[idx]]
+            if isinstance(_tr_inl, str) and _tr_inl.strip() and '\n' not in _tr_inl and '\r' not in _tr_inl:
+                try:
+                    from ass_inline_span_translator import restore_whole_sentence as _rest_inl
+                    _restored_inl = _rest_inl(_tr_inl.strip(), _inline_map[idx], strict=False)
+                    if _restored_inl and '\n' not in _restored_inl and '\r' not in _restored_inl:
+                        rebuilt_out.append(_restored_inl)
+                        continue
+                except Exception:
+                    pass
+            rebuilt_out.append(sources[idx])
+            continue
         if not item.reason:
             rebuilt_out.append(item.rebuild(answers[idx], escape_vtt=(dialect == 'vtt')))
             continue
@@ -547,6 +628,15 @@ def same_control_spans(original: str, candidate: str) -> bool:
     before = protect_inline(original, dialect='ass')
     after = protect_inline(candidate, dialect='ass')
     if before.reason:
+        if before.reason == 'per-character typesetting' and (not after.reason or after.reason == 'per-character typesetting'):
+            try:
+                from ass_gradient_interpolator import detect_per_char_gradient as _det_grad
+                _g_orig = _det_grad(original)
+                _g_cand = _det_grad(candidate)
+                if _g_orig is not None and _g_cand is not None and _g_orig.leading_prefix == _g_cand.leading_prefix:
+                    return True
+            except Exception:
+                pass
         return original == candidate
     if after.reason:
         return False
@@ -556,6 +646,16 @@ def same_control_spans(original: str, candidate: str) -> bool:
     if not orig and result and all(span == r'\N' for span in result):
         return True
     if orig != result:
+        # Allow re-interpolated per-character ASS color/rotation gradients
+        # where character count changed due to Turkish translation.
+        try:
+            from ass_gradient_interpolator import detect_per_char_gradient as _det_grad
+            _g_orig = _det_grad(original)
+            _g_cand = _det_grad(candidate)
+            if _g_orig is not None and _g_cand is not None and _g_orig.leading_prefix == _g_cand.leading_prefix:
+                return True
+        except Exception:
+            pass
         return False
     # Correct token order is not sufficient: a cache/QA path might still move
     # all words from INSIDE an italic pair to the outside while keeping tags.

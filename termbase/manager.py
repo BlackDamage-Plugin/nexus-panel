@@ -234,6 +234,7 @@ def pre_translate_terms(
     season_title: str = None,
     force_refresh: bool = False,
     verbose: bool = True,
+    active_terms: dict = None,
 ) -> dict:
     """
     Anime/dizi/film icin on-ceviri yapar.
@@ -319,6 +320,29 @@ def pre_translate_terms(
             except Exception:
                 pass
 
+        # PreScan-First filter: when active_terms is provided, ONLY translate terms
+        # that actually appear in the subtitle file(s) (1,430 -> ~15-40 compact terms!)
+        if isinstance(active_terms, dict) and any(active_terms.values()):
+            _allowed_norm = set()
+            for _alst in active_terms.values():
+                if isinstance(_alst, dict):
+                    for _k in _alst.keys():
+                        _allowed_norm.add(str(_k).strip().casefold())
+                elif isinstance(_alst, (list, set, tuple)):
+                    for _k in _alst:
+                        _allowed_norm.add(str(_k).strip().casefold())
+            _raw_before = sum(len(v) for v in terms_by_cat.values())
+            _filtered_by_cat = {}
+            for _cat, _lst in terms_by_cat.items():
+                _kept = [t for t in _lst if str(t).strip().casefold() in _allowed_norm]
+                if _kept:
+                    _filtered_by_cat[_cat] = _kept
+            if _filtered_by_cat:
+                terms_by_cat = _filtered_by_cat
+                if verbose:
+                    _raw_after = sum(len(v) for v in terms_by_cat.values())
+                    print(f'[Termbase] PreScan filtresi: {_raw_before} ham terim -> {_raw_after} aktif terim (altyazıda geçenler)')
+
         # Identify new terms (incremental translation check)
         new_terms_by_cat = {}
         for cat in ('skills', 'locations', 'organizations', 'items', 'terminology'):
@@ -336,8 +360,8 @@ def pre_translate_terms(
         merged = {cat: dict(existing_base_terms.get(cat, {})) for cat in _CAT_LABELS}
 
         if total_new:
-            # Batch: max 60 terms per request
-            BATCH = 60
+            # Compact batch: max 15 terms per request (~4-6 KB prompt, prevents 15s TTFT / 500 timeouts)
+            BATCH = 15
             flat_new = [(cat, t) for cat, lst in new_terms_by_cat.items() for t in lst]
             batches = [flat_new[i:i+BATCH] for i in range(0, len(flat_new), BATCH)]
 
@@ -509,15 +533,50 @@ def pre_translate_terms(
 
 def build_termbase_batch_injection(terms_by_category: dict, batch_lines: List[str],
                                      max_chars: int = 900) -> str:
-    """Create a compact EN→TR term block containing only terms in this batch."""
+    """Create a compact EN→TR term block containing only terms in this batch.
+
+    Uses O(n) morphological inflection matching (Kirito's, Asuna-san, Fluctlights,
+    Full-Dive/FullDive) with zero false-positive substring collisions when available.
+    """
     if not isinstance(terms_by_category, dict) or not batch_lines:
         return ""
-    source = "\n".join(str(line) for line in batch_lines)
     labels = {
         'skills': 'Yetenekler', 'locations': 'Lokasyonlar',
         'organizations': 'Organizasyonlar', 'items': 'Eşyalar',
         'terminology': 'Özel terimler',
     }
+    try:
+        from glossary.prescan_orchestrator import select_for_dialogue_batch as _morph_select
+        _active_lists = {}
+        _nested_tr = {}
+        for _cat in labels:
+            _entries = terms_by_category.get(_cat, {})
+            if isinstance(_entries, dict) and _entries:
+                _cat_list = []
+                _cat_tr = {}
+                for _orig, _tr in _entries.items():
+                    _orig_s = str(_orig or '').strip()
+                    _tr_s = str(_tr or '').strip()
+                    if _orig_s and _tr_s and _orig_s.casefold() != _tr_s.casefold():
+                        _cat_list.append(_orig_s)
+                        _cat_tr[_orig_s] = _tr_s
+                if _cat_list:
+                    _active_lists[_cat] = _cat_list
+                    _nested_tr[_cat] = _cat_tr
+        if _active_lists:
+            _morph_out = _morph_select(
+                _active_lists,
+                [str(line) for line in batch_lines],
+                translations=_nested_tr,
+                max_per_cat=10,
+                max_chars=max_chars,
+                labels=labels,
+            )
+            if _morph_out:
+                return _morph_out
+    except Exception:
+        pass
+    source = "\n".join(str(line) for line in batch_lines)
     selected = []
     for category, label in labels.items():
         entries = terms_by_category.get(category, {})

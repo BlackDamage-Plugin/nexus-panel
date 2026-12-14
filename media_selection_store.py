@@ -470,6 +470,19 @@ def assess_path_confidence(
     parsed["episode_title_hint"] = ep_title_hint
     parsed["title"] = title_candidate
 
+    # Case 0: torrent_parser explicitly flagged no series name (e.g. [X264].ass, track3_eng.ass, 69.ger.ass)
+    if parsed.get("has_series_name") is False:
+        return {
+            "needs_confirmation": True,
+            "reason": (
+                "Dosya adında seri adı tespit edilemedi (teknik/yalnızca bölüm adı). "
+                "Yanlış seri tahminini önlemek için çeviri duraklatıldı."
+            ),
+            "saved_selection": None,
+            "parsed": parsed,
+            "default_save_for_folder": default_folder_save,
+        }
+
     # Case 1: Filename is episode-only (e.g. "E21 - Beyond Time.mkv") and parent folder is generic (e.g. Downloads)
     if _EPISODE_ONLY_STEM_RE.match(stem.strip()) and (
         not title_candidate
@@ -516,6 +529,69 @@ def assess_path_confidence(
     }
 
 
+def _try_ai_or_alias_normalize(
+    target_or_query: str,
+    *,
+    timeout: float = 6.0,
+) -> dict[str, Any] | None:
+    """Best-effort alias + optional AI Bilirkişi normalization (never treated as identity).
+
+    Returns the validated 7-key proposal dict when available, or None on any failure.
+    """
+    if not target_or_query or not str(target_or_query).strip():
+        return None
+    try:
+        from media_id.torrent_parser import parse_media_query as _pmq
+        from media_id.ai_normalizer import normalize_media_query as _nmq, should_normalize as _sn
+        pq = _pmq(target_or_query)
+        # 1. Try zero-cost local alias table first
+        res_alias = _nmq(pq, enabled=True, use_aliases=True, force_ai=False)
+        if res_alias.status == "alias" and res_alias.proposal:
+            return dict(res_alias.proposal)
+        # 2. Only invoke AI if deterministic parser needs help (low conf / acronym / CJK)
+        has_cjk = bool(re.search(r"[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]", pq.clean_title or ""))
+        if not (_sn(pq) or has_cjk):
+            return None
+        # Load local translator_config.json (never logs keys)
+        cfg_path = user_root() / "translator_config.json"
+        if not cfg_path.is_file():
+            return None
+        saved_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        if not isinstance(saved_cfg, dict):
+            return None
+        # Respect user's active provider/model without ever inventing paid routes
+        ag_url = str(saved_cfg.get("antigravity_base_url") or saved_cfg.get("antigravity_url") or "").strip()
+        ag_key = str(saved_cfg.get("antigravity_api_key") or "").strip()
+        ag_model = str(saved_cfg.get("antigravity_model") or saved_cfg.get("active_model_id") or "").strip()
+        if not ag_url or not ag_model:
+            return None
+        prefs = {
+            "ai_provider": "antigravity",
+            "ai_model": ag_model if ag_model.startswith("AG:") else f"AG:{ag_model}",
+            "ai_fallback": True,
+        }
+        config = {
+            "antigravity_url": ag_url,
+            "antigravity_api_key": ag_key,
+            "max_tokens": 300,
+        }
+        res_ai = _nmq(
+            pq,
+            enabled=True,
+            prefs=prefs,
+            config=config,
+            provider="antigravity",
+            timeout=timeout,
+            use_aliases=True,
+            force_ai=has_cjk,
+        )
+        if res_ai.status == "proposal" and res_ai.proposal:
+            return dict(res_ai.proposal)
+    except Exception:
+        return None
+    return None
+
+
 def search_media_candidates_unified(
     query: str = "",
     *,
@@ -534,6 +610,19 @@ def search_media_candidates_unified(
     candidates: list[dict[str, Any]] = []
     q = " ".join(str(query or "").split()).strip()
     ep_t = " ".join(str(episode_title or "").split()).strip()
+
+    # 0. Optional AI Bilirkişi / local alias normalization for acronyms & CJK titles
+    # (proposal is ONLY used to expand catalog search queries — never trusted as identity!)
+    if q:
+        _norm_prop = _try_ai_or_alias_normalize(q, timeout=min(6.0, float(timeout or 6.0)))
+        if _norm_prop and _norm_prop.get("title"):
+            _prop_title = " ".join(str(_norm_prop["title"]).split()).strip()
+            if _prop_title and _prop_title.casefold() != q.casefold():
+                q = _prop_title
+            if not season and _norm_prop.get("season"):
+                season = int(_norm_prop["season"])
+            if media_type == "unknown" and _norm_prop.get("media_type") in ("anime", "series", "movie"):
+                media_type = str(_norm_prop["media_type"])
 
     # 1. Optional Arena AI #1 extended_sources (Wikipedia, Wikidata, Bangumi, Shikimori, reverse ep lookup)
     try:

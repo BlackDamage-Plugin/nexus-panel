@@ -1219,17 +1219,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         # ─────────────────────────────────────────────────────────
                         if _glossary_changed or not prefs.get('_glossary_initialized'):
 
-                            # ── ADIM 1: Termbase yükle / oluştur ──────────────────
-                            from termbase_manager import pre_translate_terms as _pre_tr
-                            _tb_terms = _pre_tr(
-                                _gloss_title,
-                                media_type=_media_type or _known_type or 'anime',
-                                season_num=_season_num,
-                                season_title=_season_title,
-                                verbose=True,
-                            )
-
-                            # ── ADIM 2: Rapor için tam terim listesi (Fandom) ──────
+                            # ── ADIM 1: Rapor & PreScan için tam terim listesi (Wiki v3 / Fandom) ──
                             from fandom_glossary import get_prompt_terms as _gpt
                             _meta_chars = prefs.get('media_characters', [])
                             _filtered_terms = _gpt(
@@ -1253,6 +1243,44 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                     season_title=_season_title,
                                     metadata_chars=_meta_chars,
                                 )
+
+                            # ── ADIM 2: PreScan-Önce (Morfolojik O(n) Tarama — Termbase'den ÖNCE!) ──
+                            _prescan_active = None
+                            try:
+                                _all_files = prefs.get('_all_target_files', [])
+                                if not _all_files:
+                                    import glob as _glob
+                                    _cur_dir = os.path.dirname(
+                                        prefs.get('_current_filepath', '') or filepath
+                                    )
+                                    _all_files = _glob.glob(os.path.join(_cur_dir, '*.ass'))
+                                    _all_files += _glob.glob(os.path.join(_cur_dir, '*.srt'))
+                                if not _all_files and filepath and os.path.exists(filepath):
+                                    _all_files = [filepath]
+                                if _filtered_terms and _all_files:
+                                    from glossary.prescan_orchestrator import (
+                                        scan_subtitle_files as _ps_scan,
+                                        select_active_terms as _ps_select,
+                                    )
+                                    _ps_corpus = _ps_scan(_all_files)
+                                    _prescan_active = _ps_select(_filtered_terms, _ps_corpus, strict=True)
+                                    if _prescan_active:
+                                        _ps_tot = sum(len(v) for v in _prescan_active.values())
+                                        _raw_tot = sum(len(v) for v in _filtered_terms.values())
+                                        print(f"{Fore.GREEN}   [PreScan-v3] Morfolojik tarama: {_raw_tot} terim → {_ps_tot} aktif terim seçildi{Style.RESET_ALL}")
+                            except Exception as _ps_err:
+                                record("worker_error", level="WARNING", stage="prescan_v3", exc=_ps_err)
+
+                            # ── ADIM 3: Termbase yükle / oluştur (yalnızca aktif terimler, BATCH=15) ──
+                            from termbase_manager import pre_translate_terms as _pre_tr
+                            _tb_terms = _pre_tr(
+                                _gloss_title,
+                                media_type=_media_type or _known_type or 'anime',
+                                season_num=_season_num,
+                                season_title=_season_title,
+                                verbose=True,
+                                active_terms=_prescan_active,
+                            )
                             if _filtered_terms:
                                 _term_count = sum(len(v) for v in _filtered_terms.values())
                                 _report.set_glossary(_gloss_title, _term_count, terms_data=_filtered_terms)
@@ -1807,6 +1835,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 dialect='ass',
                                 max_chunks=min(20, max(1, _ui_batch_size)),
                                 max_bytes=max_bytes,
+                                whole_sentence_inline=True,
                             )
                         finally:
                             # Restore even when the original context was empty; never leak

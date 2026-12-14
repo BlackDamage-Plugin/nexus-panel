@@ -111,7 +111,109 @@ def build_glossary(
                     print(f"[Glossary] '{stable_key}' kalıcı cache'den yüklendi ({total} terim, wiki: {cached_wiki})")
                 return entry
 
-    # 5. Wiki slug bulma veya doğrulama
+    # 4.5. Wiki v3 Motoru (ID-çapalı Wikidata/Fandom/wiki.gg/Miraheze + CharGate + L1-L6 Sıfır-Çöp + Franchise Cache)
+    if not slug:
+        try:
+            from glossary.id_wiki_discovery import discover as _v3_discover
+            from glossary.char_gate import run_gate as _v3_gate
+            from glossary.clean_extractor import harvest as _v3_harvest
+            from glossary.mw_client import MwClient as _v3_MwClient
+            from glossary.franchise_cache import (
+                get_franchise as _v3_get_fr,
+                put_franchise as _v3_put_fr,
+                put_verification as _v3_put_ver,
+            )
+
+            _v3_ids = {}
+            if details.get("anilist_id"):
+                _v3_ids["anilist"] = str(details["anilist_id"])
+            if details.get("mal_id"):
+                _v3_ids["mal"] = str(details["mal_id"])
+            if details.get("tmdb_id"):
+                _v3_ids["themoviedb"] = str(details["tmdb_id"])
+            if details.get("imdb_id"):
+                _v3_ids["imdb"] = str(details["imdb_id"])
+
+            _fr_key = (
+                f"al_{details['anilist_id']}" if details.get("anilist_id")
+                else (f"mal_{details['mal_id']}" if details.get("mal_id")
+                      else (f"tmdb_{details['tmdb_id']}" if details.get("tmdb_id") else f"title_{key}"))
+            )
+            if not force_refresh:
+                _v3_cached = _v3_get_fr(None, _fr_key)
+                if _v3_cached and _v3_cached.get("terms"):
+                    _v3_entry = {
+                        "wiki": _v3_cached.get("wiki") or "wiki_v3",
+                        "fetched_at": _v3_cached.get("fetched_at") or datetime.now(timezone.utc).isoformat(),
+                        "terms": _v3_cached["terms"],
+                        "metadata": _v3_cached.get("metadata") or {},
+                        "engine": "wiki_v3_cache",
+                    }
+                    cache[stable_key] = _v3_entry
+                    _save_cache(cache)
+                    _session_cache[stable_key] = _v3_entry
+                    if verbose:
+                        _tot_v3c = sum(len(v) for v in _v3_entry["terms"].values())
+                        print(f"[Glossary-v3] '{stable_key}' franchise cache'den yüklendi ({_tot_v3c} temiz terim, wiki: {_v3_entry['wiki']})")
+                    return _v3_entry
+
+            if _v3_ids or title_clean:
+                _disc = _v3_discover(_v3_ids, franchise_title=title_clean, timeout=4.0)
+                _seed_chars = [str(c).strip() for c in (metadata_chars or []) if str(c).strip()]
+                if not _seed_chars and details.get("characters"):
+                    _seed_chars = [str(c).strip() for c in details["characters"] if str(c).strip()]
+                if not _seed_chars and details.get("mal_id") and media_type in ("anime", "auto", "unknown"):
+                    try:
+                        _seed_chars = _jikan_get_characters(title_clean, mal_id=details.get("mal_id"), limit=15) or []
+                    except Exception:
+                        _seed_chars = []
+
+                for _cand in (_disc.candidates or [])[:4]:
+                    _t = _cand.target
+                    # Skip Wikipedia here (handled as clean fallback below) — target Fandom/wiki.gg/Miraheze first
+                    if getattr(_t, "platform", "") == "wikipedia":
+                        continue
+                    _client = _v3_MwClient(_t.api_base, timeout=4.0)
+                    _gate_ok = True
+                    _gate_ev = None
+                    if _seed_chars:
+                        _gate_ev = _v3_gate(
+                            _t.api_base,
+                            _seed_chars[:15],
+                            source=_cand.source,
+                            extra_evidence=(_cand.source == "wikidata-p4073"),
+                            client=_client,
+                        )
+                        _v3_put_ver(None, _cand.slug or _t.host, _gate_ev.to_dict() if hasattr(_gate_ev, "to_dict") else {"decision": _gate_ev.decision})
+                        if _gate_ev.decision not in ("accepted", "provisional"):
+                            if verbose:
+                                print(f"[Glossary-v3] CharGate RED: '{_cand.slug or _t.host}' ({_gate_ev.decision}, H={_gate_ev.hits}/{_gate_ev.total})")
+                            _gate_ok = False
+                    if not _gate_ok:
+                        continue
+                    _ext = _v3_harvest(_client, fetch_texts=True, budget_sec=5.0, max_workers=6)
+                    _v3_terms = {k: v for k, v in (_ext.terms or {}).items() if v}
+                    if _v3_terms:
+                        _v3_entry = {
+                            "wiki": _cand.slug or _t.host,
+                            "fetched_at": datetime.now(timezone.utc).isoformat(),
+                            "terms": _v3_terms,
+                            "metadata": _ext.metadata or {},
+                            "engine": "wiki_v3",
+                        }
+                        _v3_put_fr(None, _fr_key, _v3_entry)
+                        cache[stable_key] = _v3_entry
+                        _save_cache(cache)
+                        _session_cache[stable_key] = _v3_entry
+                        if verbose:
+                            _tot_v3 = sum(len(v) for v in _v3_terms.values())
+                            _g_info = f"CharGate={_gate_ev.decision} {_gate_ev.hits}/{_gate_ev.total}" if _gate_ev else "ID-anchored"
+                            print(f"[Glossary-v3] '{stable_key}' → {_tot_v3} sıfır-çöp terim çekildi (wiki: {_v3_entry['wiki']}, {_g_info})")
+                        return _v3_entry
+        except Exception as _v3_err:
+            record("worker_error", level="WARNING", stage="glossary_v3", exc=_v3_err)
+
+    # 5. Wiki slug bulma veya doğrulama (legacy fallback)
     if not slug:
         cached_slug = cache.get(stable_key, {}).get("wiki")
         if cached_slug:

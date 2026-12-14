@@ -341,6 +341,17 @@ def translate_song_lyrics_pass(structured_events, translator, media_context):
                         if not re.search(r'\\t\(|\\blur|\\bord|\\move\(', m.group(0), re.IGNORECASE):
                             static_prefix += m.group(0)
                     final = static_prefix + translated
+                    # If the original song line carried timed ASS karaoke (\k/\kf/\ko/\K),
+                    # proportionally redistribute the exact centisecond duration onto the Turkish words.
+                    try:
+                        from ass_karaoke_retimer import parse_karaoke_line as _pk_line, retime_karaoke_line as _rk_line
+                        _k_parsed = _pk_line(orig_text)
+                        if _k_parsed is not None and _k_parsed.total_cs > 0 and translated.strip():
+                            _k_retimed = _rk_line(translated.strip(), _k_parsed, mode='kf')
+                            if _k_retimed and '\n' not in _k_retimed and '\r' not in _k_retimed:
+                                final = _k_retimed
+                    except Exception:
+                        pass
 
                     _is_broadcast = (i in _copy_of)
                     _tag = "📢 [broadcast]" if _is_broadcast else "✓"
