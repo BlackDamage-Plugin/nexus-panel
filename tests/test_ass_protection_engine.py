@@ -1,0 +1,702 @@
+"""Per-family unit tests for the isolated ASS/SSA protection engine.
+
+Each test exercises one hazard family separately: geometry, style, karaoke,
+separators, drawing, markup, ruby, bidi, SDH, repairs, foreign formats,
+restoration integrity, batching and document classification.  Examples are
+drawn from the real catalogue rows in
+``google_drive/ARENA_AI_1_ASS_SSA_KODLARI.md`` (53,779 files) so the mechanics
+are proven against production shapes rather than invented strings.
+"""
+
+import ast
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import ass_protection_engine as engine  # noqa: E402
+from ass_protection_engine import (  # noqa: E402
+    PROTECT_PLACEHOLDER,
+    PRESERVE_SEMANTIC_STYLE,
+    SDH_CAUTION,
+    SKIP_NON_TRANSLATABLE,
+    AssProtectionEngine,
+    ProtectionError,
+    UnsupportedFormatError,
+    analyze,
+    batch_stats,
+    direction_signature,
+    estimate_overflow,
+    is_metadata_line,
+    is_protected,
+    is_skipped,
+    partition_document,
+    protect,
+    protect_batch,
+    restore,
+    restore_batch,
+)
+
+ENGINE = AssProtectionEngine()
+
+
+def analyse(text, **kwargs):
+    instance = AssProtectionEngine(**kwargs) if kwargs else ENGINE
+    return instance.analyze(text)
+
+
+def roundtrip(result):
+    return ENGINE.restore(result.masked, result.tokens)
+
+
+def token_texts(result):
+    return [entry["text"] for key, entry in result.tokens.items()
+            if not key.startswith("__")]
+
+
+def token_count(result):
+    return len([key for key in result.tokens if not key.startswith("__")])
+
+
+class TokenCodecTests(unittest.TestCase):
+    def test_placeholder_shape_and_uniqueness(self):
+        result = analyse(r"{\an8}One {\i1}two{\i0}")
+        labels = [key for key in result.tokens if not key.startswith("__")]
+        self.assertEqual(labels, ["\u27eaNX_0001\u27eb", "\u27eaNX_0002\u27eb",
+                                  "\u27eaNX_0003\u27eb"])
+        self.assertEqual(len(set(labels)), len(labels))
+        self.assertTrue(result.masked.startswith("\u27eaNX_0001\u27eb"))
+
+    def test_numbering_is_stable_for_identical_input(self):
+        first = analyse(r"{\an8\pos(1,2)}Hello")
+        second = analyse(r"{\an8\pos(1,2)}Hello")
+        self.assertEqual(first.masked, second.masked)
+        self.assertEqual(list(first.tokens), list(second.tokens))
+
+    def test_numbering_skips_a_placeholder_already_in_the_source(self):
+        result = analyse("Hello \u27eaNX_0007\u27eb " + r"{\i1}world{\i0}")
+        labels = [key for key in result.tokens if not key.startswith("__")]
+        self.assertEqual(labels[0], "\u27eaNX_0008\u27eb")
+        self.assertNotEqual(labels[0], "\u27eaNX_0007\u27eb")
+
+    def test_no_protected_span_means_no_token(self):
+        masked, token_map = protect("Merhaba dünya")
+        self.assertEqual(masked, "Merhaba dünya")
+        self.assertEqual([key for key in token_map if not key.startswith("__")], [])
+        self.assertFalse(is_protected(token_map))
+        self.assertEqual(token_map["__text_runs__"], ["Merhaba dünya"])
+
+    def test_skipped_cue_carries_an_explicit_marker(self):
+        masked, token_map = protect(r"{\p1}m 0 0 l 10 0")
+        self.assertEqual(masked, r"{\p1}m 0 0 l 10 0")
+        self.assertTrue(is_skipped(token_map))
+        self.assertEqual(token_map["__skip__"], "drawing")
+
+
+class GeometryTests(unittest.TestCase):
+    def test_position_and_move_are_masked_and_restored(self):
+        cue = r"{\pos(1920,1080)\move(10,20,30,40,500)\an8}Top"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(result.counts()[PROTECT_PLACEHOLDER], 1)
+        self.assertNotIn("1920", result.masked)
+
+    def test_transform_suffix_stays_inside_the_token(self):
+        cue = r"{\pos(10,20)!}Hello"
+        result = analyse(cue)
+        self.assertEqual(token_texts(result), [r"{\pos(10,20)!}"])
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_adjacent_geometry_tags_merge_into_one_placeholder(self):
+        result = analyse(r"{\an8\pos(10,20)\org(5,6)}Hello")
+        self.assertEqual(token_count(result), 1)
+        self.assertEqual(roundtrip(result), r"{\an8\pos(10,20)\org(5,6)}Hello")
+
+    def test_out_of_range_coordinate_is_reported(self):
+        instance = AssProtectionEngine(script_resolution=(1920, 1080))
+        result = instance.analyze(r"{\pos(90000,10)}Hello")
+        self.assertFalse(result.skipped)
+        self.assertTrue(any(w.code == "E35" for w in result.warnings))
+
+    def test_malformed_block_is_reported(self):
+        result = analyse(r"{\pos(1,2}Hello")
+        self.assertTrue(any(w.code == "E01" for w in result.warnings))
+
+
+class StyleTests(unittest.TestCase):
+    def test_emphasis_pair_keeps_its_phrase(self):
+        cue = r"{\i1}Hello{\i0} world"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+        roles = [entry["role"] for key, entry in result.tokens.items()
+                 if not key.startswith("__")]
+        self.assertEqual(roles, ["open", "close"])
+        self.assertEqual(result.counts()[PRESERVE_SEMANTIC_STYLE], 2)
+
+    def test_provider_dropping_the_styled_phrase_is_rejected(self):
+        result = analyse(r"{\i1}Hello{\i0} world")
+        masked = result.masked.replace("Hello", "")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(masked, result.tokens)
+
+    def test_colour_reset_is_recognised(self):
+        cue = r"{\c&H00FF00&}green{\c&HFFFFFF&} normal"
+        result = analyse(cue)
+        roles = [entry["role"] for key, entry in result.tokens.items()
+                 if not key.startswith("__")]
+        self.assertEqual(roles, ["open", "close"])
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_malformed_colour_is_protected_opaque(self):
+        result = analyse(r"{\c&HZZZZZZ&}x")
+        self.assertTrue(any(w.code == "E32" for w in result.warnings))
+        self.assertEqual(token_texts(result), [r"{\c&HZZZZZZ&}"])
+        self.assertEqual(roundtrip(result), r"{\c&HZZZZZZ&}x")
+
+    def test_font_name_is_not_split_into_tags(self):
+        cue = r"{\fnFOT Gaku Maru Gothic Pro Strp}Hello"
+        result = analyse(cue)
+        self.assertEqual(token_texts(result), [cue[:cue.index("}") + 1]])
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_zero_font_size_is_reported(self):
+        result = analyse(r"{\fs0}hidden")
+        self.assertTrue(any(w.code == "E22" for w in result.warnings))
+
+    def test_unclosed_style_is_reported_not_balanced(self):
+        result = analyse(r"{\i1}unclosed")
+        self.assertTrue(any(w.code == "E27" for w in result.warnings))
+        self.assertEqual(roundtrip(result), r"{\i1}unclosed")
+
+    def test_duplicate_setter_is_collapsed(self):
+        result = analyse(r"{\i1\i1}Hello")
+        self.assertTrue(any(r.code == "R04_DUPLICATE_SETTER" for r in result.repairs))
+        self.assertEqual(roundtrip(result), r"{\i1}Hello")
+
+    def test_blend_pair_is_protected_whole(self):
+        cue = r"{\blend(0,100)}Fade"
+        result = analyse(cue)
+        self.assertEqual(token_texts(result), [r"{\blend(0,100)}"])
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_style_token_never_leaves_the_cue(self):
+        cue = r"{\fs20}Small"
+        result = analyse(cue)
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(r"{\fs20}Small \u27eaNX_0001\u27eb", result.tokens)
+
+
+class KaraokeTests(unittest.TestCase):
+    def test_karaoke_timing_is_masked_not_translated(self):
+        cue = r"{\k20}Hello{\kf30}world"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(result.counts()[PROTECT_PLACEHOLDER], 2)
+
+    def test_dominant_karaoke_is_skipped(self):
+        result = analyse(r"{\k20}{\kf30}lo")
+        self.assertTrue(result.skipped)
+        self.assertEqual(result.reason, "karaoke")
+
+    def test_mixed_karaoke_modes_are_reported(self):
+        result = analyse(r"{\k20}Hel{\K30}lo")
+        self.assertTrue(any(w.code == "E29" for w in result.warnings))
+
+    def test_zero_duration_is_reported(self):
+        result = analyse(r"{\k0}ab")
+        self.assertTrue(any(w.code == "E25" for w in result.warnings))
+
+    def test_syllable_mismatch_is_reported(self):
+        result = analyse(r"{\k20}{\kf30}Hello")
+        self.assertTrue(any(w.code == "E37" for w in result.warnings))
+
+
+class SeparatorTests(unittest.TestCase):
+    def test_hard_break_is_not_absorbed_into_the_next_word(self):
+        result = analyse(r"Hello\NWorld")
+        self.assertEqual(roundtrip(result), r"Hello\NWorld")
+        self.assertEqual(result.tokens["__text_runs__"], ["Hello", "World"])
+
+    def test_soft_break_is_distinct_from_hard_break(self):
+        result = analyse(r"Hello\nWorld")
+        self.assertEqual(roundtrip(result), r"Hello\nWorld")
+        self.assertNotIn(r"\N", result.masked)
+
+    def test_non_breaking_space_is_preserved(self):
+        result = analyse(r"Hello\hWorld")
+        self.assertEqual(roundtrip(result), r"Hello\hWorld")
+
+    def test_trailing_break_is_reported(self):
+        result = analyse(r"Hello\N")
+        self.assertTrue(any(w.code == "E13" for w in result.warnings))
+
+    def test_consecutive_breaks_are_reported(self):
+        result = analyse(r"Hello\N\NWorld")
+        self.assertTrue(any(w.code == "E14" for w in result.warnings))
+
+    def test_break_inside_a_style_block_is_reported(self):
+        result = analyse(r"{\i1\N}Hello")
+        self.assertTrue(any(w.code == "E15" for w in result.warnings))
+
+
+class DrawingTests(unittest.TestCase):
+    def test_vector_payload_is_masked_and_dialogue_survives(self):
+        cue = r"{\p1}m 0 0 l 100 0 100 100{\p0}Hello"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertNotIn("100 0", result.masked)
+        self.assertIn("Hello", result.masked)
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_drawing_only_cue_is_skipped(self):
+        result = analyse(r"{\p1}m 0 0 l 100 0 100 100")
+        self.assertTrue(result.skipped)
+        self.assertEqual(result.reason, "drawing")
+
+    def test_unterminated_drawing_is_reported(self):
+        result = analyse(r"{\p1}m 0 0 l 100 0")
+        self.assertTrue(any(w.code == "E16" for w in result.warnings))
+
+    def test_drawing_command_leaking_into_translation_is_rejected(self):
+        cue = r"{\p1}m 0 0 l 100 0{\p0}Hello"
+        result = analyse(cue)
+        masked = result.masked.replace("Hello", "m 0 0 l 100")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(masked, result.tokens)
+
+    def test_drawing_off_is_protected(self):
+        cue = r"{\p0}Hello"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), cue)
+
+
+class MarkupTests(unittest.TestCase):
+    def test_simple_container_pair_is_paired(self):
+        cue = r"<i>Hello</i> world"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(result.counts()[PRESERVE_SEMANTIC_STYLE], 2)
+
+    def test_attribute_bearing_tag_is_protected_whole(self):
+        cue = r'<font color="#FF0000">red</font>'
+        result = analyse(cue)
+        self.assertEqual(token_texts(result)[0], '<font color="#FF0000">')
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_br_is_a_separator(self):
+        result = analyse("a<br>b")
+        self.assertEqual(roundtrip(result), "a<br>b")
+        self.assertEqual(result.tokens["__text_runs__"], ["a", "b"])
+
+    def test_comment_and_script_blocks_are_never_translated(self):
+        result = analyse("a<!-- note -->b<script>var x=1;</script>c")
+        self.assertFalse(result.skipped)
+        self.assertNotIn("note", result.masked)
+        self.assertNotIn("var x", result.masked)
+        self.assertEqual(roundtrip(result), "a<!-- note -->b<script>var x=1;</script>c")
+
+    def test_unknown_markup_is_preserved_and_reported(self):
+        result = analyse("<vendor-tag>Hello")
+        self.assertTrue(any(w.code == "E38" for w in result.warnings))
+        self.assertEqual(roundtrip(result), "<vendor-tag>Hello")
+
+    def test_mismatched_markup_is_rejected(self):
+        result = analyse("<i>Hello</b>")
+        self.assertTrue(result.skipped)
+        self.assertEqual(result.reason, "markup-nesting")
+
+    def test_unclosed_container_is_reported(self):
+        result = analyse("<i>Hello")
+        self.assertTrue(any(w.code == "E40" for w in result.warnings))
+        self.assertEqual(roundtrip(result), "<i>Hello")
+
+
+class RubyTests(unittest.TestCase):
+    def test_ruby_annotation_is_masked_as_one_unit(self):
+        cue = r"{\ytruby}Start [漢/かん] end"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+        ruby = [entry["text"] for key, entry in result.tokens.items()
+                if not key.startswith("__") and entry.get("family") == "ruby"]
+        self.assertEqual(ruby, ["[漢/かん]"])
+
+    def test_unbalanced_ruby_fails_closed(self):
+        result = analyse(r"{\ytruby}Visible [unfinished")
+        self.assertTrue(result.skipped)
+        self.assertEqual(result.reason, "malformed-ruby")
+
+    def test_injected_ruby_annotation_is_rejected(self):
+        cue = r"{\ytruby}Visible"
+        result = analyse(cue)
+        masked = result.masked.replace("Visible", "[a/b]")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(masked, result.tokens)
+
+
+class BidiUnicodeTests(unittest.TestCase):
+    def test_directional_controls_are_opaque(self):
+        cue = "a\u200eb\u200fc"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(token_count(result), 2)
+        self.assertEqual(result.tokens["__bidi__"], ("\u200e", "\u200f"))
+
+    def test_control_injected_by_translation_is_rejected(self):
+        cue = "a\u200eb"
+        result = analyse(cue)
+        masked = result.masked.replace("b", "b\u200f")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(masked, result.tokens)
+
+    def test_nbsp_is_visible_text_and_not_normalised(self):
+        cue = "It\u00a0is fine."
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertIn("\u00a0", result.masked)
+
+    def test_lrm_entity_is_preserved(self):
+        result = analyse("text&lrm;more")
+        self.assertTrue(any(w.code == "E11" for w in result.warnings))
+        self.assertEqual(roundtrip(result), "text&lrm;more")
+
+    def test_punctuation_entity_stays_translatable(self):
+        result = analyse("a&amp;b")
+        self.assertIn("&", result.masked)
+
+
+class SdhTests(unittest.TestCase):
+    def test_music_prefix_and_symbols_are_protected(self):
+        cue = "MUSIC:\u266a Hello"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27eb Hello")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_music_span_is_protected_as_one_unit(self):
+        cue = "\u266a Hello \u266a world"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(result.counts()[SDH_CAUTION], 1)
+        self.assertEqual(token_texts(result), ["\u266a Hello \u266a"])
+
+    def test_bracket_and_parenthetical_annotations_are_protected(self):
+        cue = "Hello [door slams] (laughs) world"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(result.counts()[SDH_CAUTION], 2)
+
+    def test_translate_mode_leaves_annotations_in_the_dialogue(self):
+        instance = AssProtectionEngine(sdh_mode="translate")
+        result = instance.analyze("Hello [door slams] world")
+        self.assertIn("[door slams]", result.masked)
+        self.assertEqual(result.counts()[SDH_CAUTION], 0)
+
+    def test_protect_music_mode_translates_descriptions(self):
+        instance = AssProtectionEngine(sdh_mode="protect_music")
+        result = instance.analyze("MUSIC:\u266a Hello [door slams]")
+        self.assertEqual(result.masked.count("\u27ea"), 1)
+
+    def test_bracket_cue_template_is_protected(self):
+        result = analyse("Hello [BRACKET_CUE] world")
+        self.assertEqual(roundtrip(result), "Hello [BRACKET_CUE] world")
+
+    def test_speaker_label_is_not_mistaken_for_an_effect(self):
+        result = analyse("[JOHN]: Hello")
+        self.assertEqual(result.masked, "[JOHN]: Hello")
+
+
+class RepairTests(unittest.TestCase):
+    def test_empty_block_is_removed(self):
+        result = analyse(r"Hello{}world")
+        self.assertTrue(any(r.code == "R03_EMPTY_BLOCK" for r in result.repairs))
+        self.assertEqual(result.masked, "Helloworld")
+        self.assertEqual(roundtrip(result), "Helloworld")
+
+    def test_lone_break_block_is_unwrapped(self):
+        result = analyse(r"Hello{\N}World")
+        self.assertTrue(any(r.code == "R02_LONE_BREAK_BLOCK" for r in result.repairs))
+        self.assertEqual(result.tokens["__repaired__"], r"Hello\NWorld")
+        self.assertEqual(token_texts(result), [r"\N"])
+        self.assertEqual(roundtrip(result), r"Hello\NWorld")
+
+    def test_unclosed_block_is_closed_at_end_of_cue(self):
+        result = analyse(r"Hello {\an8")
+        self.assertTrue(any(r.code == "R01_UNCLOSED_BLOCK" for r in result.repairs))
+        self.assertEqual(result.masked, "Hello \u27eaNX_0001\u27eb")
+        self.assertEqual(roundtrip(result), r"Hello {\an8}")
+
+    def test_doubled_braces_are_not_rewritten(self):
+        result = analyse("a}}b")
+        self.assertFalse(any(r.code.startswith("R0") for r in result.repairs))
+        self.assertEqual(roundtrip(result), "a}}b")
+        self.assertTrue(any(w.code == "R05" for w in result.warnings))
+
+    def test_orphan_closer_is_preserved_as_a_literal(self):
+        result = analyse("a}b")
+        self.assertEqual(roundtrip(result), "a}b")
+        self.assertTrue(any(w.code == "R05" for w in result.warnings))
+
+    def test_repair_does_not_change_rendered_text(self):
+        repaired, repairs = ENGINE.repair("Hello{}{\\N}World")
+        self.assertEqual(repaired, r"Hello\NWorld")
+        self.assertTrue(repairs)
+
+
+class ForeignFormatTests(unittest.TestCase):
+    def test_microdvd_control_is_not_treated_as_an_ass_tag(self):
+        result = analyse("{y:i}Hello")
+        self.assertEqual(token_texts(result), ["{y:i}"])
+        self.assertEqual(roundtrip(result), "{y:i}Hello")
+
+    def test_override_block_is_preserved(self):
+        result = analyse("{=custom}Hello")
+        self.assertEqual(token_texts(result), ["{=custom}"])
+        self.assertEqual(roundtrip(result), "{=custom}Hello")
+
+    def test_template_placeholder_is_preserved(self):
+        result = analyse("Hello {NUM} world")
+        self.assertEqual(token_texts(result), ["{NUM}"])
+        self.assertEqual(roundtrip(result), "Hello {NUM} world")
+
+    def test_printf_placeholder_is_preserved(self):
+        result = analyse("%s world")
+        self.assertEqual(roundtrip(result), "%s world")
+
+
+class RestoreIntegrityTests(unittest.TestCase):
+    def setUp(self):
+        self.result = analyse(r"{\an8}Hello {\i1}world{\i0}")
+        self.masked = self.result.masked
+
+    def test_missing_placeholder_is_rejected(self):
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(self.masked.replace("\u27eaNX_0002\u27eb", ""),
+                           self.result.tokens)
+
+    def test_reordered_placeholder_is_rejected(self):
+        reordered = self.masked.replace("\u27eaNX_0001\u27eb",
+                                        "\u27eaNX_0003\u27eb")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(reordered, self.result.tokens)
+
+    def test_renamed_placeholder_is_rejected_in_strict_mode(self):
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(self.masked.replace("\u27eaNX_0001\u27eb",
+                                               "\u27eaNX_0099\u27eb"),
+                           self.result.tokens)
+
+    def test_renamed_placeholder_is_recovered_in_lenient_mode(self):
+        translated = self.masked.replace("\u27eaNX_0001\u27eb", "\u27eaNX_0099\u27eb")
+        restored = ENGINE.restore(translated, self.result.tokens,
+                                   strict_tokens=False)
+        self.assertEqual(restored, r"{\an8}Hello {\i1}world{\i0}")
+
+    def test_injected_ass_control_is_rejected(self):
+        translated = self.masked.replace("Hello", r"{\i1}Merhaba")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(translated, self.result.tokens)
+
+    def test_injected_physical_line_break_is_rejected(self):
+        translated = self.masked.replace("Hello", "Merhaba\ndünya")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(translated, self.result.tokens)
+
+    def test_empty_translation_drops_the_word(self):
+        translated = self.masked.replace("Hello", "")
+        restored = ENGINE.restore(translated, self.result.tokens)
+        self.assertNotIn("Hello", restored)
+        self.assertEqual(restored, r"{\an8} {\i1}world{\i0}")
+
+    def test_duplicate_placeholder_is_rejected(self):
+        translated = self.masked + "\u27eaNX_0001\u27eb"
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(translated, self.result.tokens)
+
+    def test_skipped_cue_is_returned_untouched(self):
+        masked, token_map = protect(r"{\p1}m 0 0 l 10 0")
+        self.assertEqual(restore("ignored", token_map), "ignored")
+
+
+class BatchTests(unittest.TestCase):
+    def test_identical_spans_share_one_placeholder(self):
+        texts = [r"{\an8\pos(10,20)}One", r"{\an8\pos(10,20)}Two",
+                 r"{\an8\pos(10,20)}Three"]
+        results = protect_batch(texts)
+        labels = [[key for key in token_map if not key.startswith("__")]
+                  for _, token_map in results]
+        self.assertEqual(labels[0], labels[1])
+        self.assertEqual(labels[1], labels[2])
+        self.assertEqual(batch_stats(results)["distinct_token_sets"], 1)
+
+    def test_batch_roundtrip_is_lossless(self):
+        texts = [r"{\an8\pos(10,20)}One", r"{\an8\pos(10,20)}Two"]
+        results = protect_batch(texts)
+        restored = restore_batch([masked for masked, _ in results],
+                                 [token_map for _, token_map in results])
+        self.assertEqual(restored, texts)
+
+    def test_batch_rejects_a_dropped_placeholder(self):
+        results = protect_batch([r"{\an8}One", r"{\an8}Two"])
+        masked, token_map = results[0]
+        with self.assertRaises(ProtectionError):
+            restore(masked.replace("\u27eaNX_0001\u27eb", ""), token_map)
+
+
+class DocumentTests(unittest.TestCase):
+    def test_metadata_lines_are_recognised(self):
+        for line in ["Comment: note", "[Fonts]", "[Aegisub Extradata]",
+                     "[Script Info]", "[Events]", "Format: Layer, Start, End"]:
+            self.assertTrue(is_metadata_line(line), line)
+        self.assertFalse(is_metadata_line(
+            "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hi"))
+
+    def test_document_partition_tracks_sections(self):
+        lines = ["[Script Info]", "Title: x", "", "[Events]",
+                 "Format: Layer, Start, End", "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hi"]
+        kinds = [kind for _, kind in partition_document(lines)]
+        self.assertEqual(kinds, ["metadata", "metadata", "blank",
+                                 "metadata", "metadata", "cue"])
+
+    def test_direction_signature_is_ordered(self):
+        self.assertEqual(direction_signature("a\u200eb\u200fc"),
+                         ("\u200e", "\u200f"))
+
+    def test_overflow_estimate(self):
+        self.assertTrue(estimate_overflow("x" * 300, "x" * 20))
+        self.assertFalse(estimate_overflow("kısa", "uzun bir kaynak çeviri cümlesi"))
+
+
+class IsolationTests(unittest.TestCase):
+    def test_module_imports_only_the_standard_library(self):
+        with open(os.path.join(ROOT, "ass_protection_engine.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        tree = ast.parse(source)
+        allowed = {"__future__", "dataclasses", "re", "typing", "unicodedata"}
+        imports = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imports.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                imports.add(node.module.split(".")[0])
+        self.assertTrue(imports <= allowed, imports - allowed)
+
+
+
+class WarningCodeTests(unittest.TestCase):
+    """One assertion per documented anomaly code."""
+
+    def test_zero_scale_is_reported(self):
+        result = analyse(r"{\fscx0}collapse")
+        self.assertTrue(any(w.code == "E23" for w in result.warnings))
+
+    def test_empty_font_name_is_reported(self):
+        result = analyse(r"{\fn}Hello")
+        self.assertTrue(any(w.code == "E24" for w in result.warnings))
+
+    def test_unrealistic_karaoke_duration_is_reported(self):
+        result = analyse(r"{\k99999}Hello")
+        self.assertTrue(any(w.code == "E26" for w in result.warnings))
+
+    def test_excessive_fade_values_are_reported(self):
+        result = analyse(r"{\fade(1,2,3,4,5)}Hello")
+        self.assertTrue(any(w.code == "E33" for w in result.warnings))
+        self.assertEqual(roundtrip(result), r"{\fade(1,2,3,4,5)}Hello")
+
+    def test_axisless_fsc_is_reported(self):
+        result = analyse(r"{\fsc}Hello")
+        self.assertTrue(any(w.code == "E34" for w in result.warnings))
+
+    def test_unterminated_drawing_is_reported(self):
+        result = analyse(r"{\p1}m 0 0 l 10 0")
+        self.assertTrue(any(w.code == "E16" for w in result.warnings))
+
+    def test_unbalanced_parentheses_are_reported(self):
+        result = analyse(r"{\pos(1,2}Hello")
+        self.assertTrue(any(w.code == "E01" for w in result.warnings))
+        self.assertEqual(roundtrip(result), r"{\pos(1,2}Hello")
+
+    def test_orphan_closer_is_reported(self):
+        result = analyse("Hello } world")
+        self.assertTrue(any(w.code == "R05" for w in result.warnings))
+        self.assertEqual(roundtrip(result), "Hello } world")
+
+    def test_malformed_numeric_suffix_stays_with_its_tag(self):
+        cue = r"{\an7fad(210,0)}Hello"
+        result = analyse(cue)
+        self.assertTrue(any(w.code == "E32" for w in result.warnings))
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_truncated_colour_block_roundtrips_verbatim(self):
+        cue = r"{\3c&H306000\4c&\x7fH\u2026}"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+
+
+class CatalogueRegressionTests(unittest.TestCase):
+    """Representative rows from the supplied catalogue."""
+
+    def test_geometry_row_fad(self):
+        cue = r"{\fad(489,0)}Hello"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(token_texts(result), [r"{\fad(489,0)}"])
+
+    def test_karaoke_row_k(self):
+        result = analyse(r"{\k79}Hello")
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), r"{\k79}Hello")
+
+    def test_position_row(self):
+        cue = r"{\pos(960,540)\an8}Centered"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(token_count(result), 1)
+
+    def test_colour_row(self):
+        cue = r"{\c&H0000FF&}Blue"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_size_row(self):
+        cue = r"{\fs24}Small"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_blur_row(self):
+        cue = r"{\blur2.5}Soft"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_ssa_style_stack(self):
+        cue = r"{\fnTahoma\fs36\b1\c&HFFFFFF&}Title"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(token_count(result), 1)
+
+    def test_escape_row(self):
+        result = analyse(r"first\Nsecond")
+        self.assertEqual(roundtrip(result), r"first\Nsecond")
+
+    def test_html_row(self):
+        result = analyse(r"<i>Hello</i>")
+        self.assertEqual(roundtrip(result), r"<i>Hello</i>")
+
+    def test_unknown_tag_row_is_protected(self):
+        cue = r"{\voices}Hello"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertTrue(any(w.code == "E32" for w in result.warnings))
+
+
+if __name__ == "__main__":
+    unittest.main()
