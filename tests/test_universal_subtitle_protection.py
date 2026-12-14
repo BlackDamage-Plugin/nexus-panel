@@ -227,15 +227,56 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
         self.assertIn("<font-size:22pt>", masked)
         self.assertEqual(ENGINE.restore(masked, token_map), prose)
 
+    def test_v5_placeholders_and_format_scoped_microdvd_controls(self):
+        cases = (
+            ("%10u %-i remain literal 50%", ".srt", ("%10u", "%-i")),
+            ("frame %10u and %i", ".sub", ("%10u", "%i")),
+            (r"caption %f %i and {\1} {\N}", ".smi", ("%f", "%i")),
+        )
+        for source, extension, controls in cases:
+            with self.subTest(extension=extension, source=source):
+                masked, token_map = ENGINE.protect(source, extension)
+                for control in controls:
+                    self.assertNotIn(control, masked)
+                if extension == ".smi":
+                    # SAMI has its own markup grammar: unknown ASS-looking
+                    # atoms stay text, while the explicit line-break escape
+                    # remains protected by the shared escape rule.
+                    self.assertIn(r"{\1}", masked)
+                    self.assertIn("{", masked)
+                    self.assertIn("}", masked)
+                    self.assertNotIn(r"\N", masked)
+                if "50%" in source:
+                    self.assertIn("50%", masked)
+                self.assertEqual(ENGINE.restore(masked, token_map), source)
+
+        sami = "{y:i}italic <i>spoken words</i>"
+        masked, token_map = ENGINE.protect(sami, ".smi")
+        self.assertNotIn("{y:i}", masked)
+        self.assertIn("italic", masked)
+        self.assertIn("spoken words", masked)
+        self.assertIn("microdvd-font-color-or-line-style", token_map.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, token_map), sami)
+
+        microdvd = "{Y:biRUHE!} remains readable; {c:$994680} color"
+        masked, token_map = ENGINE.protect(microdvd, ".sub")
+        self.assertIn("{Y:biRUHE!}", masked)
+        self.assertNotIn("{c:$994680}", masked)
+        self.assertIn("remains readable", masked)
+        self.assertEqual(ENGINE.restore(masked, token_map), microdvd)
+
     def test_ass_banner_scroll_effect_cells_follow_declared_event_format(self):
         source = (
             "[Events]\n"
             "Format: Layer, Start, End, Effect, Style, Name, MarginL, MarginR, MarginV, Text\n"
             "Dialogue: 0,0:00:01.00,0:00:02.00,Banner;15;0;40,Default,,0,0,0,Scrolling title\n"
+            "Dialogue: 0,0:00:02.00,0:00:04.00,Scroll up;0;50;70;20,Default,,0,0,0,Rolling credits\n"
         )
         masked, token_map = ENGINE.protect(source, ".ass")
         self.assertIn("Scrolling title", masked)
+        self.assertIn("Rolling credits", masked)
         self.assertNotIn("Banner;15;0;40", masked)
+        self.assertNotIn("Scroll up;0;50;70;20", masked)
         self.assertIn("ass-banner-scroll-effect", token_map.mechanics.values())
         self.assertIn("banner-or-scroll-geometry-and-speed",
                       {detail for values in token_map.mechanic_details.values() for detail in values})

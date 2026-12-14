@@ -100,6 +100,7 @@ class UniversalSubtitleProtectionEngine:
     TOKEN_RE = re.compile(r"⟪NX_\d{4,}⟫")
     ENTITY_RE = re.compile(r"&(?:#[xX][0-9a-fA-F]+|#\d+|[A-Za-z][A-Za-z0-9_-]*);")
     PLACEHOLDER_RE = re.compile(r"%(?:d|i|s|u)|\{\{[^{}\r\n]+\}\}|\{(?:NUM|[A-Z][A-Z0-9_]*|\d+)\}|\{\}")
+    PRINTF_PLACEHOLDER_RE = re.compile(r"%(?:[-+#0 ]*\d*(?:\.\d+)?[diuf])")
     ESCAPED_CONTROL_RE = re.compile(r"\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{2})")
     CURLY_RE = re.compile(r"\{[^{}\r\n]*\}")
     PHYSICAL_LINE_RE = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
@@ -181,7 +182,9 @@ class UniversalSubtitleProtectionEngine:
         r"^\s*\d{1,2}:\d{2}:\d{2}\.\d{3}\s*,\s*"
         r"\d{1,2}:\d{2}:\d{2}\.\d{3}\s*$", re.M)
     MICRODVD_PREFIX_RE = re.compile(r"^\{\d+\}\{\d+\}", re.M)
-    MICRODVD_TAG_RE = re.compile(r"\{(?:[yYcCsSfFoOpP]):[^{}\r\n]*\}")
+    MICRODVD_TAG_RE = re.compile(
+        r"\{(?:[yY]:[bius]+|[cC]:\$?[0-9a-f]{6}|[fF]:[^{}\r\n]+|"
+        r"[sS]:\d+(?:\.\d+)?|[oO]:-?\d+(?:\.\d+)?|[pP]:-?\d+(?:\.\d+)?)\}", re.I)
     MICRODVD_BREAK_RE = re.compile(r"\|")
     SUBVIEWER_CONTROL_RE = re.compile(r"\[(?:br|colf|delay|font|size|style)(?:[^\]\r\n]*)\]", re.I)
     VTT_SETTING_RE = re.compile(
@@ -533,8 +536,11 @@ class UniversalSubtitleProtectionEngine:
             return "webvtt-literal-backslash-quote"
         if any(unicodedata.category(char) in ("Cf", "Cc", "Zl", "Zp") for char in raw):
             return "unicode-bidi-or-layout-control"
-        if self.PLACEHOLDER_RE.fullmatch(raw):
+        if self.PLACEHOLDER_RE.fullmatch(raw) or self.PRINTF_PLACEHOLDER_RE.fullmatch(raw):
             return "translation-placeholder-variable"
+        if (extension in (".sub", ".smi", ".sami", ".srt")
+                and self.MICRODVD_TAG_RE.fullmatch(raw)):
+            return "microdvd-font-color-or-line-style"
         if self.ENTITY_RE.fullmatch(raw):
             return "html-entity-reference"
         if raw in (r"\N", r"\n", r"\h"):
@@ -566,8 +572,6 @@ class UniversalSubtitleProtectionEngine:
             return "microdvd-fps-header" if raw == "{1}{1}" else "microdvd-frame-range"
         if self.MICRODVD_BREAK_RE.fullmatch(raw):
             return "microdvd-explicit-line-break"
-        if self.MICRODVD_TAG_RE.fullmatch(raw):
-            return "microdvd-font-color-or-line-style"
         if self.SUBVIEWER_CONTROL_RE.fullmatch(raw):
             return "subviewer-delay-or-inline-style"
         if extension in (".smi", ".sami"):
@@ -732,6 +736,7 @@ class UniversalSubtitleProtectionEngine:
                 spans.extend(match.span() for match in pattern.finditer(text))
         add_re(self.ENTITY_RE)
         add_re(self.PLACEHOLDER_RE)
+        add_re(self.PRINTF_PLACEHOLDER_RE)
         add_re(self.ESCAPED_CONTROL_RE)
         if extension in (".smi", ".sami"):
             add_re(self.SAMI_RTF_BYTE_RE)
@@ -740,7 +745,8 @@ class UniversalSubtitleProtectionEngine:
         if extension == ".vtt":
             add_re(self.VTT_ESCAPED_QUOTE_RE)
         add_re(self.VTT_SETTING_RE)
-        self._mask_curly_controls(text, spans)
+        if extension in (".srt", ".ass", ".ssa"):
+            self._mask_curly_controls(text, spans)
         if extension in (".srt", ".ass", ".ssa"):
             self._mask_ass_drawing_runs(text, spans)
         add_re(self.INLINE_TIME_RE)
@@ -752,7 +758,8 @@ class UniversalSubtitleProtectionEngine:
             add_re(self.ASS_MALFORMED_COMMAND_RE)
             add_re(self.ASS_PARTIAL_COLOR_RE)
             add_re(self.UNKNOWN_ASS_COMMAND_RE)
-        add_re(self.MICRODVD_TAG_RE)
+        if extension in (".sub", ".smi", ".sami", ".srt"):
+            add_re(self.MICRODVD_TAG_RE)
         add_re(self.SUBVIEWER_CONTROL_RE)
         add_re(self.MALFORMED_TAG_RE)
 
@@ -955,7 +962,7 @@ class UniversalSubtitleProtectionEngine:
                 # ASS extradata IDs bind an event to external vector/shape data.
                 spans.append(match.span())
                 continue
-            if re.fullmatch(r"(?:[yYcCsSfFoOpP]):[^{}\r\n]*", stripped):
+            if self.MICRODVD_TAG_RE.fullmatch("{" + stripped + "}"):
                 spans.append(match.span())
                 continue
 
