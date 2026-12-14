@@ -1,6 +1,6 @@
 # W16 baştan sona: kaynak sırası, kod envanteri ve Nexus çeviri sınırı
 
-Tarih: 2026-12-13  
+Tarih: 2026-12-13
 Durum: W16 kayıtları tarihsel tarama anlık görüntüsüdür; bu belge, tarama bulgularının sonradan doğrulanmış mekaniklere bağlanmasını kaydeder.
 
 ## 1. W16 nedir?

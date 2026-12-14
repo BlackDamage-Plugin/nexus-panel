@@ -17,10 +17,13 @@ from provider_guard import ProviderHalt, require_translator
 
 # Treat CRLF as one newline; never split a block at a *single* CRLF.
 _BLOCK_BREAK = re.compile(r'(?:\r\n|(?<!\r)\n|\r(?!\n)){2,}')
-_SRT_TIME = r'\d{2,}:\d{2}:\d{2},\d{1,3}'
+# Real-world SubRip files may use either comma or period milliseconds; preserve
+# the exact source token instead of normalizing a timestamp during translation.
+_SRT_TIME = r'\d{2,}:\d{2}:\d{2}[,.]\d{1,3}'
 _VTT_TIME = r'(?:\d{2,}:)?\d{2}:\d{2}\.\d{3}'
 _SBV_TIME = r'\d{1,2}:\d{2}:\d{2}\.\d{3}'
 _SRT_CUE = re.compile(r'^' + _SRT_TIME + r'[ \t]*-->[ \t]*' + _SRT_TIME + r'(?:[ \t]+[^\r\n]*)?$')
+_SRT_CUEISH_ARROW = re.compile(r'^\s*\d{2,}:\d{2}:[^\s]*\s*-->\s*.*$')
 _VTT_CUE = re.compile(r'^' + _VTT_TIME + r'[ \t]*-->[ \t]*' + _VTT_TIME + r'(?:[ \t]+[^\r\n]*)?$')
 _SBV_CUE = re.compile(r'^' + _SBV_TIME + r',[ \t]*' + _SBV_TIME + r'$')
 _VTT_BLOCK = re.compile(r'^(?:NOTE|STYLE|REGION)(?:[ \t]|$)')
@@ -94,6 +97,12 @@ def _cue_payload(block: str, dialect: str) -> tuple[list[str], int] | None:
     if dialect == 'srt' and timing_idx == 1 and not first.isdigit():
         return None
     if not timing_re.fullmatch(lines[timing_idx].rstrip('\r\n')):
+        return None
+    if dialect == 'srt' and any(
+            _SRT_CUEISH_ARROW.fullmatch(line.rstrip('\r\n'))
+            for line in lines[timing_idx + 1:]):
+        # A second or malformed timestamp-shaped row inside a cue is an
+        # ambiguous boundary, not dialogue; keep the entire block unchanged.
         return None
     return lines, timing_idx + 1
 

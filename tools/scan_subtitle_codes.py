@@ -58,9 +58,17 @@ SUB_EXTS = {
     '.txt', '.cap', '.stl', '.itt', '.ebu', '.pac', '.ytt',
 }
 
-TIMESTAMP_ARROW = re.compile(
-    r'^\s*(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{2,3}\s*-->\s*'
-    r'(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{2,3}(?:\s+.*)?\s*$')
+SRT_TIME_TOKEN = r'\d{2,}:\d{2}:\d{2}[,.]\d{1,3}'
+VTT_TIME_TOKEN = r'(?:\d{2,}:)?\d{2}:\d{2}\.\d{3}'
+SRT_TIMING_ARROW = re.compile(
+    r'^\s*' + SRT_TIME_TOKEN + r'[ \t]*-->[ \t]*' + SRT_TIME_TOKEN +
+    r'(?:[ \t]+[^\r\n]*)?$')
+VTT_TIMING_ARROW = re.compile(
+    r'^\s*' + VTT_TIME_TOKEN + r'[ \t]*-->[ \t]*' + VTT_TIME_TOKEN +
+    r'(?:[ \t]+[^\r\n]*)?$')
+SRT_CUEISH_ARROW = re.compile(r'^\s*\d{2,}:\d{2}:[^\s]*\s*-->\s*.*$')
+# Backwards-compatible alias for callers/tests that used the scanner constant.
+TIMESTAMP_ARROW = SRT_TIMING_ARROW
 # SRT coordinate suffix: "X1:10 X2:20 Y1:30 Y2:40" after end time (SubRip extension).
 SRT_COORD_SUFFIX = re.compile(
     r'\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+\s*$')
@@ -68,8 +76,8 @@ SRT_COORD_SUFFIX = re.compile(
 VTT_CUE_SETTING = re.compile(
     r'(?P<name>vertical|line|position|size|align|region):(?P<value>[^\s]+)')
 CUE_TIMING_PARTS = re.compile(
-    r'^\s*(?P<start>(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{2,3})\s*-->\s*'
-    r'(?P<end>(?:\d{1,3}:)?\d{2}:\d{2}[,.]\d{2,3})(?P<suffix>.*)$')
+    r'^\s*(?P<start>(?:\d{2,}:)?\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*'
+    r'(?P<end>(?:\d{2,}:)?\d{2}:\d{2}[,.]\d{1,3})(?P<suffix>.*)$')
 
 def _valid_vtt_setting(name: str, value: str) -> bool:
     def percentage(raw: str) -> bool:
@@ -281,8 +289,15 @@ def detect_format(path: str | Path, text: str) -> str:
         return 'elrc' if suffix == '.elrc' or ELRC_TIME.search(head) else 'lrc'
     if any(SBV_TIME.fullmatch(line) for line in lines[:100]):
         return 'sbv'
-    if any(TIMESTAMP_ARROW.fullmatch(line) for line in lines[:100]):
+    if suffix in {'.vtt', '.webvtt'} and any(
+            VTT_TIMING_ARROW.fullmatch(line) for line in lines[:100]):
+        return 'webvtt'
+    if any(SRT_TIMING_ARROW.fullmatch(line) for line in lines[:100]):
         return 'srt'
+    if suffix == '.srt' and any(SRT_CUEISH_ARROW.fullmatch(line) for line in lines[:100]):
+        return 'srt'
+    if any(VTT_TIMING_ARROW.fullmatch(line) for line in lines[:100]):
+        return 'webvtt'
     if suffix == '.scc':
         return 'scc'
     if suffix in {'.stl', '.pac', '.itt', '.ebu'}:
@@ -667,7 +682,8 @@ def _block_groups(lines):
 
 
 def _parse_timed_blocks(text, lines, findings, source_hash, fmt):
-    time_re = SBV_TIME if fmt == 'sbv' else TIMESTAMP_ARROW
+    time_re = {'sbv': SBV_TIME, 'webvtt': VTT_TIMING_ARROW,
+               'srt': SRT_TIMING_ARROW}.get(fmt, TIMESTAMP_ARROW)
     for group in _block_groups(lines):
         if fmt == 'webvtt' and group and group[0][2].startswith('WEBVTT'):
             for start, end, _, number in group:
@@ -681,9 +697,14 @@ def _parse_timed_blocks(text, lines, findings, source_hash, fmt):
             continue
         timing_idx = next((i for i, row in enumerate(group) if time_re.fullmatch(row[2])), None)
         if timing_idx is None:
-            for start, end, _, number in group:
-                _push(findings, text, start, end, 'unclassified_text', 'outside_cue_candidate',
-                      'no-valid-cue-timing', source_hash, number)
+            for start, end, line, number in group:
+                if fmt == 'srt' and SRT_CUEISH_ARROW.fullmatch(line):
+                    _push(findings, text, start, end, 'candidate_code',
+                          'srt_malformed_timing_candidate',
+                          'timestamp-shaped-arrow-row-fails-srt-grammar', source_hash, number)
+                else:
+                    _push(findings, text, start, end, 'unclassified_text', 'outside_cue_candidate',
+                          'no-valid-cue-timing', source_hash, number)
             continue
         for start, end, _, number in group[:timing_idx]:
             _push(findings, text, start, end, 'identified_code', 'cue_identifier',
@@ -698,7 +719,7 @@ def _parse_timed_blocks(text, lines, findings, source_hash, fmt):
         if timing_parts:
             suffix = timing_parts.group('suffix')
             suffix_abs = ts[0] + timing_parts.start('suffix')
-            if fmt == 'srt' and suffix:
+            if fmt == 'srt' and suffix.strip():
                 if SRT_COORD_SUFFIX.fullmatch(suffix):
                     left = len(suffix) - len(suffix.lstrip())
                     right = len(suffix.rstrip())
@@ -728,8 +749,17 @@ def _parse_timed_blocks(text, lines, findings, source_hash, fmt):
                     _push(findings, text, suffix_abs, ts[1], 'candidate_code',
                           'webvtt_cue_setting_candidate', 'unrecognized-webvtt-cue-setting',
                           source_hash, ts[3])
-        for start, end, _, number in group[timing_idx + 1:]:
-            _payload(findings, text, start, end, fmt, source_hash, number)
+        for start, end, line, number in group[timing_idx + 1:]:
+            if fmt == 'srt' and SRT_CUEISH_ARROW.fullmatch(line):
+                valid_timing = SRT_TIMING_ARROW.fullmatch(line)
+                kind = ('srt_cue_boundary_candidate' if valid_timing
+                        else 'srt_malformed_timing_candidate')
+                rule = ('missing-required-srt-cue-separator' if valid_timing
+                        else 'timestamp-shaped-arrow-row-fails-srt-grammar')
+                _push(findings, text, start, end, 'candidate_code', kind,
+                      rule, source_hash, number)
+            else:
+                _payload(findings, text, start, end, fmt, source_hash, number)
 
 
 def _parse_sbv(text, lines, findings, source_hash):

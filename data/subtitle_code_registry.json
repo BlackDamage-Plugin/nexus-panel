@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "registry_version": 2,
+  "registry_version": 4,
   "source_database_sha256": "e434212671f6f24e3e786e84b540ce2ed252393ab8539dcd0c8c3a447ec1fde5",
-  "family_registry_sha256": "82df34d8ee183a68edc19de4a1e0a8cb2822030791b222d6767a62e37a9da7ce",
+  "family_registry_sha256": "9674bd12b954b53bda1fac1adcda4382ad66ec87f8f91db346cc52cb3e789119",
   "known_ass_tag_count": 93,
-  "grammar_family_count": 10,
-  "entry_count": 103,
+  "grammar_family_count": 13,
+  "entry_count": 106,
   "candidate_policy": "unknown observations are quarantined; this registry does not auto-promote patterns",
   "runtime_families": [
     {
@@ -1687,11 +1687,47 @@
       "format": "srt_vtt_sbv",
       "code": null,
       "kind": "grammar_family",
-      "logical_feature": "cue timestamp, SRT X1/X2/Y1/Y2 coordinates, WebVTT cue settings, identifiers, separators and payload boundaries",
+      "logical_feature": "SRT cue identifiers, comma-or-period millisecond timestamp separators preserved verbatim, X1/X2/Y1/Y2 coordinates, blank-line boundaries and payload spans; WebVTT settings and SBV timing remain dialect-specific",
       "mechanical_action": "preserve_document_structure_translate_payload_only",
       "family_id": "srt.vtt.sbv.cue_structure",
       "runtime_status": "implemented",
       "runtime_entrypoint": "subtitle_document.translate_document",
+      "dynamic_rule": false
+    },
+    {
+      "id": "srt.timing_anomalies",
+      "format": "srt",
+      "code": null,
+      "kind": "grammar_family",
+      "logical_feature": "Malformed timestamp rows, missing cue separators and unknown nonblank timing suffixes remain quarantined; preserve the ambiguous cue and do not translate boundary-like rows",
+      "mechanical_action": "preserve_ambiguous_cue_fail_closed",
+      "family_id": "srt.timing_anomaly",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_document.translate_document",
+      "dynamic_rule": false
+    },
+    {
+      "id": "srt.braced_ass_controls",
+      "format": "srt",
+      "code": null,
+      "kind": "grammar_family",
+      "logical_feature": "Balanced braced ASS-like SRT controls remain opaque while adjacent eligible text translates; unbalanced blocks fail closed",
+      "mechanical_action": "preserve_balanced_control_translate_adjacent_text_fail_closed_when_unbalanced",
+      "family_id": "srt.braced_ass_control",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline",
+      "dynamic_rule": false
+    },
+    {
+      "id": "srt.inline_timestamp_candidate",
+      "format": "srt",
+      "code": null,
+      "kind": "grammar_family",
+      "logical_feature": "WebVTT-style inline timestamps in SRT are ambiguous; preserve the entire affected cue fail closed",
+      "mechanical_action": "preserve_ambiguous_cue_fail_closed",
+      "family_id": "srt.inline_timestamp_candidate",
+      "runtime_status": "implemented",
+      "runtime_entrypoint": "subtitle_safety.protect_inline",
       "dynamic_rule": false
     },
     {

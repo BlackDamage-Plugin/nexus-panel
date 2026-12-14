@@ -129,6 +129,69 @@ def test_microdvd_leading_controls_and_pipe_are_opaque_but_text_translates(tmp_p
     assert spy.calls == [['Hello', 'world']]
 
 
+def test_srt_mixed_and_dot_millisecond_separators_roundtrip_without_cue_shift(tmp_path):
+    source = tmp_path / 'irregular-times.srt'
+    target = tmp_path / 'translated.srt'
+    original = (
+        '1\n00:00:01,800 --> 00:00:03.802\nFirst cue\n\n'
+        '2\n00:00:04.060 --> 00:00:05.780\nSecond cue\n'
+    ).encode('utf-8')
+    source.write_bytes(original)
+    spy = CapturingTranslator()
+
+    info = translate_document(str(source), str(target), spy)
+
+    output = target.read_bytes()
+    assert info['cues'] == 2 and info['translated'] == 2 and info['skipped'] == 0
+    assert b'00:00:01,800 --> 00:00:03.802' in output
+    assert b'00:00:04.060 --> 00:00:05.780' in output
+    assert b'TR_First cue' in output and b'TR_Second cue' in output
+    assert source.read_bytes() == original
+    assert spy.calls == [['First cue', 'Second cue']]
+
+
+def test_unseparated_nonwhitespace_timing_suffix_stays_opaque_and_safe_cue_translates(tmp_path):
+    source = tmp_path / 'unseparated-suffix.srt'
+    target = tmp_path / 'unseparated-suffix-translated.srt'
+    original = (
+        '1\n00:00:01,000 --> 00:00:02,000123\nUnsafe cue must stay original\n\n'
+        '2\n00:00:03,000 --> 00:00:04,000\nSafe neighboring cue\n'
+    )
+    source.write_text(original, encoding='utf-8')
+    spy = CapturingTranslator()
+
+    info = translate_document(str(source), str(target), spy)
+
+    output = target.read_text(encoding='utf-8')
+    assert info['cues'] == 1 and info['translated'] == 1
+    assert '00:00:02,000123\nUnsafe cue must stay original' in output
+    assert 'TR_Safe neighboring cue' in output
+    assert spy.calls == [['Safe neighboring cue']]
+    assert source.read_text(encoding='utf-8') == original
+
+
+def test_malformed_timestamp_like_row_inside_cue_cannot_leak_or_shift_following_cue(tmp_path):
+    source = tmp_path / 'mixed-malformed.srt'
+    target = tmp_path / 'mixed-malformed-translated.srt'
+    original = (
+        '1\n00:00:01,000 --> 00:00:02,000\nFirst cue must stay intact\n'
+        '00:00:BAD --> 00:00:03,000\nMalformed boundary text\n\n'
+        '3\n00:00:03,000 --> 00:00:04,000\nLast safe cue\n'
+    )
+    source.write_text(original, encoding='utf-8')
+    spy = CapturingTranslator()
+
+    info = translate_document(str(source), str(target), spy)
+
+    output = target.read_text(encoding='utf-8')
+    assert info['cues'] == 1 and info['translated'] == 1
+    assert 'First cue must stay intact\n00:00:BAD --> 00:00:03,000' in output
+    assert 'Malformed boundary text' in output
+    assert 'TR_Last safe cue' in output
+    assert spy.calls == [['Last safe cue']]
+    assert source.read_text(encoding='utf-8') == original
+
+
 def test_srt_all_coordinate_fields_remain_outside_translation(tmp_path):
     source = tmp_path / 'coordinates.srt'
     target = tmp_path / 'translated.srt'

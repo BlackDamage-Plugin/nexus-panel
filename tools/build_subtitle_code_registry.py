@@ -27,8 +27,14 @@ DEFAULT_FAMILIES = ROOT / 'data' / 'subtitle_code_families.json'
 # These are grammar families, not regex payloads. Recognition stays in the
 # named, reviewed code entrypoint.
 GRAMMAR_ENTRIES = (
-    ('srt.cue_timing', 'srt_vtt_sbv', 'cue timestamp, SRT X1/X2/Y1/Y2 coordinates, WebVTT cue settings, identifiers, separators and payload boundaries',
+    ('srt.cue_timing', 'srt_vtt_sbv', 'SRT cue identifiers, comma-or-period millisecond timestamp separators preserved verbatim, X1/X2/Y1/Y2 coordinates, blank-line boundaries and payload spans; WebVTT settings and SBV timing remain dialect-specific',
      'srt.vtt.sbv.cue_structure'),
+    ('srt.timing_anomalies', 'srt', 'Malformed timestamp rows, missing cue separators and unknown nonblank timing suffixes remain quarantined; preserve the ambiguous cue and do not translate boundary-like rows',
+     'srt.timing_anomaly'),
+    ('srt.braced_ass_controls', 'srt', 'Balanced braced ASS-like SRT controls remain opaque while adjacent eligible text translates; unbalanced blocks fail closed',
+     'srt.braced_ass_control'),
+    ('srt.inline_timestamp_candidate', 'srt', 'WebVTT-style inline timestamps in SRT are ambiguous; preserve the entire affected cue fail closed',
+     'srt.inline_timestamp_candidate'),
     ('vtt.cue_markup', 'webvtt', 'WEBVTT header and validated vertical/line/position/size/align/region settings, NOTE/STYLE/REGION blocks and inline tags',
      'srt.vtt.sbv.cue_structure'),
     ('inline.markup_entities', 'srt_vtt_ass', 'quoted markup tags, entities, comments and source-positioned controls',
@@ -132,7 +138,7 @@ def build_registry(output: Path = DEFAULT_OUT,
         raise ValueError('Duplicate code registry ID')
     result = {
         'schema_version': 1,
-        'registry_version': 2,
+        'registry_version': 4,
         'source_database_sha256': _sha256(ROOT / 'ass_tags_database.py'),
         'family_registry_sha256': _sha256(family_path),
         'known_ass_tag_count': len(ASS_TAG_DATABASE),

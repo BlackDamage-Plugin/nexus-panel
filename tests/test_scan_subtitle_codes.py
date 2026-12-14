@@ -97,6 +97,52 @@ class SubtitleCodeScannerTests(unittest.TestCase):
         self.assertTrue(any(x['classification'] == 'translatable_text' for x in report['segments']))
         self.assertTrue(report['partition_complete'])
 
+    def test_srt_non_whitespace_unseparated_timing_suffix_is_quarantined(self):
+        source = (
+            b'1\n00:00:01,000 --> 00:00:02,000123\nUnsafe cue\n\n'
+            b'2\n00:00:03,000 --> 00:00:04,000\nSafe cue\n'
+        )
+        report = scan_bytes(source, 'unseparated-suffix.srt')['report']
+        self.assertTrue(any(item['kind'] == 'srt_malformed_timing_candidate' and
+                            item['classification'] == 'candidate_code'
+                            for item in report['findings']))
+        self.assertTrue(report['partition_complete'])
+
+    def test_srt_malformed_timestamp_like_rows_are_quarantined(self):
+        source = (
+            b'1\n00:00:01,000 --> 00:00:02,000\nSafe cue\n'
+            b'00:00:BAD --> 00:00:03,000\nNot dialogue\n'
+        )
+        report = scan_bytes(source, 'malformed-row.srt')['report']
+        self.assertTrue(any(item['kind'] == 'srt_malformed_timing_candidate' and
+                            item['classification'] == 'candidate_code'
+                            for item in report['findings']))
+        self.assertTrue(report['partition_complete'])
+
+    def test_srt_timing_trailing_whitespace_is_not_reported_as_unknown_code(self):
+        source = b'1\n00:00:01,000 --> 00:00:02,000   \t\nHello\n'
+        report = scan_bytes(source, 'trailing-space.srt')['report']
+        self.assertTrue(any(item['kind'] == 'cue_timestamp'
+                            for item in report['findings']))
+        self.assertFalse(any(item['kind'] == 'srt_timing_suffix_candidate'
+                             for item in report['findings']))
+        self.assertTrue(report['partition_complete'])
+
+    def test_srt_mixed_and_dot_millisecond_separators_are_structural_timestamps(self):
+        source = (
+            b'1\n00:00:01,800 --> 00:00:03.802\nFirst cue\n\n'
+            b'2\n00:00:04.060 --> 00:00:05.780\nSecond cue\n'
+        )
+        report = scan_bytes(source, 'mixed-times.srt')['report']
+        timestamps = [item for item in report['findings']
+                      if item['kind'] == 'cue_timestamp']
+        self.assertEqual(len(timestamps), 2)
+        self.assertTrue(all(item['classification'] == 'identified_code'
+                            for item in timestamps))
+        self.assertTrue(report['partition_complete'])
+        self.assertFalse(any(item['classification'] == 'unclassified_text'
+                             for item in report['segments']))
+
     def test_srt_inline_timestamp_is_candidate_and_runtime_fails_closed(self):
         payload = 'Before <00:00:01.000>after'
         report = scan_bytes(
