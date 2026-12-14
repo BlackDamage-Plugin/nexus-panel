@@ -104,6 +104,7 @@ class UniversalSubtitleProtectionEngine:
     CURLY_RE = re.compile(r"\{[^{}\r\n]*\}")
     PHYSICAL_LINE_RE = re.compile(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
     MARKUP_START_RE = re.compile(r"</?([A-Za-z][A-Za-z0-9_.:-]*)\b")
+    SPACED_OPEN_MARKUP_RE = re.compile(r"<\s+([A-Za-z][A-Za-z0-9_.:-]*)\b")
     INLINE_TIME_RE = re.compile(r"<(?:\d{1,3}:)?\d{1,2}:\d{2}(?:[.:]\d{1,3})?>")
     LRC_TIME_RE = re.compile(r"\[(?:\d{1,3}:)?\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]")
     ASS_ESCAPE_RE = re.compile(r"\\(?:N|n|h)")
@@ -163,7 +164,10 @@ class UniversalSubtitleProtectionEngine:
     )
 
     _XML_TAG_START = re.compile(r"</?[A-Za-z][A-Za-z0-9_.:-]*\b")
-    MALFORMED_TAG_RE = re.compile(r"</\s*[/.][A-Za-z][^>]*>")
+    MALFORMED_TAG_RE = re.compile(
+        r"(?:</\s+(?:i|b|u|s|font)\s*-?>|"
+        r"<\s+(?:i|b|u|s|font)(?:\s+[^<>]*)?>|"
+        r"</\s*[/.][A-Za-z][^>]*>)", re.I)
     _STYLE_BLOCK_RE = re.compile(
         r"<(head|style|metadata|styling|layout)\b[^>]*>.*?</\1\s*>", re.I | re.S)
     _VTT_BLOCK_HEADER_RE = re.compile(r"^(?:NOTE|STYLE|REGION)(?:\s|$)", re.I)
@@ -682,14 +686,19 @@ class UniversalSubtitleProtectionEngine:
 
     def _iter_markup(self, text: str):
         """Yield definite markup spans, avoiding angle-bracketed dialogue."""
-        closing_names = {match.group(1).lower() for match in re.finditer(
-            r"</\s*([A-Za-z][A-Za-z0-9_.:-]*)\s*>", text)}
         known_tags = {
             "a", "b", "body", "br", "c", "caption", "col", "div", "font",
             "head", "i", "img", "initial", "lang", "layout", "meta", "metadata",
             "p", "region", "rt", "ruby", "s", "sami", "span", "style", "styling",
             "sync", "td", "title", "tr", "tt", "ttm:title", "ttp:profile", "u", "v",
         }
+        closing_names = set()
+        for match in re.finditer(r"</\s*([A-Za-z][A-Za-z0-9_.:-]*)\s*>", text):
+            name = match.group(1).lower()
+            closing_names.add(name)
+            base_name = name.split(".", 1)[0]
+            if base_name in known_tags:
+                closing_names.add(base_name)
         index = 0
         while index < len(text):
             start = text.find("<", index)
@@ -719,13 +728,42 @@ class UniversalSubtitleProtectionEngine:
                 yield start, end + 2
                 index = end + 2
                 continue
+            spaced_match = self.SPACED_OPEN_MARKUP_RE.match(text, start)
+            if spaced_match and spaced_match.group(1).lower() in known_tags:
+                tag_end = spaced_match.end()
+                line_end = self.PHYSICAL_LINE_RE.search(text, tag_end)
+                limit = line_end.start() if line_end else len(text)
+                quote = ""
+                closing_angle = -1
+                for pos in range(tag_end, limit):
+                    char = text[pos]
+                    if quote:
+                        if char == quote:
+                            quote = ""
+                    elif char in ("'", '"'):
+                        quote = char
+                    elif char == ">":
+                        closing_angle = pos
+                        break
+                if closing_angle >= 0:
+                    yield start, closing_angle + 1
+                    index = closing_angle + 1
+                else:
+                    # For truncated ``< I...`` fragments, shield only the
+                    # malformed tag introducer/name; the remaining caption is
+                    # still ordinary translatable dialogue.
+                    yield start, tag_end
+                    index = tag_end
+                continue
+
             name_match = self.MARKUP_START_RE.match(text, start)
             if not name_match:
                 index = start + 1
                 continue
             tag_name = name_match.group(1).lower()
-            if tag_name.startswith("c."):
-                tag_name = "c"
+            base_name = tag_name.split(".", 1)[0]
+            if base_name in known_tags:
+                tag_name = base_name
             quote = ""
             end = -1
             nested = -1
@@ -791,8 +829,9 @@ class UniversalSubtitleProtectionEngine:
                 return False
             closing = bool(match.group(1))
             name = match.group(2).lower()
-            if name.startswith("c."):
-                name = "c"  # WebVTT <c.class> closes with </c>.
+            base_name = name.split(".", 1)[0]
+            if base_name in {"a", "b", "br", "c", "font", "i", "lang", "ruby", "rt", "s", "u", "v"}:
+                name = base_name
             rest = inner[match.end():].rstrip()
             self_closing = rest.endswith("/")
             if closing:

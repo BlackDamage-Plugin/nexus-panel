@@ -64,6 +64,43 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
         self.assertEqual(ENGINE.restore(masked.replace("Hello", "Merhaba"), token_map),
                          "<i>Merhaba</i>")
 
+    def test_webvtt_classed_tags_are_protected_without_masking_cue_text(self):
+        samples = (
+            ("Musique douce---<i.blue>Some italic and normal</i>",
+             ("<i.blue>", "</i>"), ("Some italic and normal",)),
+            ("<i.first.loud>That's awesome!</i>",
+             ("<i.first.loud>", "</i>"), ("That's awesome!",)),
+            ("<b.first.loud>That's awesome!</b>",
+             ("<b.first.loud>", "</b>"), ("That's awesome!",)),
+            ("<u.first.loud>That's awesome!</u>",
+             ("<u.first.loud>", "</u>"), ("That's awesome!",)),
+            ("<ruby.first>That's <rt.first>awesome</rt></ruby>",
+             ("<ruby.first>", "<rt.first>", "</rt>", "</ruby>"), ("That's", "awesome")),
+        )
+        for cue, tags, dialogue in samples:
+            source = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n" + cue
+            with self.subTest(cue=cue):
+                masked, token_map = ENGINE.protect(source, ".vtt")
+                for tag in tags:
+                    self.assertNotIn(tag, masked)
+                for dialogue_fragment in dialogue:
+                    self.assertIn(dialogue_fragment, masked)
+                self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
+    def test_spaced_open_and_close_html_fragments_are_protected_in_text_formats(self):
+        cases = (
+            ("ou run me through?< i>Where are you on Keen?this ", ".srt", "< i>", "Where are you"),
+            ("illion miles away </ I ->I just met.in some ideas", ".srt", "</ I ->", "I just met"),
+            ("0 --> 00:46:31,394< I understandthis has come as", ".sub", "< I", "understandthis has come"),
+            ('తెలుసా.< font size="10" >తెలియజేస్తుంది', ".srt", '< font size="10" >', "తెలియజేస్తుంది"),
+        )
+        for source, extension, tag, dialogue in cases:
+            with self.subTest(extension=extension, source=source):
+                masked, token_map = ENGINE.protect(source, extension)
+                self.assertNotIn(tag, masked)
+                self.assertIn(dialogue, masked)
+                self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
     def test_empty_font_and_backslash_fansub_comments_are_opaque(self):
         cases = (
             (r"left {\fn} right", (r"{\fn}",)),
