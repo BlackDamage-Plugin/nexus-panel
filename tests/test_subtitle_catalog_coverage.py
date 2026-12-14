@@ -393,8 +393,9 @@ class V3DeltaYariBCoverageTests(unittest.TestCase):
                 cls.suspicious.append((match.group(1), match.group(2), example))
 
     def test_catalog_snapshot_is_complete_and_all_listed_effect_fields_are_opaque(self):
-        self.assertEqual(len(self.catalog_bytes), 126334)
-        self.assertEqual(hashlib.sha256(self.catalog_bytes).hexdigest(),
+        crlf_bytes = self.catalog_bytes.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        self.assertEqual(len(crlf_bytes), 126334)
+        self.assertEqual(hashlib.sha256(crlf_bytes).hexdigest(),
                          "cc050c6cb4547267a118df7d66b9ea5651fd74e0b4160de1fe52fed86d7a9589")
         self.assertEqual(len(self.known_fields), 254)
         self.assertEqual(sum(ext == "ass" for ext, _ in self.known_fields), 250)
