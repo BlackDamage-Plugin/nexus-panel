@@ -1,0 +1,4557 @@
+{
+  "source": "ARENA_AI_1_V2_DELTA_YARI_A.md",
+  "source_sha256": "fb399301b11e1ce70ea034e17f0cb00283e71e6107900959e9d23fe41b1ff890",
+  "row_count": 455,
+  "patterns": [
+    {
+      "id": "v2a-0001",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "<b>Notice</b>:",
+      "files": 12,
+      "hits": 12,
+      "example_filename": "w17_42087_en_extreme_Hayaku_Ano_Natsu_de_Matteru_-_01_4f5162d4.ass",
+      "example_line": "<b>Notice</b>:  Undefined index: HTTP_ACCE"
+    },
+    {
+      "id": "v2a-0002",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "Original Karaoke:",
+      "files": 11,
+      "hits": 11,
+      "example_filename": "w17_44973_en_extreme_Bleach_228_1280x720_h264_softsubs_.Datte_97fc8248.ass",
+      "example_line": "Original Karaoke: Sangeen sangeen_"
+    },
+    {
+      "id": "v2a-0003",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "Original OP Karaoke:",
+      "files": 11,
+      "hits": 11,
+      "example_filename": "w17_44975_en_extreme_Bleach_230_1280x720_h264_softsubs_.Datte_911a720e.ass",
+      "example_line": "Original OP Karaoke: Sangeen sange"
+    },
+    {
+      "id": "v2a-0004",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "Edited Timing:",
+      "files": 6,
+      "hits": 6,
+      "example_filename": "w17_42318_en_medium_msubs_layzner_subs_ep9-38_layzner09_cd5a09b5.ass",
+      "example_line": "Edited Timing: Jiro \"That one UK Windom "
+    },
+    {
+      "id": "v2a-0005",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "<!-- saved from url=(0068)https:",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_43975_en_medium_Ryousha_Barakamon_Mijikamon_Special_-_08_a57883d2.ass",
+      "example_line": "<!-- saved from url=(0068)https: //"
+    },
+    {
+      "id": "v2a-0006",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "Manbearpig:",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_44410_en_extreme_drawn-reality_Binbou_Shimai_Monogatari_-_d250cf5f.ass",
+      "example_line": "Manbearpig: Hayashi-san"
+    },
+    {
+      "id": "v2a-0007",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "Video Raw:",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_44973_en_extreme_Bleach_228_1280x720_h264_softsubs_.Datte_97fc8248.ass",
+      "example_line": "Video Raw: [Leopard-Raws] Bleach -"
+    },
+    {
+      "id": "v2a-0008",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "&lt;!-- saved from url=(0062)https:",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43970_en_medium_Ryousha_Barakamon_Mijikamon_Special_-_03_f66cf7d2.ass",
+      "example_line": "&lt;!-- saved from url=(0062)https:"
+    },
+    {
+      "id": "v2a-0009",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "9:",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45862_en_high_03.en_9e3aa9e2.ass",
+      "example_line": "9:55 3-9-2010[Script Info]"
+    },
+    {
+      "id": "v2a-0010",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "<!-- saved from url=(0070)https:",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43970_en_medium_Ryousha_Barakamon_Mijikamon_Special_-_03_f66cf7d2.ass",
+      "example_line": "<!-- saved from url=(0070)https: //"
+    },
+    {
+      "id": "v2a-0011",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "<!-- saved from url=(0081)https:",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43968_en_medium_Ryousha_Barakamon_Mijikamon_Special_-_01_9c6fa0ca.ass",
+      "example_line": "<!-- saved from url=(0081)https: //"
+    },
+    {
+      "id": "v2a-0012",
+      "extension": ".ass",
+      "category": "ass_header_key",
+      "pattern": "Vid ep-16e:",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_48860_en_extreme_CLANNAD_24_WS_H264_AQS_Sprocket_TWH_9063_f7d02e30.ass",
+      "example_line": "Vid ep-16e: ep-16-9-timing.avi"
+    },
+    {
+      "id": "v2a-0013",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3cHNUMA",
+      "files": 24,
+      "hits": 427,
+      "example_filename": "w17_46877_en_high_gg_CANAAN_-_01v2_3561386D_track3_eng_8fb11a25.ass",
+      "example_line": "{\\3cH21235A\\be1\\blur2\\1a&HFF&}"
+    },
+    {
+      "id": "v2a-0014",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUMre-TLC, more like \"I want you ...",
+      "files": 13,
+      "hits": 13,
+      "example_filename": "w17_49877_en_extreme_ASF-Oyatsu_D.C.III_Da_Capo_III_-_01_1280_e0916bc0.ass",
+      "example_line": "{\\blur1re-TLC, more like \"I want y"
+    },
+    {
+      "id": "v2a-0015",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fspnan",
+      "files": 11,
+      "hits": 1760,
+      "example_filename": "w17_50599_en_extreme_02.en_0d8aadea.ass",
+      "example_line": "{\\an5\\org(-1124,48)\\pos(339.728,48.656)\\1c&H090AD0&\\3c&HFFFFFF&\\bord1"
+    },
+    {
+      "id": "v2a-0016",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurrNUM",
+      "files": 10,
+      "hits": 10,
+      "example_filename": "w17_44143_en_extreme_Beastars_S2_01-12_Judas_Beastars_-_S02E0_f7211a81.ass",
+      "example_line": "{\\an5\\pos(514.39,119.04)\\bord0\\c&H"
+    },
+    {
+      "id": "v2a-0017",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUM\bordNUM)",
+      "files": 8,
+      "hits": 552,
+      "example_filename": "w17_40078_en_extreme_track3_eng_56347e5c.ass",
+      "example_line": "{Kara Effector[fx] 3.3: ABC Template Hilight Syl [line origin: 1"
+    },
+    {
+      "id": "v2a-0018",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\faxNUM*",
+      "files": 6,
+      "hits": 438,
+      "example_filename": "w17_50038_en_extreme_Dagashi_Kashi_-_S01E10_Full_Subs_3014ce25.ass",
+      "example_line": "{\\fax0.12*}"
+    },
+    {
+      "id": "v2a-0019",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&hFF&",
+      "files": 6,
+      "hits": 43,
+      "example_filename": "w17_44404_en_extreme_drawn-reality_Binbou_Shimai_Monogatari_-_95de35d1.ass",
+      "example_line": "{\\b1\\fs33\\c&HAC7185&\\fsp9\\bord1.7\\"
+    },
+    {
+      "id": "v2a-0020",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\yshad-.NUM",
+      "files": 6,
+      "hits": 20,
+      "example_filename": "w17_44422_en_extreme_drawn-reality_Binchou-tan_-_01-02_v2_FAC_1a0555d5.ass",
+      "example_line": "{\\c&H080808&\\3c&H080808&\\4c&H08080"
+    },
+    {
+      "id": "v2a-0021",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\aNUM)",
+      "files": 6,
+      "hits": 6,
+      "example_filename": "w17_47294_en_extreme_03.en_c93e21df.ass",
+      "example_line": "{\\a1)\\pos(94.8,990)}"
+    },
+    {
+      "id": "v2a-0022",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3cHBBCNUM",
+      "files": 5,
+      "hits": 85,
+      "example_filename": "w17_42022_en_high_gg_Ano_Hi_Mita_Hana_no_Namae_o_Bokutachi_9ff6242a.ass",
+      "example_line": "{\\be1\\3cHBBC632}"
+    },
+    {
+      "id": "v2a-0023",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3cHNUMENUM",
+      "files": 5,
+      "hits": 85,
+      "example_filename": "w17_42022_en_high_gg_Ano_Hi_Mita_Hana_no_Namae_o_Bokutachi_9ff6242a.ass",
+      "example_line": "{\\be1\\3cH8789E8}"
+    },
+    {
+      "id": "v2a-0024",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fay.NUMs",
+      "files": 5,
+      "hits": 15,
+      "example_filename": "w17_46578_en_extreme_Impatience_Bungou_Stray_Dogs_-_17_720p_E_abe29716.ass",
+      "example_line": "{\\fay.09s\\fs45\\blur1\\c&H0F1112&\\fn"
+    },
+    {
+      "id": "v2a-0025",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\apha&HHEX&",
+      "files": 5,
+      "hits": 7,
+      "example_filename": "w17_43021_en_high_Saizen_Ashita_no_Joe_-_07_DVD_36DEFA2A_b564cfea.ass",
+      "example_line": "{\\apha&HFF&}"
+    },
+    {
+      "id": "v2a-0026",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\yshadNUM.",
+      "files": 5,
+      "hits": 5,
+      "example_filename": "w17_47640_en_extreme_S01E04_Cherry_Blossoms_Scatter_With_Such_1132a5e3.ass",
+      "example_line": "{\\move(1260,394.5,1207.5,394.5)\\fs"
+    },
+    {
+      "id": "v2a-0027",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsNUMd",
+      "files": 4,
+      "hits": 72,
+      "example_filename": "w17_50735_en_extreme_5_0356de4b.ass",
+      "example_line": "{\\fnArial Black\\fs40d\\c&H665D5E&\\fay0.68\\fax0.15\\pos(162.47,190.91)\\frz0\\"
+    },
+    {
+      "id": "v2a-0028",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(NUM,NUM,NUM,NUM,NUM,NUM,NUM)",
+      "files": 4,
+      "hits": 12,
+      "example_filename": "w17_47682_en_extreme_S01E25_The_Moonlight_Emerges_So_Clear_So_ba3673ad.ass",
+      "example_line": "{\\t(\\3c&H020373&)\\fad(0,10,80,0,16"
+    },
+    {
+      "id": "v2a-0029",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(#,NUM)",
+      "files": 4,
+      "hits": 8,
+      "example_filename": "w17_46615_en_high_HorribleSubs_Bungou_Stray_Dogs_-_05_720p_80f3e1e3.ass",
+      "example_line": "{\\fad(#,1)}"
+    },
+    {
+      "id": "v2a-0030",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphaH&FF&",
+      "files": 4,
+      "hits": 6,
+      "example_filename": "w17_40466_en_extreme_SakuraCircle_Acchi_Kocchi_-_01_BD_848x48_ce1dc8e0.ass",
+      "example_line": "{\\alpha&H00&\\t(0,150,\\alphaH&FF&}"
+    },
+    {
+      "id": "v2a-0031",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&CF&",
+      "files": 4,
+      "hits": 4,
+      "example_filename": "w17_43567_en_extreme_UTW_B_Gata_H_Kei_-_08_c4b08eac.ass",
+      "example_line": "{\\alpha&HFF&\\4c&H963CD9&\\an4\\fs49\\fsp1.1\\fscx70\\fscy5"
+    },
+    {
+      "id": "v2a-0032",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bordNUM&",
+      "files": 4,
+      "hits": 4,
+      "example_filename": "w17_45916_en_extreme_57.en_2cf21577.ass",
+      "example_line": "{\\3c&H000000\\bord5&}"
+    },
+    {
+      "id": "v2a-0033",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUMis",
+      "files": 4,
+      "hits": 4,
+      "example_filename": "w17_50033_en_extreme_Dagashi_Kashi_-_S01E05_Full_Subs_fca6fc2f.ass",
+      "example_line": "{It \\i1is\\i0 legal!}"
+    },
+    {
+      "id": "v2a-0034",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHENUMEFFA&)",
+      "files": 3,
+      "hits": 216,
+      "example_filename": "w17_50037_en_extreme_Dagashi_Kashi_-_S01E09_Full_Subs_10c92f17.ass",
+      "example_line": "{\\c&H080808&\\t(0,487,0.9,\\cHE6EFFA&)\\fnFOT"
+    },
+    {
+      "id": "v2a-0035",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fayNUM*",
+      "files": 3,
+      "hits": 126,
+      "example_filename": "w17_50040_en_extreme_Dagashi_Kashi_-_S01E12_Full_Subs_0702e259.ass",
+      "example_line": "{\\frz327.571\\fax-0.09\\fay0.13*}"
+    },
+    {
+      "id": "v2a-0036",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHNUMDNUMBNUMA&",
+      "files": 3,
+      "hits": 72,
+      "example_filename": "w17_50037_en_extreme_Dagashi_Kashi_-_S01E09_Full_Subs_10c92f17.ass",
+      "example_line": "{\\c&H080808&\\3c&H080808&\\t(0,487,0.9,\\cH7D"
+    },
+    {
+      "id": "v2a-0037",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHNUMBADE&)",
+      "files": 3,
+      "hits": 36,
+      "example_filename": "w17_50037_en_extreme_Dagashi_Kashi_-_S01E09_Full_Subs_10c92f17.ass",
+      "example_line": "{\\c&H080808&\\t(0,487,0.9,\\cH50BADE&)\\fnFOT"
+    },
+    {
+      "id": "v2a-0038",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHNUMCF&)",
+      "files": 3,
+      "hits": 36,
+      "example_filename": "w17_50037_en_extreme_Dagashi_Kashi_-_S01E09_Full_Subs_10c92f17.ass",
+      "example_line": "{\\c&H080808&\\t(0,487,0.9,\\cH9765CF&)\\fnBro"
+    },
+    {
+      "id": "v2a-0039",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHNUMCNUMDF&)",
+      "files": 3,
+      "hits": 36,
+      "example_filename": "w17_50037_en_extreme_Dagashi_Kashi_-_S01E09_Full_Subs_10c92f17.ass",
+      "example_line": "{*\\c&H080808&\\t(0,487,0.9,\\cH57C3DF&)}"
+    },
+    {
+      "id": "v2a-0040",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHNUMDCCENUM&)",
+      "files": 3,
+      "hits": 36,
+      "example_filename": "w17_50037_en_extreme_Dagashi_Kashi_-_S01E09_Full_Subs_10c92f17.ass",
+      "example_line": "{*\\c&H080808&\\t(0,487,0.9,\\cH5DCCE0&)}"
+    },
+    {
+      "id": "v2a-0041",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHNUMDNUMENUM&)",
+      "files": 3,
+      "hits": 36,
+      "example_filename": "w17_50037_en_extreme_Dagashi_Kashi_-_S01E09_Full_Subs_10c92f17.ass",
+      "example_line": "{\\c&H080808&\\t(0,487,0.9,\\cH64D5E1&)}"
+    },
+    {
+      "id": "v2a-0042",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\move(NUM,NUM,NUM,NUM,NUM,$end)",
+      "files": 3,
+      "hits": 10,
+      "example_filename": "w17_49581_en_high_33_3fa85d37.ass",
+      "example_line": "{\\c&H0B0C0D&\\frz68.745\\fs50\\an3\\move(675,170,675,-400,0,$end)}"
+    },
+    {
+      "id": "v2a-0043",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,NUM)(NUM,NUM)",
+      "files": 3,
+      "hits": 9,
+      "example_filename": "w17_43855_en_extreme_KebabBoys_Bakuman_S3_12_BD_1920x1080_x26_ef5584dd.ass",
+      "example_line": "{\\c&HC8CBCB&\\p1\\pos(723.345,8.1721"
+    },
+    {
+      "id": "v2a-0044",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fscxNUMVice-President",
+      "files": 3,
+      "hits": 6,
+      "example_filename": "w17_48420_en_extreme_04_d47d81a6.ass",
+      "example_line": "{\\c&H4E4846&\\fs27\\blur1\\fscx48Vice-President\\fscy100\\frz93.23\\move(373.3"
+    },
+    {
+      "id": "v2a-0045",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&ee&",
+      "files": 3,
+      "hits": 3,
+      "example_filename": "w17_45459_en_medium_Bleach_TV_14_KAA_cecb981e.ass",
+      "example_line": "{\\move(327,32,332,40)\\shad6\\bord3\\fscx160\\fnBolide\\1a&11&\\4"
+    },
+    {
+      "id": "v2a-0046",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&ee&)",
+      "files": 3,
+      "hits": 3,
+      "example_filename": "w17_45459_en_medium_Bleach_TV_14_KAA_cecb981e.ass",
+      "example_line": "{\\move(327,32,332,40)\\shad6\\bord3\\fscx160\\fnBolide\\1a&11&\\4"
+    },
+    {
+      "id": "v2a-0047",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4a&ee&",
+      "files": 3,
+      "hits": 3,
+      "example_filename": "w17_45459_en_medium_Bleach_TV_14_KAA_cecb981e.ass",
+      "example_line": "{\\move(327,32,332,40)\\shad6\\bord3\\fscx160\\fnBolide\\1a&11&\\4"
+    },
+    {
+      "id": "v2a-0048",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\aa&HHEX&",
+      "files": 3,
+      "hits": 3,
+      "example_filename": "w17_48017_en_extreme_S03E19_Must_I_Forever_Long_for_Him_Honor_296aa1da.ass",
+      "example_line": "{\\blur1.95\\aa&H50&}"
+    },
+    {
+      "id": "v2a-0049",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\is increase\"",
+      "files": 3,
+      "hits": 3,
+      "example_filename": "w17_48642_en_high_Akai_Clannad_-_07_BD_1080p_Hi10p_AAC_D82_8344dc03.ass",
+      "example_line": "{Dei- if split needed, do at \"could d"
+    },
+    {
+      "id": "v2a-0050",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\faxNUMTS NUM:NUM",
+      "files": 2,
+      "hits": 768,
+      "example_filename": "w17_43804_en_extreme_KebabBoys_Bakuman_S2_13_BD_1920x1080_x26_f8e15ace.ass",
+      "example_line": "{\\pos(1277.15,687.9)\\fax0.3\\be1\\an"
+    },
+    {
+      "id": "v2a-0051",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&NUMF",
+      "files": 2,
+      "hits": 728,
+      "example_filename": "w17_41997_en_extreme_Doki_Ano_Hi_Mita_Hana_no_Namae_o_Bokutac_07f72495.ass",
+      "example_line": "{\\blur1\\alpha&0F\\fnHandwritten Cry"
+    },
+    {
+      "id": "v2a-0052",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsp–NUM",
+      "files": 2,
+      "hits": 360,
+      "example_filename": "w17_42277_en_extreme_GJM_Ao_no_Kanata_no_Four_Rhythm_-_11_BD__637d4d92.ass",
+      "example_line": "{\\fax0.05\\fsp–5}"
+    },
+    {
+      "id": "v2a-0053",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\xshad-",
+      "files": 2,
+      "hits": 290,
+      "example_filename": "w17_49458_en_extreme_Crayon_Shin-chan_Movie_Crayon_Shin-chan__f3fb37df.ass",
+      "example_line": "{\\blur1.6\\c&H0A080F&\\3c&H0A080F&\\4"
+    },
+    {
+      "id": "v2a-0054",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\qNUM&HHEX&",
+      "files": 2,
+      "hits": 240,
+      "example_filename": "w17_50780_en_extreme_FFF_DATE_A_LIVE_-_02_BD_720p-AAC_F720F96_1147ab9e.ass",
+      "example_line": "{\\fscx118.54\\fscy118.54\\an4\\fs35\\b"
+    },
+    {
+      "id": "v2a-0055",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(!sb!,!eb!)",
+      "files": 2,
+      "hits": 198,
+      "example_filename": "w17_47451_en_extreme_GJM_Chainsaw_Man_-_08_8369BE27_Track02_e_24e7eabc.ass",
+      "example_line": "{\\blur2\\shad0.1\\fad(!sb!,!eb!)\\an5"
+    },
+    {
+      "id": "v2a-0056",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frz.NUM)",
+      "files": 2,
+      "hits": 184,
+      "example_filename": "w17_40820_en_extreme_Aika_FTV-Subs_AIKa_Zero_-_01_V2_ENG_c215b882.ass",
+      "example_line": "{\\r\\k7\\t(0,70,\\frz.05)}"
+    },
+    {
+      "id": "v2a-0057",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&HHENUMEFFB&",
+      "files": 2,
+      "hits": 176,
+      "example_filename": "w17_40445_en_extreme_Commie_Acchi_Kocchi_-_01_BD_1920x1080_HE_ffcaefe3.ass",
+      "example_line": "{\\fs62\\bord0\\fsp2\\blur3.8\\c&HHE2EF"
+    },
+    {
+      "id": "v2a-0058",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1aFE",
+      "files": 2,
+      "hits": 172,
+      "example_filename": "w17_47446_en_extreme_GJM_Chainsaw_Man_-_02_BEE15FB8_Track02_e_0fb044f9.ass",
+      "example_line": "{\\an5\\pos(87.21875,984)\\4c&H35B5FF"
+    },
+    {
+      "id": "v2a-0059",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frzNUM)faxNUM",
+      "files": 2,
+      "hits": 144,
+      "example_filename": "w17_47638_en_extreme_S01E03_Crystal_White_Snow_v3_bac78d43.ass",
+      "example_line": "{\\fscx85\\frz355)fax0.23}"
+    },
+    {
+      "id": "v2a-0060",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&HHNUMBNUMDFNUM&",
+      "files": 2,
+      "hits": 140,
+      "example_filename": "w17_40470_en_extreme_SakuraCircle_Acchi_Kocchi_-_05_BD_848x48_12c809ec.ass",
+      "example_line": "{\\pos(500,512)\\fs44\\frz32\\blur0.7\\"
+    },
+    {
+      "id": "v2a-0061",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&FNUM",
+      "files": 2,
+      "hits": 82,
+      "example_filename": "w17_43854_en_extreme_KebabBoys_Bakuman_S3_11_BD_1920x1080_x26_1f04dea2.ass",
+      "example_line": "{\\fs30\\alpha&F70\\blur0.7\\clip(m 64"
+    },
+    {
+      "id": "v2a-0062",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\xshadNUM))",
+      "files": 2,
+      "hits": 60,
+      "example_filename": "w17_47451_en_extreme_GJM_Chainsaw_Man_-_08_8369BE27_Track02_e_24e7eabc.ass",
+      "example_line": "{\\r\\pos(546.2,1007.5)\\an5\\1a&HFE&\\"
+    },
+    {
+      "id": "v2a-0063",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMaNUMaNUMf&",
+      "files": 2,
+      "hits": 44,
+      "example_filename": "w17_45536_en_high_Bleach_048.Bleach-Society_aee62043.ass",
+      "example_line": "{\\3c&7a7a78f&}"
+    },
+    {
+      "id": "v2a-0064",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\shadNUMc&HHEX&",
+      "files": 2,
+      "hits": 22,
+      "example_filename": "w17_43803_en_extreme_KebabBoys_Bakuman_S2_12_BD_1920x1080_x26_a41798ed.ass",
+      "example_line": "{\\bord2\\shad0c&H4E9672&\\3c&HECECEC"
+    },
+    {
+      "id": "v2a-0065",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&DD&",
+      "files": 2,
+      "hits": 17,
+      "example_filename": "w17_45467_en_high_Bleach_TV_22_KAA_4997d404.ass",
+      "example_line": "{\\be1\\shad0\\bord8\\3a&DD&\\fs30\\fnChinela Brush\\pos(139,303)\\3c"
+    },
+    {
+      "id": "v2a-0066",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUMclip(m NUM NUM l NUM NUM NUM N...",
+      "files": 2,
+      "hits": 14,
+      "example_filename": "w17_47447_en_extreme_GJM_Chainsaw_Man_-_03_66C13DA3_Track02_e_9492cfb4.ass",
+      "example_line": "{\\an5\\pos(868.42,618.605)\\c&HADB5C"
+    },
+    {
+      "id": "v2a-0067",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&FNUM&",
+      "files": 2,
+      "hits": 12,
+      "example_filename": "w17_42846_en_extreme_Aria_the_Origination_-_Ep5.5_DnD_CBD679A_0191fe8b.ass",
+      "example_line": "{\\pos(126,317)\\fad(293,293)\\fs24\\b"
+    },
+    {
+      "id": "v2a-0068",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frxNUMNUM",
+      "files": 2,
+      "hits": 8,
+      "example_filename": "w17_50784_en_extreme_FFF_DATE_A_LIVE_-_04_BD_720p-AAC_570228D_9e7086e9.ass",
+      "example_line": "{\\blur0.6\\3c&HB057E9&\\1c&HB057E9&\\"
+    },
+    {
+      "id": "v2a-0069",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\move(NUM,NUM,NUM,NUM,$start,$end)",
+      "files": 2,
+      "hits": 6,
+      "example_filename": "w17_49572_en_high_24_c10f25f7.ass",
+      "example_line": "{\\fs84\\fad(400,0)\\an1\\move(329,186,158,186,$start,$end)}"
+    },
+    {
+      "id": "v2a-0070",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frzNUM)))",
+      "files": 2,
+      "hits": 5,
+      "example_filename": "w17_43865_en_extreme_KebabBoys_Bakuman_S3_22_BD_1920x1080_x26_8a5852f6.ass",
+      "example_line": "{\\fscx100\\t(21,5276,\\fscx100.007)\\"
+    },
+    {
+      "id": "v2a-0071",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\i(NUM)",
+      "files": 2,
+      "hits": 4,
+      "example_filename": "w17_51032_en_high_Kuro-Hana_Death_Note_Special_H264_720P_6_9e7288e5.ass",
+      "example_line": "{\\i(1)}"
+    },
+    {
+      "id": "v2a-0072",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&CC&",
+      "files": 2,
+      "hits": 3,
+      "example_filename": "w17_45707_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_01_720p__c05cc493.ass",
+      "example_line": "{\\pos(390.71,452)\\blur0.8\\blur03\\1"
+    },
+    {
+      "id": "v2a-0073",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMBNUM",
+      "files": 2,
+      "hits": 3,
+      "example_filename": "w17_43699_en_extreme_ANE_Bakemonogatari_-_Ep09_BDRip_1080p_x2_ceaca625.ass",
+      "example_line": "{\\fs28\\b1\\c7067B4\\pos(363,382)}"
+    },
+    {
+      "id": "v2a-0074",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a%HFF&",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_40474_en_extreme_SakuraCircle_Acchi_Kocchi_-_09_BD_848x48_43bd68d9.ass",
+      "example_line": "{\\fad(230,0)\\blur0.5\\fax0.4\\bord7\\"
+    },
+    {
+      "id": "v2a-0075",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&DNUM&",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_40473_en_extreme_SakuraCircle_Acchi_Kocchi_-_08_BD_848x48_d874e8af.ass",
+      "example_line": "{\\1a&D2&\\pos(700.14,485.53)\\blur0."
+    },
+    {
+      "id": "v2a-0076",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&BNUM&",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_40473_en_extreme_SakuraCircle_Acchi_Kocchi_-_08_BD_848x48_d874e8af.ass",
+      "example_line": "{\\3a&B4&\\1a&HFF&\\pos(700.46,485.7)"
+    },
+    {
+      "id": "v2a-0077",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&DNUM&",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_40473_en_extreme_SakuraCircle_Acchi_Kocchi_-_08_BD_848x48_d874e8af.ass",
+      "example_line": "{\\3a&D2&\\1a&HFF&\\pos(700.14,485.53"
+    },
+    {
+      "id": "v2a-0078",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&H&CNUM&",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50181_en_extreme_UTW_Danganronpa_The_Animation_-_02_h264-_c77fb67c.ass",
+      "example_line": "{\\p1\\xshad0.7\\yshad2\\bord2\\1a&HD1&"
+    },
+    {
+      "id": "v2a-0079",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4a&H&CNUM&",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50181_en_extreme_UTW_Danganronpa_The_Animation_-_02_h264-_c77fb67c.ass",
+      "example_line": "{\\p1\\xshad0.7\\yshad2\\bord2\\1a&HD1&"
+    },
+    {
+      "id": "v2a-0080",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&hFF",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50796_en_extreme_FFF_DATE_A_LIVE_-_10_270EC88E_216c1a3a.ass",
+      "example_line": "{\\alpha&hFF}"
+    },
+    {
+      "id": "v2a-0081",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphaH&bb&",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_40472_en_extreme_SakuraCircle_Acchi_Kocchi_-_07_BD_848x48_c6963e78.ass",
+      "example_line": "{\\alphaH&bb&\\1a&HFF&\\blur1.4\\3c&Hf"
+    },
+    {
+      "id": "v2a-0082",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphaH&ee&",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_40472_en_extreme_SakuraCircle_Acchi_Kocchi_-_07_BD_848x48_c6963e78.ass",
+      "example_line": "{\\alphaH&ee&\\1a&HFF&\\blur2\\3c&Hfff"
+    },
+    {
+      "id": "v2a-0083",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\anNUMbg, Power",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_47450_en_extreme_GJM_Chainsaw_Man_-_07_2404FAD5_Track02_e_99a72738.ass",
+      "example_line": "{\\an8bg, Power}"
+    },
+    {
+      "id": "v2a-0084",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\beß",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_51032_en_high_Kuro-Hana_Death_Note_Special_H264_720P_6_9e7288e5.ass",
+      "example_line": "{\\beß}"
+    },
+    {
+      "id": "v2a-0085",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMENUM&",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_44805_en_basic_Black_Lagoon_19.DVD_H264.AAC_KAA_887DF8F_f4c5c10f.ass",
+      "example_line": "{\\fnEngraver-Light\\b1\\fs23\\be1\\bord0"
+    },
+    {
+      "id": "v2a-0086",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(NUM,')",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_41987_en_extreme_Anne_of_Green_Gables_DonCanjas_Akage_no__bb0820e9.ass",
+      "example_line": "{\\pos(960,820)\\fad(1000,')}"
+    },
+    {
+      "id": "v2a-0087",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(NUM,,NUM)",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_44531_en_high_Black_Clover_-_72.enUS_e9dc159b.ass",
+      "example_line": "{\\fad(520,,1)}"
+    },
+    {
+      "id": "v2a-0088",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(o,NUM)",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_47320_en_high_Cat_s_Eye_BD_Subs_Kagura_Cat_s_Eye_-_02__15b4b6ed.ass",
+      "example_line": "{\\fad(o,600)}"
+    },
+    {
+      "id": "v2a-0089",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fayNUM♣",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_47452_en_extreme_GJM_Chainsaw_Man_-_09_055DA5DF_Track02_e_a0587318.ass",
+      "example_line": "{\\fax0\\fs21\\fnCalibri\\b1\\c&HE2E5FF"
+    },
+    {
+      "id": "v2a-0090",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsNUMa",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_40476_en_extreme_SakuraCircle_Acchi_Kocchi_-_11_BD_848x48_0244da90.ass",
+      "example_line": "{\\fs74a\\alpha&H00\\c&H2E18C6&\\blur0"
+    },
+    {
+      "id": "v2a-0091",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUM legal!",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50033_en_extreme_Dagashi_Kashi_-_S01E05_Full_Subs_fca6fc2f.ass",
+      "example_line": "{It \\i1is\\i0 legal!}"
+    },
+    {
+      "id": "v2a-0092",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUM super popular!",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50036_en_extreme_Dagashi_Kashi_-_S01E08_Full_Subs_e43f4a38.ass",
+      "example_line": "{It \\i1is\\i0 super popular!}"
+    },
+    {
+      "id": "v2a-0093",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUM want it.",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50038_en_extreme_Dagashi_Kashi_-_S01E10_Full_Subs_3014ce25.ass",
+      "example_line": "{I'm so glad! So you \\i1do\\i0 want it.}"
+    },
+    {
+      "id": "v2a-0094",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUMdo",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50038_en_extreme_Dagashi_Kashi_-_S01E10_Full_Subs_3014ce25.ass",
+      "example_line": "{I'm so glad! So you \\i1do\\i0 want it.}"
+    },
+    {
+      "id": "v2a-0095",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\kf(NUM)",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_42324_en_high_msubs_layzner_subs_ep9-38_layzner15_e8dc7ca5.ass",
+      "example_line": "{\\pos(550,157)\\kf(190)}"
+    },
+    {
+      "id": "v2a-0096",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\move(NUM,NUM,NUM,NUM,NUM)",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_48626_en_extreme_City_Hunter_3_EP09_Mokkori_DDEC1839_Trac_9fc3bf52.ass",
+      "example_line": "{\\an9\\move(694,157,694,57,0)}"
+    },
+    {
+      "id": "v2a-0097",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,.NUM)",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_43802_en_extreme_KebabBoys_Bakuman_S2_11_BD_1920x1080_x26_1a3abf2d.ass",
+      "example_line": "{\\pos(202.97,.5)}"
+    },
+    {
+      "id": "v2a-0098",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,NUM)You told me to die!",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_42420_en_high_Arakawa_Under_the_Bridge_-_Ep04_BDRip_10_b925ad53.ass",
+      "example_line": "{\\bord0\\an1\\fnJanieHmkBold\\fs32\\c&H2E"
+    },
+    {
+      "id": "v2a-0099",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\qNUMs",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_46309_en_extreme_GJM-DDY_Boogiepop_wa_Warawanai_2019_-_18_c8281f1b.ass",
+      "example_line": "{\\q2s}"
+    },
+    {
+      "id": "v2a-0100",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frxNUMfryNUM)",
+      "files": 1,
+      "hits": 1765,
+      "example_filename": "w17_41365_en_extreme_EveTaku_AKB0048_-_24_Kara_714c1fd6.ass",
+      "example_line": "{\\an5\\move(508,45,508,65)\\fad(0,200)\\fscx30\\fscy3"
+    },
+    {
+      "id": "v2a-0101",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(NUM,NUM)Kara Effector NUM aratan...",
+      "files": 1,
+      "hits": 1334,
+      "example_filename": "w17_41431_en_extreme_Akebi-chan_no_Sailor-fuku_01-12_Akebi_s__56896338.ass",
+      "example_line": "{\\an5\\pos(781.01,58.75)\\fad(100,10"
+    },
+    {
+      "id": "v2a-0102",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frxNUMblurNUM",
+      "files": 1,
+      "hits": 447,
+      "example_filename": "w17_44150_en_extreme_Beastars_S2_01-12_Judas_Beastars_-_S02E0_753c8a7c.ass",
+      "example_line": "{\\frz-0.01\\1a&H00&\\3a&H00&\\4a&HBE&"
+    },
+    {
+      "id": "v2a-0103",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frxNUM),",
+      "files": 1,
+      "hits": 326,
+      "example_filename": "w17_45907_en_extreme_48.en_46e856e6.ass",
+      "example_line": "{\\org(-1000,60)\\r\\t(0,83,\\frx8)\\t(83,250,\\frx-8)\\t(250,375,\\frx4)\\t(3"
+    },
+    {
+      "id": "v2a-0104",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frxNUM)!",
+      "files": 1,
+      "hits": 291,
+      "example_filename": "w17_40815_en_extreme_MoeDesuDesu_Ai_Yori_Aoshi_Enishi_-_12_78b205df.ass",
+      "example_line": "{\\an5\\blur0.5\\move(432.593,70,432.593"
+    },
+    {
+      "id": "v2a-0105",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&HHNUMDNUM&",
+      "files": 1,
+      "hits": 253,
+      "example_filename": "w17_43752_en_extreme_Judgment_Bakuman_-_02_234D0991_.mkv.trac_93805281.ass",
+      "example_line": "{\\clip(473,173,474,220)\\pos(640,19"
+    },
+    {
+      "id": "v2a-0106",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bNUM平頼綱",
+      "files": 1,
+      "hits": 190,
+      "example_filename": "w17_46124_en_extreme_Mazui_Boku_Wa_Tomodachi_Ga_Sukunai_NEXT__e4cc7b7f.ass",
+      "example_line": "{\\pos(972.26,235.43)\\fscx100\\fscy1"
+    },
+    {
+      "id": "v2a-0107",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&Hoo&)",
+      "files": 1,
+      "hits": 173,
+      "example_filename": "w17_41350_en_extreme_EveTaku_AKB0048_-_09_1280x720_x264-Hi10P_3b0f5ee6.ass",
+      "example_line": "{\\r\\fad(150,150)\\blur3\\1a&H60&\\t(0"
+    },
+    {
+      "id": "v2a-0108",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frzNUMfryNUM",
+      "files": 1,
+      "hits": 120,
+      "example_filename": "w17_48490_en_extreme_gg_Chuunibyou_Demo_Koi_ga_Shitai_-_08_0D_a4d4b6a1.ass",
+      "example_line": "{\\fax-0.15\\fnHapole Pencil\\b1\\fscy"
+    },
+    {
+      "id": "v2a-0109",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&&",
+      "files": 1,
+      "hits": 77,
+      "example_filename": "w17_48441_en_extreme_Final8_Chuunibyou_demo_Koi_ga_Shitai_-_0_78c95e2c.ass",
+      "example_line": "{\\fscx100\\t(0,100,\\fscx100)\\fscy10"
+    },
+    {
+      "id": "v2a-0110",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3cHEEEFFNUM&",
+      "files": 1,
+      "hits": 72,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\fnMadman Howling\\fs60\\c&HEEEFF4&"
+    },
+    {
+      "id": "v2a-0111",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bNUMright",
+      "files": 1,
+      "hits": 68,
+      "example_filename": "w17_50184_en_extreme_UTW_Danganronpa_The_Animation_-_05_h264-_ae7f1fa3.ass",
+      "example_line": "{\\fscx100\\fscy100\\org(858,240)\\pos"
+    },
+    {
+      "id": "v2a-0112",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsNUMblurNUM",
+      "files": 1,
+      "hits": 67,
+      "example_filename": "w17_46530_en_extreme_AnimeNOW_BTOOOM_-_05_BD_720p_AAC_6C285B9_17fe02d8.ass",
+      "example_line": "{\\pos(634.74,448.91)\\fscy100\\c&H24"
+    },
+    {
+      "id": "v2a-0113",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&FNUM",
+      "files": 1,
+      "hits": 56,
+      "example_filename": "w17_43235_en_extreme_Doki_Astarotte_no_Omocha_-_07v2_848x480__8fa4a34b.ass",
+      "example_line": "{\\blur1\\an4\\fnHandwritten Crystal "
+    },
+    {
+      "id": "v2a-0114",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&FNUM",
+      "files": 1,
+      "hits": 56,
+      "example_filename": "w17_43235_en_extreme_Doki_Astarotte_no_Omocha_-_07v2_848x480__8fa4a34b.ass",
+      "example_line": "{\\blur1\\an4\\fnHandwritten Crystal "
+    },
+    {
+      "id": "v2a-0115",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4c&DNUMBNUMBNUM&",
+      "files": 1,
+      "hits": 53,
+      "example_filename": "w17_48355_en_extreme_11_4a44c7b1.ass",
+      "example_line": "{\\fs15\\frz12.121\\bord0\\frx6\\fry316\\org(518,411)\\pos(543,429)\\1c&H4C2B2C&"
+    },
+    {
+      "id": "v2a-0116",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsNUMtop to bottom",
+      "files": 1,
+      "hits": 36,
+      "example_filename": "w17_40752_en_extreme_sub_Moozzi2_Aho_Girl_-_11_BD_1920x1080_x_87fc1dfa.ass",
+      "example_line": "{\\frz53.677\\fnFOT-KokinEdo Std EB\\"
+    },
+    {
+      "id": "v2a-0117",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,\tNUM\t)",
+      "files": 1,
+      "hits": 35,
+      "example_filename": "w17_45995_en_extreme_Chihiro_Haganai_12_7fc7d8a3.ass",
+      "example_line": "{\\be6\\pos(545,\t107\t)}"
+    },
+    {
+      "id": "v2a-0118",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMaNUMbea&",
+      "files": 1,
+      "hits": 31,
+      "example_filename": "w17_40476_en_extreme_SakuraCircle_Acchi_Kocchi_-_11_BD_848x48_0244da90.ass",
+      "example_line": "{\\alpha&HFF&\\t(-41,159,\\alpha&H00&"
+    },
+    {
+      "id": "v2a-0119",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3cHNUMECF",
+      "files": 1,
+      "hits": 30,
+      "example_filename": "w17_42364_en_high_gg_Aquarion_EVOL_-_01_02v3_E30F16B7_162b50d6.ass",
+      "example_line": "{\\bord4\\3cH529ECF}"
+    },
+    {
+      "id": "v2a-0120",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\kNUMc&HHEX&",
+      "files": 1,
+      "hits": 28,
+      "example_filename": "w17_41645_en_extreme_Alien_Nine_-_01_b9bd8080.ass",
+      "example_line": "{\\k152c&H5D8FC3&\\c&H75BADB&\\2c&H5F7CC3&}"
+    },
+    {
+      "id": "v2a-0121",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMENUMFNUM&",
+      "files": 1,
+      "hits": 27,
+      "example_filename": "w17_45538_en_medium_Bleach_049.Bleach-Society_58de828a.ass",
+      "example_line": "{\\3c&5E2F00&}"
+    },
+    {
+      "id": "v2a-0122",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphaH&ff&",
+      "files": 1,
+      "hits": 24,
+      "example_filename": "w17_43675_en_extreme_Mochi_Baka_to_Test_to_Shoukanjuu_-_10_72_6c5e8627.ass",
+      "example_line": "{\\alphaH&ff&\\fs35\\b1}"
+    },
+    {
+      "id": "v2a-0123",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3cHANUMF",
+      "files": 1,
+      "hits": 22,
+      "example_filename": "w17_44087_en_high_umai_Basquash_-_14_D28A932A_ee5f00ec.ass",
+      "example_line": "{\\cHA4237F\\3cHA4237F\\shad4\\be1\\blur2\\bord1}"
+    },
+    {
+      "id": "v2a-0124",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bordNUM,NUM,NUM,NUM)",
+      "files": 1,
+      "hits": 22,
+      "example_filename": "w17_41355_en_extreme_EveTaku_AKB0048_-_14_Kara_b1f5345a.ass",
+      "example_line": "{\\alpha&H33&\\fax0.05\\fs60\\blur2\\fnCoolvetica RG\\c"
+    },
+    {
+      "id": "v2a-0125",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHANUMF",
+      "files": 1,
+      "hits": 22,
+      "example_filename": "w17_44087_en_high_umai_Basquash_-_14_D28A932A_ee5f00ec.ass",
+      "example_line": "{\\cHA4237F\\3cHA4237F\\shad4\\be1\\blur2\\bord1}"
+    },
+    {
+      "id": "v2a-0126",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMCNUMBNUMD&",
+      "files": 1,
+      "hits": 17,
+      "example_filename": "w17_43705_en_extreme_ANE_Bakemonogatari_-_Ep15_BDRip_1080p_x2_b224dec0.ass",
+      "example_line": "{\\blur3\\alpha66\\an7\\c&3C2B2D&\\pos("
+    },
+    {
+      "id": "v2a-0127",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3cHDNUMADFE",
+      "files": 1,
+      "hits": 16,
+      "example_filename": "w17_44086_en_high_umai_Basquash_-_13_1A42BD9B_f6c3af65.ass",
+      "example_line": "{\\an3\\fad(200,200)\\be1\\blur2\\3cHD7ADFE}"
+    },
+    {
+      "id": "v2a-0128",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\anNUMi",
+      "files": 1,
+      "hits": 12,
+      "example_filename": "w17_42986_en_high_Saizen-HnG_Ashita_no_Joe_-_49_DVD_B4272A_ef3541c8.ass",
+      "example_line": "{\\an8i}"
+    },
+    {
+      "id": "v2a-0129",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&ANUMANUMANUM&",
+      "files": 1,
+      "hits": 9,
+      "example_filename": "w17_45544_en_extreme_Bleach_052-053.Bleach-Society_67ea86d6.ass",
+      "example_line": "{\\3c&A4A4A4&}"
+    },
+    {
+      "id": "v2a-0130",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMANUMENUM&",
+      "files": 1,
+      "hits": 9,
+      "example_filename": "w17_45538_en_medium_Bleach_049.Bleach-Society_58de828a.ass",
+      "example_line": "{\\3c&7A5E58&}"
+    },
+    {
+      "id": "v2a-0131",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMDNUMDNUM&",
+      "files": 1,
+      "hits": 9,
+      "example_filename": "w17_45544_en_extreme_Bleach_052-053.Bleach-Society_67ea86d6.ass",
+      "example_line": "{\\3c&1D1D38&}"
+    },
+    {
+      "id": "v2a-0132",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMBEDNUM",
+      "files": 1,
+      "hits": 9,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\c89BED1\\blur0.8\\fs38\\pos(401,388"
+    },
+    {
+      "id": "v2a-0133",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\2a&FNUM&",
+      "files": 1,
+      "hits": 8,
+      "example_filename": "w17_43866_en_extreme_KebabBoys_Bakuman_S3_23_BD_1920x1080_x26_01ba7a44.ass",
+      "example_line": "{\\pos(651.2,367.6)\\blur1\\2a&F70&\\b"
+    },
+    {
+      "id": "v2a-0134",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMANUMEF&",
+      "files": 1,
+      "hits": 6,
+      "example_filename": "w17_43705_en_extreme_ANE_Bakemonogatari_-_Ep15_BDRip_1080p_x2_b224dec0.ass",
+      "example_line": "{\\fs45\\an7\\c&2A99EF&\\pos(150,469.5"
+    },
+    {
+      "id": "v2a-0135",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMF&)",
+      "files": 1,
+      "hits": 6,
+      "example_filename": "w17_43712_en_extreme_ANE_Bakemonogatari_-_Ep07_BDRip_1080p_x2_2be10cc4.ass",
+      "example_line": "{\\blur0.8\\c&7489A9&\\t(1571,1904,\\c"
+    },
+    {
+      "id": "v2a-0136",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphafff",
+      "files": 1,
+      "hits": 5,
+      "example_filename": "w17_47135_en_extreme_Coalgirls_Cardcaptor_Sakura_Movie_II_128_7fff1eeb.ass",
+      "example_line": "{\\alphafff}"
+    },
+    {
+      "id": "v2a-0137",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\anNUMkaori",
+      "files": 1,
+      "hits": 5,
+      "example_filename": "w17_42055_en_extreme_Hi10_Ano_Natsu_de_Matteru_-_06_BD_720p_C_9c0519bf.ass",
+      "example_line": "{\\an8kaori}"
+    },
+    {
+      "id": "v2a-0138",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHFFFDFF&",
+      "files": 1,
+      "hits": 5,
+      "example_filename": "w17_40446_en_extreme_Commie_Acchi_Kocchi_-_02_BD_1920x1080_HE_4f43e497.ass",
+      "example_line": "{\\bord5\\blur0.8\\fscx121\\fscy103\\po"
+    },
+    {
+      "id": "v2a-0139",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMA",
+      "files": 1,
+      "hits": 5,
+      "example_filename": "w17_43703_en_extreme_ANE_Bakemonogatari_-_Ep13_BDRip_1080p_x2_29e31405.ass",
+      "example_line": "{\\an5\\blur0.8\\c32667A\\fs35\\fnAbyss"
+    },
+    {
+      "id": "v2a-0140",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fax.",
+      "files": 1,
+      "hits": 5,
+      "example_filename": "w17_40192_en_extreme_SubsPlease_100-man_no_Inochi_no_Ue_ni_Or_325467f8.ass",
+      "example_line": "{\\fs18\\bord1\\b0\\fsp1\\blur1\\fay-.15"
+    },
+    {
+      "id": "v2a-0141",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1aHAA",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\be1\\fs126\\1aHAA\\3aH80\\frz13.95\\f"
+    },
+    {
+      "id": "v2a-0142",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&AECNUMBD&",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\pos(957,880)\\c&AEC3BD&\\3c&AEC3BD"
+    },
+    {
+      "id": "v2a-0143",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&DNUMFNUMFNUM&",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\pos(957,880)\\c&H808BEF&\\3c&D3F1F"
+    },
+    {
+      "id": "v2a-0144",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMENUMENUME&",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_45544_en_extreme_Bleach_052-053.Bleach-Society_67ea86d6.ass",
+      "example_line": "{\\3c&3E1E1E&}"
+    },
+    {
+      "id": "v2a-0145",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMENUMENUMF&",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_45544_en_extreme_Bleach_052-053.Bleach-Society_67ea86d6.ass",
+      "example_line": "{\\3c&5E5E2F&}"
+    },
+    {
+      "id": "v2a-0146",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&amp;HANUM&amp;",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_50816_en_extreme_ReinForce_DATE_A_LIVE_-_OAD_BDRip_1920x1_641425dc.ass",
+      "example_line": "{\\fad(150,150)\\blur2\\3c&amp;HA4306"
+    },
+    {
+      "id": "v2a-0147",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&amp;HNUMCNUM&amp;",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_50816_en_extreme_ReinForce_DATE_A_LIVE_-_OAD_BDRip_1920x1_641425dc.ass",
+      "example_line": "{\\fad(150,150)\\blur2\\3c&amp;H362C3"
+    },
+    {
+      "id": "v2a-0148",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&amp;HNUMENUMD&amp;",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_50816_en_extreme_ReinForce_DATE_A_LIVE_-_OAD_BDRip_1920x1_641425dc.ass",
+      "example_line": "{\\fad(150,150)\\blur2\\3c&amp;H933E6"
+    },
+    {
+      "id": "v2a-0149",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4aAA",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_50119_en_extreme_SFW-Chihiro_Dance_in_the_Vampire_Bund_-__4ab8995a.ass",
+      "example_line": "{\\blur1\\shad1.5\\4aAA\\3a55\\bord1.5\\"
+    },
+    {
+      "id": "v2a-0150",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\anNUMishigaki",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_42055_en_extreme_Hi10_Ano_Natsu_de_Matteru_-_06_BD_720p_C_9c0519bf.ass",
+      "example_line": "{\\an8ishigaki}"
+    },
+    {
+      "id": "v2a-0151",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&AECNUMBD&",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\pos(957,880)\\c&AEC3BD&\\3c&AEC3BD"
+    },
+    {
+      "id": "v2a-0152",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMFNUMFNUM&",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_43705_en_extreme_ANE_Bakemonogatari_-_Ep15_BDRip_1080p_x2_b224dec0.ass",
+      "example_line": "{\\blur3\\alpha33\\fs105\\an5\\c&3F3F43"
+    },
+    {
+      "id": "v2a-0153",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frxNUM.NUM",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_44145_en_extreme_Beastars_S2_01-12_Judas_Beastars_-_S02E0_acc3b682.ass",
+      "example_line": "{\\alpha&HA0&\\blur5\\fnLemonade Stan"
+    },
+    {
+      "id": "v2a-0154",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1aHDD",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\bord4\\be1\\fs126\\1aHDD\\3aHDD\\frz1"
+    },
+    {
+      "id": "v2a-0155",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1cHNUM",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_43757_en_extreme_Judgment_Bakuman_-_07_02803CA3_.mkv.trac_2d0ba00d.ass",
+      "example_line": "{\\frz19\\b1\\1cH818281\\blur1.003\\pos"
+    },
+    {
+      "id": "v2a-0156",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_43731_en_medium_Coalgirls_Bakemonogatari_OP3_1280x720_Bl_818600fa.ass",
+      "example_line": "{\\alpha&}"
+    },
+    {
+      "id": "v2a-0157",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&FFA&",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_45707_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_01_720p__c05cc493.ass",
+      "example_line": "{\\pos(283.62,210.85)\\blur1\\fs38\\bo"
+    },
+    {
+      "id": "v2a-0158",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\anNUMkai",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_42055_en_extreme_Hi10_Ano_Natsu_de_Matteru_-_06_BD_720p_C_9c0519bf.ass",
+      "example_line": "{\\an8kai}"
+    },
+    {
+      "id": "v2a-0159",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&ENUMFAFF&",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&E6FAFF&\\fscx1000\\fscy5000\\pos("
+    },
+    {
+      "id": "v2a-0160",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cFFFNUMFNUM",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_43699_en_extreme_ANE_Bakemonogatari_-_Ep09_BDRip_1080p_x2_ceaca625.ass",
+      "example_line": "{\\fs18\\b1\\cFFF7F8\\pos(328,502)}"
+    },
+    {
+      "id": "v2a-0161",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cH&NUMFFNUM&",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_46538_en_high_Bugtte_Honey_Bugtte_Honey_Ep1_233bf159.ass",
+      "example_line": "{\\cH&00FF00&}"
+    },
+    {
+      "id": "v2a-0162",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\org(NUM,NUM)*",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_42283_en_extreme_GJM_Ao_no_Kanata_no_Four_Rhythm_-_03_884_ffc8c56e.ass",
+      "example_line": "{\\pos(688.575,36.333)\\fscx60.38\\fs"
+    },
+    {
+      "id": "v2a-0163",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\shadNUM))",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_40920_en_extreme_13_f665c300.ass",
+      "example_line": "{\\t(0,0,(\\fs52\\1c&H9F583F&\\3c&HC19585&\\4c&H481C0C&\\shad2.5))}"
+    },
+    {
+      "id": "v2a-0164",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&EE&",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45719_en_extreme_Ginga-subs_Blood_01-50_Ginga-subs_Blood__70ed9fa8.ass",
+      "example_line": "{\\fscx200\\1a&EE&\\3a&CC&\\fs80\\q2\\bo"
+    },
+    {
+      "id": "v2a-0165",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1aHBB",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\be1\\fs131\\1aHBB\\3aHBB\\frz13.95\\f"
+    },
+    {
+      "id": "v2a-0166",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1aHCC",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\be1\\fs128\\1aHCC\\3aHCC\\frz13.95\\f"
+    },
+    {
+      "id": "v2a-0167",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1cHANUMANUMANUM",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43757_en_extreme_Judgment_Bakuman_-_07_02803CA3_.mkv.trac_2d0ba00d.ass",
+      "example_line": "{\\frz15\\b1\\1cHA4A5A5\\blur1.003\\pos"
+    },
+    {
+      "id": "v2a-0168",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\2c&amp;HNUM&amp;",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_50816_en_extreme_ReinForce_DATE_A_LIVE_-_OAD_BDRip_1920x1_641425dc.ass",
+      "example_line": "{\\fad(150,150)\\3c&amp;H8A64DE&amp;"
+    },
+    {
+      "id": "v2a-0169",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3aHAA",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\be1\\fs128\\1aHAA\\3aHAA\\frz13.95\\f"
+    },
+    {
+      "id": "v2a-0170",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3aHCC",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\be1\\fs128\\1aHCC\\3aHCC\\frz13.95\\f"
+    },
+    {
+      "id": "v2a-0171",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&amp;HNUM&amp;",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_50816_en_extreme_ReinForce_DATE_A_LIVE_-_OAD_BDRip_1920x1_641425dc.ass",
+      "example_line": "{\\fad(150,150)\\blur2\\3c&amp;H00005"
+    },
+    {
+      "id": "v2a-0172",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&amp;HNUMABDD&amp;",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_50816_en_extreme_ReinForce_DATE_A_LIVE_-_OAD_BDRip_1920x1_641425dc.ass",
+      "example_line": "{\\fad(150,150)\\blur2\\3c&amp;H69ABD"
+    },
+    {
+      "id": "v2a-0173",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&amp;HNUMANUMDE&amp;",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_50816_en_extreme_ReinForce_DATE_A_LIVE_-_OAD_BDRip_1920x1_641425dc.ass",
+      "example_line": "{\\fad(150,150)\\blur2\\3c&amp;H8A64D"
+    },
+    {
+      "id": "v2a-0174",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&amp;HNUMEB&amp;",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_50816_en_extreme_ReinForce_DATE_A_LIVE_-_OAD_BDRip_1920x1_641425dc.ass",
+      "example_line": "{\\fad(150,150)\\blur2\\3c&amp;H2677E"
+    },
+    {
+      "id": "v2a-0175",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&hNUM&",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45446_en_high_Bleach_TV_01_KAA_2dc1001a.ass",
+      "example_line": "{\\fn nova normal\\fs20\\1c&Hffffff&\\3c&h000000&\\pos(150,30)}"
+    },
+    {
+      "id": "v2a-0176",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4a&EE&",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45719_en_extreme_Ginga-subs_Blood_01-50_Ginga-subs_Blood__70ed9fa8.ass",
+      "example_line": "{\\fscx200\\1a&EE&\\3a&CC&\\fs80\\q2\\bo"
+    },
+    {
+      "id": "v2a-0177",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4a&NUM&)",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45457_en_medium_Bleach_TV_12_KAA_b4d11465.ass",
+      "example_line": "{\\b1\\fs40\\3c&HC98C07&\\shad3\\frx20\\bord4\\fscx80\\fsp1\\fnBeast"
+    },
+    {
+      "id": "v2a-0178",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4aH&NUMH",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_50856_en_extreme_subs_Nii-sama_Date_A_Live_III_-_09_03a097ee.ass",
+      "example_line": "{\\an8\\pos(652.8,805.6)\\fnChapaza\\fs160\\f"
+    },
+    {
+      "id": "v2a-0179",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4cHNUMCNUMADNUM",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_41678_en_extreme_Amaama_to_Inazuma_-_03_BD_1080p_DKnt_03d9b4ed.ass",
+      "example_line": "{\\fad(105,0)\\blur1.5\\bord3\\fnArnold 2."
+    },
+    {
+      "id": "v2a-0180",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&ENUM&)",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_46537_en_extreme_AnimeNOW_BTOOOM_-_12_END_BD_720p_AAC_BE6_fba5714f.ass",
+      "example_line": "{\\pos(1035,646)\\blur0.7\\t(0,359,\\a"
+    },
+    {
+      "id": "v2a-0181",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha(NUM)",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_51430_en_extreme_Ureshii_Dennou_Coil_-_01_v2_1280x720-H26_d9d2b85d.ass",
+      "example_line": "{\\alpha(44)}"
+    },
+    {
+      "id": "v2a-0182",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUMJasmineUPC",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_41028_en_extreme_Heroine_Akagami_no_Shirayukihime_-_09_F1_14a2e59e.ass",
+      "example_line": "{\\fad(380,380)\\blur7JasmineUPC\\fs6"
+    },
+    {
+      "id": "v2a-0183",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUMc",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43703_en_extreme_ANE_Bakemonogatari_-_Ep13_BDRip_1080p_x2_29e31405.ass",
+      "example_line": "{\\an5\\c032539\\blur0.8c\\fs70\\fnAbys"
+    },
+    {
+      "id": "v2a-0184",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\byellow",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_46124_en_extreme_Mazui_Boku_Wa_Tomodachi_Ga_Sukunai_NEXT__e4cc7b7f.ass",
+      "example_line": "{\\c&H5E9BAF&\\byellow}"
+    },
+    {
+      "id": "v2a-0185",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&ENUMFNUMFA&",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&E3F5FA&\\fscx1000\\fscy5000\\pos("
+    },
+    {
+      "id": "v2a-0186",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&ENUMFNUMFC&",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&E7F7FC&\\fscx1000\\fscy5000\\pos("
+    },
+    {
+      "id": "v2a-0187",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&H&FFFFFF&",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43697_en_high_8thSin_Bakemonogatari_5.5_Special_Recap__ac4b092f.ass",
+      "example_line": "{\\frz86\\c&H&FFFFFF&\\fs180\\alpha&H40\\f"
+    },
+    {
+      "id": "v2a-0188",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMANUMFNUM&",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\pos(957,530)\\c&71A9F4&\\3c&D3F1F8"
+    },
+    {
+      "id": "v2a-0189",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&amp;HNUM&amp;",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43975_en_medium_Ryousha_Barakamon_Mijikamon_Special_-_08_a57883d2.ass",
+      "example_line": "{\\fad(300,300)\\blur1.2\\c&amp;H00000"
+    },
+    {
+      "id": "v2a-0190",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&hNUM&",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_49384_en_extreme_Cooking_Master_Boy_50_fb83ff26.ass",
+      "example_line": "{\\pos(35,25)\\shad0\\bord3\\3a&H40&\\c&h000000&\\3c&HFFFFF"
+    },
+    {
+      "id": "v2a-0191",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cCEEBFNUM",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\cCEEBF5\\blur0.8\\fs60\\pos(345,628"
+    },
+    {
+      "id": "v2a-0192",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cDNUMDDDE",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43705_en_extreme_ANE_Bakemonogatari_-_Ep15_BDRip_1080p_x2_b224dec0.ass",
+      "example_line": "{\\an5\\cD6DDDE\\fs200\\clip(630,445,7"
+    },
+    {
+      "id": "v2a-0193",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMANUMBNUM",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43711_en_extreme_ANE_Bakemonogatari_-_Ep06_BDRip_1080p_x2_e9ffde5e.ass",
+      "example_line": "{\\blur1.3\\c3A34B4\\fry-10\\frz-11\\fs"
+    },
+    {
+      "id": "v2a-0194",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMCNUM",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\fs500\\c0653C6\\clip(244,226,340,6"
+    },
+    {
+      "id": "v2a-0195",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMDF",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43699_en_extreme_ANE_Bakemonogatari_-_Ep09_BDRip_1080p_x2_ceaca625.ass",
+      "example_line": "{\\fs500\\c7568DF\\clip(228,449,426,5"
+    },
+    {
+      "id": "v2a-0196",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMDNUMBA",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43705_en_extreme_ANE_Bakemonogatari_-_Ep15_BDRip_1080p_x2_b224dec0.ass",
+      "example_line": "{\\b1\\c7D78BA\\fs30\\move(694,475,680"
+    },
+    {
+      "id": "v2a-0197",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsNUMblurNUMblurNUM",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_46530_en_extreme_AnimeNOW_BTOOOM_-_05_BD_720p_AAC_6C285B9_17fe02d8.ass",
+      "example_line": "{\\pos(645.96,450.55)\\fs110blur3.5b"
+    },
+    {
+      "id": "v2a-0198",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fscyNUM.NUM",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_44145_en_extreme_Beastars_S2_01-12_Judas_Beastars_-_S02E0_acc3b682.ass",
+      "example_line": "{\\fscx100.5\\fscy100.5.33\\alpha&HAA"
+    },
+    {
+      "id": "v2a-0199",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\move(NUM,NUM,NUM,NUM,NUM,NUM)(",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_44948_en_high_Flomp-Rumbel_Bleach_122_ENG_815ca0c4.ass",
+      "example_line": "{\\move(420,478,420,374,0,600)(\\frz5\\fs12\\bord0\\pos"
+    },
+    {
+      "id": "v2a-0200",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\posNUM,NUM",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_43531_en_extreme_Azumanga_Daioh_09.DVD_H264.AAC_KAA_40BE6_12ae1995.ass",
+      "example_line": "{\\pos320,444}"
+    },
+    {
+      "id": "v2a-0201",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\q(NUM)",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_48860_en_extreme_CLANNAD_24_WS_H264_AQS_Sprocket_TWH_9063_f7d02e30.ass",
+      "example_line": "{\\q(0)}"
+    },
+    {
+      "id": "v2a-0202",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\shad(NUM)",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_48110_en_extreme_Chobits_20.DVD_H264.AAC_KAA_92280230_88322f11.ass",
+      "example_line": "{\\shad(1.75)}"
+    },
+    {
+      "id": "v2a-0203",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&FE&)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41420_en_extreme_Akebi-chan_no_Sailor-fuku_01-12_Akebi_s__fb380f47.ass",
+      "example_line": "{\\pos(1518.81,166.83)\\bord1.5\\c&HF"
+    },
+    {
+      "id": "v2a-0204",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&FFH&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50093_en_extreme_FFF_Dakara_Boku_wa_H_ga_Dekinai_-_08_BD__fe80ba5a.ass",
+      "example_line": "{\\fad(439,0)\\pos(640,670)\\1a&FFH&\\"
+    },
+    {
+      "id": "v2a-0205",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&H&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45930_en_extreme_71.en_3c78e3a6.ass",
+      "example_line": "{\\1a&H&}"
+    },
+    {
+      "id": "v2a-0206",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1a&NUMFF&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42042_en_extreme_UTW_Ano_Hana_-_04_2bbe2cfd.ass",
+      "example_line": "{\\fs64\\pos(247,439.5)\\fscx121\\fscy108\\1a&8FF&\\3a&H20&\\ybo"
+    },
+    {
+      "id": "v2a-0207",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\1cHNUMCNUMCNUMC",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43757_en_extreme_Judgment_Bakuman_-_07_02803CA3_.mkv.trac_2d0ba00d.ass",
+      "example_line": "{\\fad(0,500)\\1cH7C7C7C\\fs37.437\\fr"
+    },
+    {
+      "id": "v2a-0208",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\2c&amp;HNUMFNUM&amp;",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50816_en_extreme_ReinForce_DATE_A_LIVE_-_OAD_BDRip_1920x1_641425dc.ass",
+      "example_line": "{\\fad(150,150)\\blur2\\3c&amp;H69ABD"
+    },
+    {
+      "id": "v2a-0209",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&AA&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45707_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_01_720p__c05cc493.ass",
+      "example_line": "{\\pos(530.8,558.14)\\blur0.8\\blur03"
+    },
+    {
+      "id": "v2a-0210",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&CC&)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45467_en_high_Bleach_TV_22_KAA_4997d404.ass",
+      "example_line": "{\\be1\\shad1\\be0\\fad(500,0)\\q2\\pos(320,36)\\fnBolide\\3c&H81D0FA"
+    },
+    {
+      "id": "v2a-0211",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3a&DDNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45708_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_02_720p__75de3e68.ass",
+      "example_line": "{\\pos(639.64,656.51)\\fscx137.49\\fs"
+    },
+    {
+      "id": "v2a-0212",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3aHAC",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\be1\\fs132\\1aHAA\\3aHAC\\frz13.95\\f"
+    },
+    {
+      "id": "v2a-0213",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3aHBB",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\be1\\fs131\\1aHBB\\3aHBB\\frz13.95\\f"
+    },
+    {
+      "id": "v2a-0214",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3aHBD",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\be1\\fs131\\1aHBB\\3aHBD\\frz13.95\\f"
+    },
+    {
+      "id": "v2a-0215",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3aHDD",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\bord4\\be1\\fs126\\1aHDD\\3aHDD\\frz1"
+    },
+    {
+      "id": "v2a-0216",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3aHDF",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\bord4\\be1\\fs126\\1aHDD\\3aHDF\\frz1"
+    },
+    {
+      "id": "v2a-0217",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3aHFF",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\bord4\\be1\\fs126\\1aHDD\\3aHFF\\frz1"
+    },
+    {
+      "id": "v2a-0218",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&FNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45906_en_extreme_47.en_54acb303.ass",
+      "example_line": "{\\3c&F000000&\\1c&H5685F2&}"
+    },
+    {
+      "id": "v2a-0219",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&FNUMENUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45540_en_high_Bleach_050.Bleach-Society_4ef3d494.ass",
+      "example_line": "{\\3c&F9E791&}"
+    },
+    {
+      "id": "v2a-0220",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&HHNUMF&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41680_en_extreme_Amaama_to_Inazuma_-_05_BD_1080p_DKnt_58c2ee12.ass",
+      "example_line": "{\\fn123Marker\\fs105\\c&H27385F&\\3c&HH27"
+    },
+    {
+      "id": "v2a-0221",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMANUMAE&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45544_en_extreme_Bleach_052-053.Bleach-Society_67ea86d6.ass",
+      "example_line": "{\\3c&8A37AE&}"
+    },
+    {
+      "id": "v2a-0222",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMCNUM&&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41676_en_extreme_Amaama_to_Inazuma_-_01_BD_1080p_DKnt_a13cb2d8.ass",
+      "example_line": "{\\fscy110\\fsp3\\3c&564C58&&\\bord6.75\\bl"
+    },
+    {
+      "id": "v2a-0223",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMDNUMCC&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45542_en_medium_Bleach_051.Bleach-Society_ff13cd3b.ass",
+      "example_line": "{\\3c&0D16CC&}"
+    },
+    {
+      "id": "v2a-0224",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMFNUMFNUMF&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45544_en_extreme_Bleach_052-053.Bleach-Society_67ea86d6.ass",
+      "example_line": "{\\3c&4F4F4F&}"
+    },
+    {
+      "id": "v2a-0225",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&NUMaaNUMabf&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45536_en_high_Bleach_048.Bleach-Society_aee62043.ass",
+      "example_line": "{\\3c&8aa0abf&}"
+    },
+    {
+      "id": "v2a-0226",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c&fbcdfNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45895_en_extreme_36.en_376a0a1e.ass",
+      "example_line": "{\\a6\\fs40\\bord2\\1c&H1500A4&\\3c&fbcdf8&\\fad(0,645)\\fnEffloresce}"
+    },
+    {
+      "id": "v2a-0227",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\3c)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51519_en_extreme_Detective_Conan_304v0_57fe2f60.ass",
+      "example_line": "{\\3c&HFFFFFF\\t(20,270,\\3c)}"
+    },
+    {
+      "id": "v2a-0228",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4a&DNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41697_en_extreme_UTW_Amagami_SS_-_13_17339552.ass",
+      "example_line": "{\\4a&D0&\\fad(300,0)\\shad4\\1a&HFF&\\bord12\\an8\\c&H1C00CB&"
+    },
+    {
+      "id": "v2a-0229",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4a&bb&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45456_en_high_Bleach_TV_11_KAA_17924557.ass",
+      "example_line": "{\\c&H9F6EDF&\\shad2\\i0\\fnJester\\t(\\a&bb&\\3a&bb&\\4a&bb&\\fscy40\\"
+    },
+    {
+      "id": "v2a-0230",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\4aCC)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_44147_en_extreme_Beastars_S2_01-12_Judas_Beastars_-_S02E0_355a249e.ass",
+      "example_line": "{\\alphaFF\\t(2507,2507,\\1a0\\3a0\\4aC"
+    },
+    {
+      "id": "v2a-0231",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\a&bb&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45456_en_high_Bleach_TV_11_KAA_17924557.ass",
+      "example_line": "{\\c&H9F6EDF&\\shad2\\i0\\fnJester\\t(\\a&bb&\\3a&bb&\\4a&bb&\\fscy40\\"
+    },
+    {
+      "id": "v2a-0232",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\aNUM=",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41022_en_high_Heroine_Akagami_no_Shirayukihime_-_03_97_c089079b.ass",
+      "example_line": "{\\a6=\\pos(640,10)}"
+    },
+    {
+      "id": "v2a-0233",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\aNUM]",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41021_en_high_Heroine_Akagami_no_Shirayukihime_-_02_B5_2e0cb168.ass",
+      "example_line": "{\\a6]}"
+    },
+    {
+      "id": "v2a-0234",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alph&HHEX&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_46808_en_extreme_Moozzi2_Busou_Shoujo_Machiavellianism_Pu_8484ee99.ass",
+      "example_line": "{\\alpha&H00&\\fnAdobe Arabic\\frz31."
+    },
+    {
+      "id": "v2a-0235",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&FNUM&)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43859_en_extreme_KebabBoys_Bakuman_S3_16_BD_1920x1080_x26_a3a3e343.ass",
+      "example_line": "{\\alpha&HFF&\\t(0,150,\\alpha&F20&)\\"
+    },
+    {
+      "id": "v2a-0236",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha&H&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45935_en_extreme_76.en_a3377611.ass",
+      "example_line": "{\\fs60\\alpha&H&\\t(22,63,\\fs48)\\move(265,60,352,152,22,63)}"
+    },
+    {
+      "id": "v2a-0237",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alpha(BB)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51430_en_extreme_Ureshii_Dennou_Coil_-_01_v2_1280x720-H26_d9d2b85d.ass",
+      "example_line": "{\\alpha(BB)}"
+    },
+    {
+      "id": "v2a-0238",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphaDD",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51926_en_high_SuiriOtaku_Detective_Conan_-_31_Remaster_b9282510.ass",
+      "example_line": "{\\fad(450,0)\\alphaDD\\be255\\fs90\\b1\\po"
+    },
+    {
+      "id": "v2a-0239",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphaH&BB&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43923_en_high_Huzzah-Doremi_Bamboo_Blade_13_CECE4462_0f7af077.ass",
+      "example_line": "{\\alphaH&BB&\\fad(60,700)}"
+    },
+    {
+      "id": "v2a-0240",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphaHCC,",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\fnFrom Where You Are\\fs153\\t(0,1"
+    },
+    {
+      "id": "v2a-0241",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphaHFF,",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45709_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_03_720p__891441ce.ass",
+      "example_line": "{\\fnFrom Where You Are\\fs153\\t(0,1"
+    },
+    {
+      "id": "v2a-0242",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\alphaNUMF",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51604_en_extreme_Detective_Conan_Detective_Conan_-_453v2__6028f366.ass",
+      "example_line": "{\\alpha7F}"
+    },
+    {
+      "id": "v2a-0243",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\anNUM(FUYUMI)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45708_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_02_720p__75de3e68.ass",
+      "example_line": "{\\an8(FUYUMI)}"
+    },
+    {
+      "id": "v2a-0244",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\anNUMA",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51908_en_high_Detective_Conan_Anime_Land_Detective_Con_fe5a2c89.ass",
+      "example_line": "{\\an08A}"
+    },
+    {
+      "id": "v2a-0245",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\anNUMl",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43560_en_extreme_UTW_B_Gata_H_Kei_-_01v2_55211e28.ass",
+      "example_line": "{\\fs30\\frz15.131\\an2l\\move(499,277,416,308,30,3033)"
+    },
+    {
+      "id": "v2a-0246",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\anNUMlemon",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42055_en_extreme_Hi10_Ano_Natsu_de_Matteru_-_06_BD_720p_C_9c0519bf.ass",
+      "example_line": "{\\an8lemon}"
+    },
+    {
+      "id": "v2a-0247",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bNUMfaxNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43814_en_extreme_KebabBoys_Bakuman_S2_23_BD_1920x1080_x26_4ffd3da0.ass",
+      "example_line": "{\\b0fax0.1\\be1\\c&H817B79&\\fscx165\\"
+    },
+    {
+      "id": "v2a-0248",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bNUMitle",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_46123_en_extreme_Mazui_Boku_Wa_Tomodachi_Ga_Sukunai_NEXT__0d0b6e03.ass",
+      "example_line": "{\\an7\\pos(666.669,342)\\blur0.5\\fs4"
+    },
+    {
+      "id": "v2a-0249",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bNUMred",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_46124_en_extreme_Mazui_Boku_Wa_Tomodachi_Ga_Sukunai_NEXT__e4cc7b7f.ass",
+      "example_line": "{\\pos(459.667,670.333)\\blur0.5\\fs5"
+    },
+    {
+      "id": "v2a-0250",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bNUM始業式",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50727_en_extreme_1_a9a86fa2.ass",
+      "example_line": "{\\b0始業式}"
+    },
+    {
+      "id": "v2a-0251",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bluirNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45979_en_extreme_Kametsu_ERASED_-_08v2_BD_1080p_Hi10_FLAC_6802c494.ass",
+      "example_line": "{\\frz17.65\\fax-0.18\\c&H141414&\\3c&"
+    },
+    {
+      "id": "v2a-0252",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blur-.NUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50409_en_high_Darker_Than_Black_Ep01_720p_BluRay_x264__7f30e98c.ass",
+      "example_line": "{\\b1\\bord0.1\\blur-.2\\fnAdobe Garamond"
+    },
+    {
+      "id": "v2a-0253",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blur@",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45954_en_extreme_GJM-eraser_Boku_dake_ga_Inai_Machi_ERASE_ee038ece.ass",
+      "example_line": "{\\pos(732.32,278.98)\\fscx14.09\\fsc"
+    },
+    {
+      "id": "v2a-0254",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUM:",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45875_en_extreme_16.en_60416c6c.ass",
+      "example_line": "{\\fnMaiandra GD\\fs72\\pos(329,338)\\c&H9A5924&\\3c&HFFFFFF&\\b1\\bord5\\sha"
+    },
+    {
+      "id": "v2a-0255",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUMI believe in the smile there",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_49905_en_extreme_ASF-Oyatsu_D.C.III_Da_Capo_III_Pre-Air_S_4b924acb.ass",
+      "example_line": "{\\blur1I believe in the smile ther"
+    },
+    {
+      "id": "v2a-0256",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUMbordNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41990_en_extreme_Anohana_-_The_Movie_45d62768.ass",
+      "example_line": "{\\an5\\p1\\\\blur1bord0\\c&HFEFEFE&\\pos(835.157,644.267)}"
+    },
+    {
+      "id": "v2a-0257",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUMeNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43858_en_extreme_KebabBoys_Bakuman_S3_15_BD_1920x1080_x26_5fd7e317.ass",
+      "example_line": "{\\fs80\\an7\\blur1.76837e-305\\blur1\\"
+    },
+    {
+      "id": "v2a-0258",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\blurNUMfsNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50183_en_extreme_UTW_Danganronpa_The_Animation_-_04_h264-_9ff772ac.ass",
+      "example_line": "{\\pos(956.315,238.363)\\blur0.6fs16"
+    },
+    {
+      "id": "v2a-0259",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bord(NUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_48110_en_extreme_Chobits_20.DVD_H264.AAC_KAA_92280230_88322f11.ass",
+      "example_line": "{\\bord(0)}"
+    },
+    {
+      "id": "v2a-0260",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bordNUMfsNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42938_en_high_sub_Moozzi2_Arslan_Senki_Fuujin_Ranbu_-__8446d1d7.ass",
+      "example_line": "{\\bord5fs27\\frz1\\pos(566.667,488.533)"
+    },
+    {
+      "id": "v2a-0261",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\bordo",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_40763_en_extreme_KofukuSub_Ai_Shite_Night_28_f9d9b728.ass",
+      "example_line": "{\\fnKronika\\fs58\\c&H4E39A8&\\bordo\\shado\\blur0.5"
+    },
+    {
+      "id": "v2a-0262",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&CFENUMEC&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&CFE4EC&\\fscx1000\\fscy5000\\pos("
+    },
+    {
+      "id": "v2a-0263",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&DAEDFNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&DAEDF5&\\fscx1000\\fscy5000\\pos("
+    },
+    {
+      "id": "v2a-0264",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&DDFNUMFNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&DDF1F6&\\fscx1000\\fscy5000\\pos("
+    },
+    {
+      "id": "v2a-0265",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&ENUMFNUMFB&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&E5F6FB&\\fscx1000\\fscy5000\\pos("
+    },
+    {
+      "id": "v2a-0266",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&ENUMFNUMFD&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&E7F9FD&\\fscx1000\\fscy5000\\pos("
+    },
+    {
+      "id": "v2a-0267",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&ENUMFNUMFNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&E3F5F9&\\fscx1000\\fscy5000\\pos("
+    },
+    {
+      "id": "v2a-0268",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&HHNUMDNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43695_en_extreme_pem_Bakemonogatari_15_ad4f5658.ass",
+      "example_line": "{\\bord0\\shad0\\fs16\\fnHGPMinchoB\\pos(116,297)\\c&HH4D41"
+    },
+    {
+      "id": "v2a-0269",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMBNUMDNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\c&27B3D5&\\fs20\\bord1.5\\3c&H708C9"
+    },
+    {
+      "id": "v2a-0270",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMDB&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43694_en_high_pem_Bakemonogatari_14_be06fdd5.ass",
+      "example_line": "{\\bord0\\shad0\\fs32\\fnHGPMinchoB\\pos(320,205)\\c&0821DB&}"
+    },
+    {
+      "id": "v2a-0271",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMDNUMF&)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42463_en_extreme_Arata_naru_Sekai_WORLD_S_START_LOAD_END_80aae365.ass",
+      "example_line": "{\\fad(0,1100)\\blur0.8\\c&HCEC1EE&\\fr"
+    },
+    {
+      "id": "v2a-0272",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMENUMDNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\c&6E8D95&\\fscx2000\\fscy2000\\clip"
+    },
+    {
+      "id": "v2a-0273",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMFBDCNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\an7\\fs40\\blur0.5\\b1\\c&8FBDC8&\\po"
+    },
+    {
+      "id": "v2a-0274",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMFCFFNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\c&0FCFF3&\\bord2.25\\3c&H708C98&\\p"
+    },
+    {
+      "id": "v2a-0275",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&NUMffNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_46538_en_high_Bugtte_Honey_Bugtte_Honey_Ep1_233bf159.ass",
+      "example_line": "{\\c&00ff00&}"
+    },
+    {
+      "id": "v2a-0276",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&fafNUMeNUM&blurNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_40476_en_extreme_SakuraCircle_Acchi_Kocchi_-_11_BD_848x48_0244da90.ass",
+      "example_line": "{\\alpha&HFF&\\t(0,200,\\alpha&H00&)\\"
+    },
+    {
+      "id": "v2a-0277",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\c&nHNUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50682_en_high_1-20_ep14-CRASH_7abe0147.ass",
+      "example_line": "{\\fs46\\shad0\\bord1.5\\c&nH000000&\\3c&HFFFFFF&\\pos(457,127)}"
+    },
+    {
+      "id": "v2a-0278",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cAFNUMAA",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43713_en_extreme_ANE_Bakemonogatari_-_Ep08_BDRip_1080p_x2_9a8e0565.ass",
+      "example_line": "{\\blur0.8\\cAF39AA\\pos(262,836)}"
+    },
+    {
+      "id": "v2a-0279",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cBNUMBDCNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\blur2\\alpha&H00&\\t(9510,9760,\\al"
+    },
+    {
+      "id": "v2a-0280",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cBNUMCNUMCNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\blur2\\alpha&H00&\\t(9510,9760,\\al"
+    },
+    {
+      "id": "v2a-0281",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cCNUMANUMANUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43699_en_extreme_ANE_Bakemonogatari_-_Ep09_BDRip_1080p_x2_ceaca625.ass",
+      "example_line": "{\\fs500\\cC2A6A0\\clip(340,541,409,5"
+    },
+    {
+      "id": "v2a-0282",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cFNUMFNUMFNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43699_en_extreme_ANE_Bakemonogatari_-_Ep09_BDRip_1080p_x2_ceaca625.ass",
+      "example_line": "{\\fs500\\cF6F0F4\\clip(308,306,417,4"
+    },
+    {
+      "id": "v2a-0283",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cHNUMBF",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43705_en_extreme_ANE_Bakemonogatari_-_Ep15_BDRip_1080p_x2_b224dec0.ass",
+      "example_line": "{\\blur0.5\\cH6356BF\\an7\\pos(196,464"
+    },
+    {
+      "id": "v2a-0284",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMANUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43700_en_extreme_ANE_Bakemonogatari_-_Ep10_BDRip_1080p_x2_e1203923.ass",
+      "example_line": "{\\c102A23\\blur0.8\\fs30\\pos(605,789"
+    },
+    {
+      "id": "v2a-0285",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMBNUMCC",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43712_en_extreme_ANE_Bakemonogatari_-_Ep07_BDRip_1080p_x2_2be10cc4.ass",
+      "example_line": "{\\fs40\\b1\\c1B00CC\\pos(282,398)}"
+    },
+    {
+      "id": "v2a-0286",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMC",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43703_en_extreme_ANE_Bakemonogatari_-_Ep13_BDRip_1080p_x2_29e31405.ass",
+      "example_line": "{\\an5\\c01060C\\blur0.8c\\fs70\\fnAbys"
+    },
+    {
+      "id": "v2a-0287",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMDNUMENUME",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43701_en_extreme_ANE_Bakemonogatari_-_Ep11_BDRip_1080p_x2_51835b18.ass",
+      "example_line": "{\\fs500\\c2D5E6E\\clip(259,337,573,5"
+    },
+    {
+      "id": "v2a-0288",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUME",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43699_en_extreme_ANE_Bakemonogatari_-_Ep09_BDRip_1080p_x2_ceaca625.ass",
+      "example_line": "{\\blur0.7\\fs25\\c97845E\\pos(321,764"
+    },
+    {
+      "id": "v2a-0289",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMEANUMD",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43700_en_extreme_ANE_Bakemonogatari_-_Ep10_BDRip_1080p_x2_e1203923.ass",
+      "example_line": "{\\fs35\\blur1.1\\c2EA49D\\pos(1622,57"
+    },
+    {
+      "id": "v2a-0290",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMFNUMANUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43704_en_extreme_ANE_Bakemonogatari_-_Ep14_BDRip_1080p_x2_4472298b.ass",
+      "example_line": "{\\an7\\move(162,135,532.5,135,0,761"
+    },
+    {
+      "id": "v2a-0291",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\cNUMaNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43713_en_extreme_ANE_Bakemonogatari_-_Ep08_BDRip_1080p_x2_9a8e0565.ass",
+      "example_line": "{\\c6a7273\\frz20\\pos(816,332)}"
+    },
+    {
+      "id": "v2a-0292",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(,NUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_40158_en_high_Raws-4U_07-GHOST_-_13_CTC_1280x720_H.264_17978661.ass",
+      "example_line": "{\\fad(,300\\i1}"
+    },
+    {
+      "id": "v2a-0293",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(NUM,NUM) if against using",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50262_en_extreme_m.3.3.w_Dantalian_no_Shoka_-_09_h264_480_a25260ad.ass",
+      "example_line": "{Please join the two \"Uncle?\" line"
+    },
+    {
+      "id": "v2a-0294",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(NUM,NUM),",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_48359_en_extreme_Chrno_Crusade_Specials_-_Azmaria_s_Lesso_8fa1ed08.ass",
+      "example_line": "{\\fad(0,500),\\pos(198,192)\\c&HC3FF"
+    },
+    {
+      "id": "v2a-0295",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(NUM,NUM)|",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51689_en_high_dc788_2b44aafd.ass",
+      "example_line": "{\\fad(399,1)|}"
+    },
+    {
+      "id": "v2a-0296",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(NUM-,NUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51867_en_high_dc966_0b7c8088.ass",
+      "example_line": "{\\fad(25-,460)}"
+    },
+    {
+      "id": "v2a-0297",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fade(NUM,NUM,)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_49462_en_extreme_Crayon_Shin-chan_Movie_Crayon_Shin-chan__fdedda20.ass",
+      "example_line": "{\\\\fade(750,0,)\\fs50\\pos(1095.333,"
+    },
+    {
+      "id": "v2a-0298",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\faxNUMs",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_44145_en_extreme_Beastars_S2_01-12_Judas_Beastars_-_S02E0_acc3b682.ass",
+      "example_line": "{\\blur2\\fnHelvetica\\fs18\\an7\\c&H9A"
+    },
+    {
+      "id": "v2a-0299",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fay.NUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_46212_en_high_EMBER_Bokutachi_no_Remake_01-12_EMBER_Bo_a725f604.ass",
+      "example_line": "{\\fay.25)\\pos(335,233)\\fad(1,726)}"
+    },
+    {
+      "id": "v2a-0300",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fay?",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_48852_en_extreme_clas_18_1ca685e6.ass",
+      "example_line": "{Pls doki do you even \\fay?}"
+    },
+    {
+      "id": "v2a-0301",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frx-.NUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_40214_en_extreme_9volt_3D_Kanojo_Real_Girl_-_01_1080p_E60_fd665cac.ass",
+      "example_line": "{\\an5\\frz3.6\\frx-.3\\fry-0.5\\move(7"
+    },
+    {
+      "id": "v2a-0302",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fry(NUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_48102_en_extreme_Chobits_12.DVD_H264.AAC_KAA_6376999F_677d3b73.ass",
+      "example_line": "{\\fry(35)}"
+    },
+    {
+      "id": "v2a-0303",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fry.NUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45982_en_extreme_Kametsu_ERASED_-_11v2_BD_1080p_Hi10_FLAC_03d86402.ass",
+      "example_line": "{\\fscx50\\fscy50\\fnBPreplay\\c&H2A31"
+    },
+    {
+      "id": "v2a-0304",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frzNUM'",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_49467_en_extreme_Crayon_Shin-chan_Movie_Kureyon-All_ENG_H_a0fe66a2.ass",
+      "example_line": "{\\fs35\\pos(317,122)\\frz15'}"
+    },
+    {
+      "id": "v2a-0305",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\frzNUMEANUM&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51906_en_extreme_Drake_The_Disappearance_of_Conan_Edogawa_5b80ee33.ass",
+      "example_line": "{\\fax0.07\\fnClarendon Condensed\\c&"
+    },
+    {
+      "id": "v2a-0306",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsNUMf",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43531_en_extreme_Azumanga_Daioh_09.DVD_H264.AAC_KAA_40BE6_12ae1995.ass",
+      "example_line": "{\\frz17\\fs20f\\fscy104\\fscx150\\fnja"
+    },
+    {
+      "id": "v2a-0307",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsNUMfscxNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45937_en_extreme_Bocchi_The_Rock_S1_EP_02_eaa123c8.ass",
+      "example_line": "{\\c&H89E8E1&\\fnCCSamaritanTall\\fs50fscx60\\frz1.06\\"
+    },
+    {
+      "id": "v2a-0308",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsccxNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42037_en_medium_m.3.3.w_Ano_Hana_-_10_h264_480p_94FEC8CF_52858dfc.ass",
+      "example_line": "{\\fsccx200}"
+    },
+    {
+      "id": "v2a-0309",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fscxNUM,))",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_46069_en_extreme_My_Hero_Academia_-_01_-_Izuku_Midoriya_-_a1d87d6f.ass",
+      "example_line": "{\\an7\\fscy101.92\\t(26,2028,\\fscy10"
+    },
+    {
+      "id": "v2a-0310",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fscyNUM,NUM,NUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43207_en_high_weeaboo_gamer_girl_Ansatsu_Kyoushitsu_ON_3e4c7a16.ass",
+      "example_line": "{\\frz17.23\\t(5930,6244,\\fscx81.001\\fs"
+    },
+    {
+      "id": "v2a-0311",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fscyNUMc&HHEX&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45935_en_extreme_76.en_a3377611.ass",
+      "example_line": "{\\fscx50\\fscy50c&HC08C96&\\move(163.511,-10,200.564,68,30,71)}"
+    },
+    {
+      "id": "v2a-0312",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\fsxc",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45731_en_extreme_Ginga-subs_Blood_01-50_Ginga-subs_Blood__6f7deb7c.ass",
+      "example_line": "{\\fsxc}"
+    },
+    {
+      "id": "v2a-0313",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUMWe called her a ghost last epi...",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45708_en_extreme_Blood_Lad_0-10_Kuroi_Blood_Lad-_02_720p__75de3e68.ass",
+      "example_line": "{\\i0We called her a ghost last epi"
+    },
+    {
+      "id": "v2a-0314",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUMeither Centigrade or Celsius",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50733_en_extreme_3_4c85fa2a.ass",
+      "example_line": "{\\i0either Centigrade or Celsius\\i0\\i0\\i0\\i0}"
+    },
+    {
+      "id": "v2a-0315",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUMlifted from ep NUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50730_en_extreme_12_49228701.ass",
+      "example_line": "{\\i0lifted from ep 9\\i0\\i0\\i0\\i0\\i0\\i0\\i0}"
+    },
+    {
+      "id": "v2a-0316",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\ifscxNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42088_en_extreme_Hayaku_Ano_Natsu_de_Matteru_-_02_9b69208a.ass",
+      "example_line": "{\\ifscx200}"
+    },
+    {
+      "id": "v2a-0317",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\italicising alternate lines; if so...",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_49798_en_medium_Shinsen-Subs_D.Gray-man_-_89_H.264_679E4_f126682b.ass",
+      "example_line": "{\\ italicising alternate lines; if "
+    },
+    {
+      "id": "v2a-0318",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\move(NUM,NUM, NUM,NUM, )",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43207_en_high_weeaboo_gamer_girl_Ansatsu_Kyoushitsu_ON_3e4c7a16.ass",
+      "example_line": "{\\frz10.43\\move(474.378,679.677, 596."
+    },
+    {
+      "id": "v2a-0319",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\move(NUM,NUM,NUM,NUM,NUM,.NUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45876_en_extreme_17.en_f26a8b73.ass",
+      "example_line": "{\\frz0\\move(319,511,311,350,711,.11)\\fn@Adobe Gothic Std B\\b1\\c&HB106"
+    },
+    {
+      "id": "v2a-0320",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\move(NUM,NUM,NUM,NUM..NUM,NUM,NUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43865_en_extreme_KebabBoys_Bakuman_S3_22_BD_1920x1080_x26_8a5852f6.ass",
+      "example_line": "{\\p1\\an8\\c&HF7F7F7&\\move(249.715,-"
+    },
+    {
+      "id": "v2a-0321",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,  NUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51996_en_extreme_Detective_Conan_-_070_-_The_Night_Baron__393fae9a.ass",
+      "example_line": "{\\fad(500,0)\\pos(94,  38)\\fscx100\\"
+    },
+    {
+      "id": "v2a-0322",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,NUM\tNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45521_en_high_Bleach_040.LUNAR_3512bcab.ass",
+      "example_line": "{\\pos(800,106\t0}"
+    },
+    {
+      "id": "v2a-0323",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,NUM)(NUM,NUM,)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43855_en_extreme_KebabBoys_Bakuman_S3_12_BD_1920x1080_x26_ef5584dd.ass",
+      "example_line": "{\\c&HC9CBCC&\\p1\\fscx967.454\\fscy85"
+    },
+    {
+      "id": "v2a-0324",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,NUM)TS NUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_48493_en_extreme_gg_Chuunibyou_Demo_Koi_ga_Shitai_-_11_7F_1139088b.ass",
+      "example_line": "{\\pos(1086.67,685.333)TS 2210}"
+    },
+    {
+      "id": "v2a-0325",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,NUM)TS endcard",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_48493_en_extreme_gg_Chuunibyou_Demo_Koi_ga_Shitai_-_11_7F_1139088b.ass",
+      "example_line": "{\\pos(980,692)TS endcard}"
+    },
+    {
+      "id": "v2a-0326",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,NUM])",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41701_en_extreme_UTW_Amagami_SS_-_17_eb47a5b6.ass",
+      "example_line": "{\\fs35\\1a&HFF&\\fad(620,670)\\be30\\bord2\\fnAller\\3c&HFFFF"
+    },
+    {
+      "id": "v2a-0327",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,NUMfNUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50606_en_extreme_09.en_410c5e05.ass",
+      "example_line": "{\\an5\\pos(392.13,38.6f78)\\fad(200,300)\\fscx10\\fscy10\\bord0\\blur0.563\\"
+    },
+    {
+      "id": "v2a-0328",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\qo",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43264_en_high_Yousei-raws_Astarotte_no_Omocha_11_BDrip_75cdb359.ass",
+      "example_line": "{\\qo}"
+    },
+    {
+      "id": "v2a-0329",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\shado",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_40763_en_extreme_KofukuSub_Ai_Shite_Night_28_f9d9b728.ass",
+      "example_line": "{\\fnKronika\\fs58\\c&H4E39A8&\\bordo\\shado\\blur0.5"
+    },
+    {
+      "id": "v2a-0330",
+      "extension": ".ass",
+      "category": "ass_override_tag",
+      "pattern": "\\yshad.NUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_40924_en_extreme_17_712ba4cc.ass",
+      "example_line": "{\\fs30\\blur0.25\\xshad3\\yshad.25\\c&H916216&\\fnCrayonAL\\4c&HEFD493&\\pos(35"
+    },
+    {
+      "id": "v2a-0331",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<next ARGS>",
+      "files": 36,
+      "hits": 36,
+      "example_filename": "w17_48913_en_high_Claymore_-_15_BD_540p_Hi10p_AAC_dual-aud_86e9c345.ass",
+      "example_line": "<Next episode>"
+    },
+    {
+      "id": "v2a-0332",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<sign: ARGS>",
+      "files": 8,
+      "hits": 10,
+      "example_filename": "w17_41810_en_high_Mazui_Angel_Beats_-_04_80301a06.ass",
+      "example_line": "<sign: Study Block A Roof >"
+    },
+    {
+      "id": "v2a-0333",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<eyecatch>",
+      "files": 8,
+      "hits": 8,
+      "example_filename": "w17_48882_en_high_Beatrice-Raws_Claymore_24_BDRip_1280x718_53d46a68.ass",
+      "example_line": "<eyecatch>"
+    },
+    {
+      "id": "v2a-0334",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<ed>",
+      "files": 7,
+      "hits": 7,
+      "example_filename": "w17_45528_en_basic_Bleach_044.Bleach-Society_b5bbb5bc.ass",
+      "example_line": "<ED>"
+    },
+    {
+      "id": "v2a-0335",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<nightmare>",
+      "files": 6,
+      "hits": 8,
+      "example_filename": "w17_50737_en_extreme_7_b0557577.ass",
+      "example_line": "<Nightmare>"
+    },
+    {
+      "id": "v2a-0336",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<op>",
+      "files": 5,
+      "hits": 5,
+      "example_filename": "w17_48952_en_medium_Eclipse_Claymore_-_15_DVD_5546F888_track_d90af174.ass",
+      "example_line": "<OP>"
+    },
+    {
+      "id": "v2a-0337",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<awakening>",
+      "files": 4,
+      "hits": 4,
+      "example_filename": "w17_48944_en_medium_Eclipse_Claymore_-_07_DVD_EBD7064C_track_129d7dd0.ass",
+      "example_line": "<Awakening>"
+    },
+    {
+      "id": "v2a-0338",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<clare ARGS>",
+      "files": 4,
+      "hits": 4,
+      "example_filename": "w17_48940_en_medium_Eclipse_Claymore_-_03_DVD_97B2EF24_track_fe66e243.ass",
+      "example_line": "<Clare's Awakening>"
+    },
+    {
+      "id": "v2a-0339",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<darkness ARGS>",
+      "files": 4,
+      "hits": 4,
+      "example_filename": "w17_48939_en_medium_Eclipse_Claymore_-_02_DVD_54FBC4FE_track_f6246f5e.ass",
+      "example_line": "<Darkness in Paradise>"
+    },
+    {
+      "id": "v2a-0340",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<to ARGS>",
+      "files": 4,
+      "hits": 4,
+      "example_filename": "w17_48962_en_medium_Eclipse_Claymore_-_25_DVD_0A7D65CB_track_ec779abd.ass",
+      "example_line": "<To The Successors>"
+    },
+    {
+      "id": "v2a-0341",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<critical ARGS>",
+      "files": 3,
+      "hits": 4,
+      "example_filename": "w17_48985_en_medium_Eclipse_Claymore_-_22_h264_596C6897_96c44f80.ass",
+      "example_line": "<Critical Limit - I>"
+    },
+    {
+      "id": "v2a-0342",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<for ARGS>",
+      "files": 3,
+      "hits": 3,
+      "example_filename": "w17_48962_en_medium_Eclipse_Claymore_-_25_DVD_0A7D65CB_track_ec779abd.ass",
+      "example_line": "<For Whose Sake>"
+    },
+    {
+      "id": "v2a-0343",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<contact>",
+      "files": 2,
+      "hits": 24,
+      "example_filename": "w17_49833_en_extreme_Jumonji-Giri_Soldats_AonE_HQA_D.C._Da_Ca_221184bc.ass",
+      "example_line": "<contact>"
+    },
+    {
+      "id": "v2a-0344",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<invasion ARGS>",
+      "files": 2,
+      "hits": 3,
+      "example_filename": "w17_48984_en_medium_Eclipse_Claymore_-_21_h264_62E371AC_fd51fe62.ass",
+      "example_line": "<Invasion of Pieta - I>"
+    },
+    {
+      "id": "v2a-0345",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "</lyrics>",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_41809_en_high_Mazui_Angel_Beats_-_03_5222c1b2.ass",
+      "example_line": "</lyrics>"
+    },
+    {
+      "id": "v2a-0346",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<fire-breathing ARGS>",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50862_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_03_10_95da10cb.ass",
+      "example_line": "<Fire-Breathing Bug>"
+    },
+    {
+      "id": "v2a-0347",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<grim ARGS>",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50862_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_03_10_95da10cb.ass",
+      "example_line": "<Grim Reaper>"
+    },
+    {
+      "id": "v2a-0348",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<lemmings>",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_50862_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_03_10_95da10cb.ass",
+      "example_line": "<Lemmings>"
+    },
+    {
+      "id": "v2a-0349",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<official>",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_43994_en_medium_Exiled-Destiny_Barakamon_Ep03_80BEDECA_5fb46e1e.ass",
+      "example_line": "<Official>"
+    },
+    {
+      "id": "v2a-0350",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<related>",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_43994_en_medium_Exiled-Destiny_Barakamon_Ep03_80BEDECA_5fb46e1e.ass",
+      "example_line": "<Related>"
+    },
+    {
+      "id": "v2a-0351",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<part ARGS>",
+      "files": 1,
+      "hits": 9,
+      "example_filename": "w17_51528_en_high_Detective_Conan_Detective_Conan_-_126_Pu_4794f2c9.ass",
+      "example_line": "<Part I>"
+    },
+    {
+      "id": "v2a-0352",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<jingle>",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_45994_en_high_Chihiro_Haganai_11_ff3a2127.ass",
+      "example_line": "<jingle>"
+    },
+    {
+      "id": "v2a-0353",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<flashback ARGS>",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_45528_en_basic_Bleach_044.Bleach-Society_b5bbb5bc.ass",
+      "example_line": "<FLASHBACK ENDED - PUT TEXT BACK TO NORMAL AND THEN"
+    },
+    {
+      "id": "v2a-0354",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<o110 ARGS>",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_51907_en_extreme_Detective_Conan_Anime_Land_Detective_Con_06a0f092.ass",
+      "example_line": "<o110@police.osaka.co.jp>"
+    },
+    {
+      "id": "v2a-0355",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<suzuran>",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_49208_en_high_gg_Code_Geass_R2_-_12_D1885145_b12b74c4.ass",
+      "example_line": "<Suzuran>"
+    },
+    {
+      "id": "v2a-0356",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<br>",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45245_en_high_HorribleSubs_Bleach_-_167_480p_cec7a437.ass",
+      "example_line": "<br>"
+    },
+    {
+      "id": "v2a-0357",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<censored>",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_49279_en_high_Exiled-Destiny_Comic_Party_Revolution_Ep_617265a7.ass",
+      "example_line": "<censored>"
+    },
+    {
+      "id": "v2a-0358",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<schneizel>",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_49208_en_high_gg_Code_Geass_R2_-_12_D1885145_b12b74c4.ass",
+      "example_line": "<schneizel>"
+    },
+    {
+      "id": "v2a-0359",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<what ARGS>",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_41419_en_high_Exiled-Destiny_AKB0048_Next_Stage_Ep13_0_69c2fdf5.ass",
+      "example_line": "<What's he saying?>"
+    },
+    {
+      "id": "v2a-0360",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "</sarcasm>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_40103_en_medium_zw_dot_Hack_Roots_15_So-So_Quality_XviD_5e5c2b77.ass",
+      "example_line": "</sarcasm>"
+    },
+    {
+      "id": "v2a-0361",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<barber>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50863_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_04_10_482a3b2f.ass",
+      "example_line": "<Barber>"
+    },
+    {
+      "id": "v2a-0362",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<br ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_49469_en_basic_-Raws_Crayon_Shin-chan_Movie_19_-_Arashi_69be32b4.ass",
+      "example_line": "<Br />"
+    },
+    {
+      "id": "v2a-0363",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<calm ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_49400_en_high_Cosmic_Baton_Girl_Comet_san_indo_eng_31__cd0fdbb0.ass",
+      "example_line": "<Calm down!>"
+    },
+    {
+      "id": "v2a-0364",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<can ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_40190_en_extreme_SubsPlease_100-man_no_Inochi_no_Ue_ni_Or_3e48bc33.ass",
+      "example_line": "<Can speed up or slow down the cel"
+    },
+    {
+      "id": "v2a-0365",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<comet ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_49400_en_high_Cosmic_Baton_Girl_Comet_san_indo_eng_31__cd0fdbb0.ass",
+      "example_line": "<Comet clearly isn't doing it for tha"
+    },
+    {
+      "id": "v2a-0366",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<disappearingbunny>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51536_en_extreme_Detective_Conan_Detective_Conan_-_134v2__d1262bff.ass",
+      "example_line": "<DisappearingBunny>"
+    },
+    {
+      "id": "v2a-0367",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<donner ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50863_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_04_10_482a3b2f.ass",
+      "example_line": "<Donner Donner>"
+    },
+    {
+      "id": "v2a-0368",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<escapeking>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51536_en_extreme_Detective_Conan_Detective_Conan_-_134v2__d1262bff.ass",
+      "example_line": "<EscapeKing>"
+    },
+    {
+      "id": "v2a-0369",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<find ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_40175_en_extreme_Erai-raws_100-man_no_Inochi_no_Ue_ni_Ore_20d9a149.ass",
+      "example_line": "<Find 2 settlements>"
+    },
+    {
+      "id": "v2a-0370",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<gator ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50863_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_04_10_482a3b2f.ass",
+      "example_line": "<Gator Sisters>"
+    },
+    {
+      "id": "v2a-0371",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<grocer>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50863_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_04_10_482a3b2f.ass",
+      "example_line": "<Grocer>"
+    },
+    {
+      "id": "v2a-0372",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<illusion>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51536_en_extreme_Detective_Conan_Detective_Conan_-_134v2__d1262bff.ass",
+      "example_line": "<Illusion>"
+    },
+    {
+      "id": "v2a-0373",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<phantom ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50863_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_04_10_482a3b2f.ass",
+      "example_line": "<Phantom Solitaire>"
+    },
+    {
+      "id": "v2a-0374",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<poisoner>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50863_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_04_10_482a3b2f.ass",
+      "example_line": "<Poisoner>"
+    },
+    {
+      "id": "v2a-0375",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<radio ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45528_en_basic_Bleach_044.Bleach-Society_b5bbb5bc.ass",
+      "example_line": "<RADIO KON>"
+    },
+    {
+      "id": "v2a-0376",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<redherring>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51536_en_extreme_Detective_Conan_Detective_Conan_-_134v2__d1262bff.ass",
+      "example_line": "<RedHerring>"
+    },
+    {
+      "id": "v2a-0377",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<riddle ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_50863_en_extreme_SubsPlease_Dead_Mount_Death_Play_-_04_10_482a3b2f.ass",
+      "example_line": "<Riddle Riddle>"
+    },
+    {
+      "id": "v2a-0378",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<right>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45245_en_high_HorribleSubs_Bleach_-_167_480p_cec7a437.ass",
+      "example_line": "<right>"
+    },
+    {
+      "id": "v2a-0379",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<silentventriloquist>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51536_en_extreme_Detective_Conan_Detective_Conan_-_134v2__d1262bff.ass",
+      "example_line": "<SilentVentriloquist>"
+    },
+    {
+      "id": "v2a-0380",
+      "extension": ".ass",
+      "category": "html_xml_tag",
+      "pattern": "<sounds ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41419_en_high_Exiled-Destiny_AKB0048_Next_Stage_Ep13_0_69c2fdf5.ass",
+      "example_line": "<Sounds like 0048 is in trouble.>"
+    },
+    {
+      "id": "v2a-0381",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+0001 (UNNAMED)",
+      "files": 4,
+      "hits": 4,
+      "example_filename": "w17_44791_en_basic_Black_Lagoon_05.DVD_H264.AAC_KAA_8A418B1_d334a9aa.ass",
+      "example_line": "\u0001"
+    },
+    {
+      "id": "v2a-0382",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+0014 (UNNAMED)",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_45066_en_basic_Bleach_354_Minitheatre_track1_und_d7d44358.ass",
+      "example_line": "Dialogue: 0,0:10:27.17,0:10:31.12,Default,,"
+    },
+    {
+      "id": "v2a-0383",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+0019 (UNNAMED)",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_44790_en_basic_Black_Lagoon_04.DVD_H264.AAC_KAA_4ED905A_f3d2970d.ass",
+      "example_line": "\u0019"
+    },
+    {
+      "id": "v2a-0384",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+0089 (UNNAMED)",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_42463_en_extreme_Arata_naru_Sekai_WORLD_S_START_LOAD_END_80aae365.ass",
+      "example_line": "Dialogue: 0,0:07:21.42,0:07:24.87,D"
+    },
+    {
+      "id": "v2a-0385",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+0018 (UNNAMED)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45069_en_medium_Bleach_357_Minitheatre_track3_eng_fc92e7f4.ass",
+      "example_line": "Dialogue: 0,0:09:03.74,0:09:05.53,B2,,0000"
+    },
+    {
+      "id": "v2a-0386",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+0086 (UNNAMED)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42463_en_extreme_Arata_naru_Sekai_WORLD_S_START_LOAD_END_80aae365.ass",
+      "example_line": "Dialogue: 0,0:24:54.01,0:24:55.33,D"
+    },
+    {
+      "id": "v2a-0387",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+0087 (UNNAMED)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42463_en_extreme_Arata_naru_Sekai_WORLD_S_START_LOAD_END_80aae365.ass",
+      "example_line": "Dialogue: 0,0:07:21.42,0:07:24.87,D"
+    },
+    {
+      "id": "v2a-0388",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+008F (UNNAMED)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42463_en_extreme_Arata_naru_Sekai_WORLD_S_START_LOAD_END_80aae365.ass",
+      "example_line": "Dialogue: 0,0:07:21.42,0:07:24.87,D"
+    },
+    {
+      "id": "v2a-0389",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+0095 (UNNAMED)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42463_en_extreme_Arata_naru_Sekai_WORLD_S_START_LOAD_END_80aae365.ass",
+      "example_line": "Dialogue: 0,0:07:21.42,0:07:24.87,D"
+    },
+    {
+      "id": "v2a-0390",
+      "extension": ".ass",
+      "category": "unicode_control",
+      "pattern": "U+0098 (UNNAMED)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_42463_en_extreme_Arata_naru_Sekai_WORLD_S_START_LOAD_END_80aae365.ass",
+      "example_line": "Dialogue: 0,0:07:21.42,0:07:24.87,D"
+    },
+    {
+      "id": "v2a-0391",
+      "extension": ".ssa",
+      "category": "ass_header_key",
+      "pattern": "Video Colorspace:",
+      "files": 8,
+      "hits": 8,
+      "example_filename": "w17_43833_en_high_SFW-Sage_Bakuman_S2_-_17_dbf76845.ssa",
+      "example_line": "Video Colorspace: BT.709"
+    },
+    {
+      "id": "v2a-0392",
+      "extension": ".ssa",
+      "category": "ass_header_key",
+      "pattern": "、VideoPadはこちらからダウンロードいただけます： http:",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_51525_en_high_Detective_Conan_Detectice_Conan_-_219_-__97654a18.ssa",
+      "example_line": "、VideoPadはこちらからダウンロードいただけます： http://w"
+    },
+    {
+      "id": "v2a-0393",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\bordNUM)",
+      "files": 38,
+      "hits": 179,
+      "example_filename": "w17_45489_en_extreme_Bleach_014.LUNAR_8e5a76a4.ssa",
+      "example_line": "{\\move(1120,0,1020,100,0,750)\\c&HFDFEFC\\3c&HFDFEFC\\be1\\bor"
+    },
+    {
+      "id": "v2a-0394",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\k",
+      "files": 22,
+      "hits": 22,
+      "example_filename": "w17_45479_en_extreme_Bleach_004.LUNAR_9ee173d1.ssa",
+      "example_line": "{\\k}"
+    },
+    {
+      "id": "v2a-0395",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\shad.NUM",
+      "files": 3,
+      "hits": 28,
+      "example_filename": "w17_47057_en_extreme_HDTV_CANVAS2_18_640x360_WMV9_197fe087.ssa",
+      "example_line": "{\\pos(799,800)\\fs100\\bord2.5\\shad.5\\fnArial Ro"
+    },
+    {
+      "id": "v2a-0396",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\bord.NUM",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_43838_en_extreme_SFW-Sage_Bakuman_S2_-_22_707f5be2.ssa",
+      "example_line": "{\\fax-0.1\\b1\\be1\\bord.3\\c&H353A39&\\frx4\\fry340\\frz"
+    },
+    {
+      "id": "v2a-0397",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\fad(NUM,NUM(",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_43832_en_extreme_SFW-Sage_Bakuman_S2_-_16_ab33ebe2.ssa",
+      "example_line": "{\\fad(350,0(\\1c&HEDB9B1&}"
+    },
+    {
+      "id": "v2a-0398",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\c&H&NUM&",
+      "files": 1,
+      "hits": 273,
+      "example_filename": "w17_45511_en_extreme_Bleach_035.LUNAR_29ead329.ssa",
+      "example_line": "{\\1a&H40&\\c&H&000000&\\t(0,906,1,\\c&H&272826&)\\bord0\\shad0\\"
+    },
+    {
+      "id": "v2a-0399",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\be.NUM",
+      "files": 1,
+      "hits": 12,
+      "example_filename": "w17_43838_en_extreme_SFW-Sage_Bakuman_S2_-_22_707f5be2.ssa",
+      "example_line": "{\\be.5}"
+    },
+    {
+      "id": "v2a-0400",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\1aH&NUM",
+      "files": 1,
+      "hits": 10,
+      "example_filename": "w17_47046_en_high_HDTV_CANVAS2_07_640x360_WMV9_57dcdf96.ssa",
+      "example_line": "{\\1aH&10\\3aH&10\\4aH&90}"
+    },
+    {
+      "id": "v2a-0401",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\3aH&NUM",
+      "files": 1,
+      "hits": 10,
+      "example_filename": "w17_47046_en_high_HDTV_CANVAS2_07_640x360_WMV9_57dcdf96.ssa",
+      "example_line": "{\\1aH&10\\3aH&10\\4aH&90}"
+    },
+    {
+      "id": "v2a-0402",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\4aH&NUM",
+      "files": 1,
+      "hits": 10,
+      "example_filename": "w17_47046_en_high_HDTV_CANVAS2_07_640x360_WMV9_57dcdf96.ssa",
+      "example_line": "{\\1aH&10\\3aH&10\\4aH&90}"
+    },
+    {
+      "id": "v2a-0403",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\fsp-.NUM",
+      "files": 1,
+      "hits": 5,
+      "example_filename": "w17_43836_en_extreme_SFW-Sage_Bakuman_S2_-_20_0c1f1adf.ssa",
+      "example_line": "{\\fsp-.9\\b1\\be1\\fscx42\\fscy42\\frz7.37\\c&H3A4DAA&\\p"
+    },
+    {
+      "id": "v2a-0404",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\frz.NUM",
+      "files": 1,
+      "hits": 4,
+      "example_filename": "w17_47057_en_extreme_HDTV_CANVAS2_18_640x360_WMV9_197fe087.ssa",
+      "example_line": "{\\frz.5}"
+    },
+    {
+      "id": "v2a-0405",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\c&HHNUMA",
+      "files": 1,
+      "hits": 3,
+      "example_filename": "w17_45497_en_extreme_Bleach_022.LUNAR_560688d5.ssa",
+      "example_line": "{\\q2\\be1\\pos(645,938)\\fscx80\\fs173\\c&HH11171A\\bord0\\shad0\\"
+    },
+    {
+      "id": "v2a-0406",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\sahdNUM",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_45568_en_high_Bleach_067.LUNAR_b38404ad.ssa",
+      "example_line": "{\\sahd0}"
+    },
+    {
+      "id": "v2a-0407",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\bNUMfaxNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43839_en_extreme_SFW-Sage_Bakuman_S2_-_23_14b3f71b.ssa",
+      "example_line": "{\\b0fax0.1\\be1\\c&H817B79&\\fscx165\\fscy165\\frz16.46"
+    },
+    {
+      "id": "v2a-0408",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\be",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45509_en_extreme_Bleach_034.LUNAR_7e8625ee.ssa",
+      "example_line": "{\\be\\1a&H20&\\3a&H20&\\4a&HA0&}"
+    },
+    {
+      "id": "v2a-0409",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\c&H&NUM&)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45511_en_extreme_Bleach_035.LUNAR_29ead329.ssa",
+      "example_line": "{\\1a&H40&\\c&H&000000&\\t(0,906,1,\\c&H&272826&)\\bord0\\shad0\\"
+    },
+    {
+      "id": "v2a-0410",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\fax.NUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_43839_en_extreme_SFW-Sage_Bakuman_S2_-_23_14b3f71b.ssa",
+      "example_line": "{\\fax.05\\fsp-1\\be1\\fs25\\frx14\\fry0\\c&HFFF2C3&\\pos("
+    },
+    {
+      "id": "v2a-0411",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\frNUM)",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45545_en_extreme_Bleach_052-053.LUNAR_833dd561.ssa",
+      "example_line": "{\\pos(375,1065)\\1a&H80&\\3a&H80&\\4a&HD0&\\t(0,640,3,\\1a&"
+    },
+    {
+      "id": "v2a-0412",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\fsxNUM",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45569_en_extreme_Bleach_068-069.LUNAR_1505448a.ssa",
+      "example_line": "{\\fsx100}"
+    },
+    {
+      "id": "v2a-0413",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUM).\"",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45506_en_extreme_Bleach_031.LUNAR_ff628dd6.ssa",
+      "example_line": "{or \"your chance will be (\\i1)there(\\i0).\"}"
+    },
+    {
+      "id": "v2a-0414",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\iNUM)there(",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45506_en_extreme_Bleach_031.LUNAR_ff628dd6.ssa",
+      "example_line": "{or \"your chance will be (\\i1)there(\\i0).\"}"
+    },
+    {
+      "id": "v2a-0415",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\io",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_44059_en_medium_Basilisk_-_22_-_The_Haunted_fdbf7687.ssa",
+      "example_line": "{\\io}"
+    },
+    {
+      "id": "v2a-0416",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\move(NUM,NUM,NUM,NUM,NUM,NUM)NUMa&HHEX&",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45494_en_extreme_Bleach_019.LUNAR_19990f8b.ssa",
+      "example_line": "{\\move(1000,10,935,220,0,850)1a&H00\\3a&H00\\c&HD8E6FA\\3c&HD"
+    },
+    {
+      "id": "v2a-0417",
+      "extension": ".ssa",
+      "category": "ass_override_tag",
+      "pattern": "\\pos(NUM,NUM))",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47052_en_extreme_HDTV_CANVAS2_13_640x360_WMV9_619740ee.ssa",
+      "example_line": "{\\pos(1550,-600))}"
+    },
+    {
+      "id": "v2a-0418",
+      "extension": ".ssa",
+      "category": "empty_curly_block",
+      "pattern": "{}",
+      "files": 12,
+      "hits": 19,
+      "example_filename": "w17_43834_en_extreme_SFW-Sage_Bakuman_S2_-_18_5c73904f.ssa",
+      "example_line": "Are both Hattoris on the committee now? Wow. {}"
+    },
+    {
+      "id": "v2a-0419",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<amelia ARGS>",
+      "files": 7,
+      "hits": 26,
+      "example_filename": "w17_41329_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afea1a03.ssa",
+      "example_line": "<Amelia in Slayers>"
+    },
+    {
+      "id": "v2a-0420",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<takaya ARGS>",
+      "files": 7,
+      "hits": 26,
+      "example_filename": "w17_41329_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afea1a03.ssa",
+      "example_line": "<Takaya Noriko in Gunbuster>"
+    },
+    {
+      "id": "v2a-0421",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<moriya ARGS>",
+      "files": 7,
+      "hits": 25,
+      "example_filename": "w17_41329_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afea1a03.ssa",
+      "example_line": "<Moriya Kurumi in Nurse Angel Ririka"
+    },
+    {
+      "id": "v2a-0422",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<pegasus ARGS>",
+      "files": 7,
+      "hits": 19,
+      "example_filename": "w17_41329_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afea1a03.ssa",
+      "example_line": "<Pegasus in Sailor Moon>"
+    },
+    {
+      "id": "v2a-0423",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<saint ARGS>",
+      "files": 7,
+      "hits": 15,
+      "example_filename": "w17_41329_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afea1a03.ssa",
+      "example_line": "<Saint Tail in Saint Tail>"
+    },
+    {
+      "id": "v2a-0424",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<mizumata ARGS>",
+      "files": 7,
+      "hits": 14,
+      "example_filename": "w17_41329_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afea1a03.ssa",
+      "example_line": "<Mizumata in Kero Kero Chime>"
+    },
+    {
+      "id": "v2a-0425",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<ginrei ARGS>",
+      "files": 5,
+      "hits": 6,
+      "example_filename": "w17_41330_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_53bc3c4b.ssa",
+      "example_line": "<Ginrei in Giant Robo>"
+    },
+    {
+      "id": "v2a-0426",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<otonashi ARGS>",
+      "files": 5,
+      "hits": 5,
+      "example_filename": "w17_41330_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_53bc3c4b.ssa",
+      "example_line": "<Otonashi Kyoko in MI>"
+    },
+    {
+      "id": "v2a-0427",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<leap ARGS>",
+      "files": 4,
+      "hits": 5,
+      "example_filename": "w17_41330_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_53bc3c4b.ssa",
+      "example_line": "<Leap in Kero Kero Chime>"
+    },
+    {
+      "id": "v2a-0428",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<mimina ARGS>",
+      "files": 4,
+      "hits": 5,
+      "example_filename": "w17_41330_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_53bc3c4b.ssa",
+      "example_line": "<Mimina in Nurse Angel Ririka SOS>"
+    },
+    {
+      "id": "v2a-0429",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<nausica ARGS>",
+      "files": 4,
+      "hits": 4,
+      "example_filename": "w17_41330_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_53bc3c4b.ssa",
+      "example_line": "<Nausicaä in Nausicaä>"
+    },
+    {
+      "id": "v2a-0430",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<aoi ARGS>",
+      "files": 3,
+      "hits": 3,
+      "example_filename": "w17_41330_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_53bc3c4b.ssa",
+      "example_line": "<Aoi Karin in DNA^2>"
+    },
+    {
+      "id": "v2a-0431",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<at ARGS>",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_47060_en_medium_HDTV_CANVAS2_21_640x360_WMV9_5547ac95.ssa",
+      "example_line": "<At the Indigo Daybreak>"
+    },
+    {
+      "id": "v2a-0432",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<licca ARGS>",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_41330_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_53bc3c4b.ssa",
+      "example_line": "<Licca in Super Doll Licca-chan>"
+    },
+    {
+      "id": "v2a-0433",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<housen ARGS>",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_47061_en_high_HDTV_CANVAS2_22_640x360_WMV9_4e66a00d.ssa",
+      "example_line": "<Housen Elis>"
+    },
+    {
+      "id": "v2a-0434",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<a ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47060_en_medium_HDTV_CANVAS2_21_640x360_WMV9_5547ac95.ssa",
+      "example_line": "<A Crystal Blank Map>"
+    },
+    {
+      "id": "v2a-0435",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<count ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41334_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_266a54cd.ssa",
+      "example_line": "<Count Brocken in Mazinger Z>"
+    },
+    {
+      "id": "v2a-0436",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<educator ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47060_en_medium_HDTV_CANVAS2_21_640x360_WMV9_5547ac95.ssa",
+      "example_line": "<Educator's Guide>"
+    },
+    {
+      "id": "v2a-0437",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<incoming ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47061_en_high_HDTV_CANVAS2_22_640x360_WMV9_4e66a00d.ssa",
+      "example_line": "<Incoming Call>"
+    },
+    {
+      "id": "v2a-0438",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<internal ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47061_en_high_HDTV_CANVAS2_22_640x360_WMV9_4e66a00d.ssa",
+      "example_line": "<Internal Department>"
+    },
+    {
+      "id": "v2a-0439",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<isis ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41332_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afe3a3f4.ssa",
+      "example_line": "<Isis in Windaria>"
+    },
+    {
+      "id": "v2a-0440",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<kamikura ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47061_en_high_HDTV_CANVAS2_22_640x360_WMV9_4e66a00d.ssa",
+      "example_line": "<Kamikura Hiroki>"
+    },
+    {
+      "id": "v2a-0441",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<kozue ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41330_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_53bc3c4b.ssa",
+      "example_line": "<Kozue in MI>"
+    },
+    {
+      "id": "v2a-0442",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<kyoko ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41332_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afe3a3f4.ssa",
+      "example_line": "<Kyoko in Maison Ikkoku>"
+    },
+    {
+      "id": "v2a-0443",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<nadesico>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47060_en_medium_HDTV_CANVAS2_21_640x360_WMV9_5547ac95.ssa",
+      "example_line": "<Nadesico>"
+    },
+    {
+      "id": "v2a-0444",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<nanao ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41335_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_e6b1d523.ssa",
+      "example_line": "<Nanao Kozue in MI>"
+    },
+    {
+      "id": "v2a-0445",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<party>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47060_en_medium_HDTV_CANVAS2_21_640x360_WMV9_5547ac95.ssa",
+      "example_line": "<Party>"
+    },
+    {
+      "id": "v2a-0446",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<pediatric ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47061_en_high_HDTV_CANVAS2_22_640x360_WMV9_4e66a00d.ssa",
+      "example_line": "<Pediatric Department>"
+    },
+    {
+      "id": "v2a-0447",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<ranma ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41332_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afe3a3f4.ssa",
+      "example_line": "<Ranma in Ranma ½>"
+    },
+    {
+      "id": "v2a-0448",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<surgery ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47061_en_high_HDTV_CANVAS2_22_640x360_WMV9_4e66a00d.ssa",
+      "example_line": "<Surgery Department>"
+    },
+    {
+      "id": "v2a-0449",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<tetsugyu ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_41332_en_basic_Akazukin_Chacha_TV_1994_subtitlelooker_C_afe3a3f4.ssa",
+      "example_line": "<Tetsugyu in Giant Robo>"
+    },
+    {
+      "id": "v2a-0450",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<the ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47061_en_high_HDTV_CANVAS2_22_640x360_WMV9_4e66a00d.ssa",
+      "example_line": "<The Christmas-Colored Resolution>"
+    },
+    {
+      "id": "v2a-0451",
+      "extension": ".ssa",
+      "category": "html_xml_tag",
+      "pattern": "<yanagida ARGS>",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_47061_en_high_HDTV_CANVAS2_22_640x360_WMV9_4e66a00d.ssa",
+      "example_line": "<Yanagida General Hospital>"
+    },
+    {
+      "id": "v2a-0452",
+      "extension": ".ssa",
+      "category": "microdvd_tag",
+      "pattern": "{s:VAL}",
+      "files": 1,
+      "hits": 1,
+      "example_filename": "w17_45513_en_extreme_Bleach_036.LUNAR_97f076a2.ssa",
+      "example_line": "{s:p2}"
+    },
+    {
+      "id": "v2a-0453",
+      "extension": ".ssa",
+      "category": "sdh_editorial",
+      "pattern": "MUSIC:♬",
+      "files": 1,
+      "hits": 2,
+      "example_filename": "w17_49470_en_basic_-Raws_Crayon_Shin-chan_Movie_19_-_Arashi_7c5cf17c.ssa",
+      "example_line": "~♬"
+    },
+    {
+      "id": "v2a-0454",
+      "extension": ".ssa",
+      "category": "unicode_control",
+      "pattern": "U+0000 (UNNAMED)",
+      "files": 12,
+      "hits": 37,
+      "example_filename": "w17_46751_en_basic_Busou04_fada3368.ssa",
+      "example_line": "Dialogue: Marked=0,0:13:53.92,0:13:56.26,Default,,0000,0000,0000,,As "
+    },
+    {
+      "id": "v2a-0455",
+      "extension": ".ssa",
+      "category": "unicode_control",
+      "pattern": "U+00AD (SOFT HYPHEN)",
+      "files": 2,
+      "hits": 2,
+      "example_filename": "w17_45557_en_high_Bleach_059.LUNAR_68843647.ssa",
+      "example_line": "Comment: Marked=0,0:24:54.19,0:24:54.45,bleach,text,0000,0000"
+    }
+  ]
+}
