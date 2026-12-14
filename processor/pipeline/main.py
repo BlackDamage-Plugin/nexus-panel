@@ -2580,23 +2580,38 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     # Placeholder temizliği (restore edilmemişleri de temizle)
                     _translated_clean = re.sub(r'__T\d+__', '', _translated_clean).strip()
 
-                    # Kopyalara uygula
+                    # Kopyalara uygula — her kopyanın kendi orijinal {\clip/\pos/\c/\fad} tag'lerini
+                    # _protect_inline().rebuild() ile birebir koru (tag_map boş diye tag'leri sıyırma!).
                     for _dup in _group[1:]:
-                        _dup_tag_map = _dup.get("tag_map", {})
-                        _dup_tags   = _dup.get("tags", [])
+                        _dup_ev_ref = _dup.get('_pysubs2_ev')
+                        _dup_raw = (
+                            _original_cues.get(id(_dup_ev_ref), "")
+                            if _dup_ev_ref is not None else ""
+                        ) or _dup.get("original_text") or _dup.get("text", "")
 
-                        if _dup_tag_map:
-                            # Kopyaya özgü tag'lerle birleştir (\pos, \an, \move vs.)
-                            _final = restore_tags_from_placeholders(_translated_clean, _dup_tag_map)
-                        elif _dup_tags:
-                            _final = restore_tags(_translated_clean, _dup_tags)
-                        else:
-                            _final = _translated_clean
+                        _final = None
+                        if _dup_raw and _translated_clean:
+                            try:
+                                _dup_prot = _protect_inline(_dup_raw, dialect='ass')
+                                if not _dup_prot.reason and len(_dup_prot.chunks) == 1:
+                                    _cand_final = _dup_prot.rebuild([_translated_clean])
+                                    if _cand_final and _cand_final != _dup_raw and _same_control_spans(_dup_raw, _cand_final):
+                                        _final = _cand_final
+                            except Exception:
+                                _final = None
+
+                        if _final is None:
+                            _dup_tag_map = _dup.get("tag_map", {})
+                            _dup_tags   = _dup.get("tags", [])
+                            if _dup_tag_map:
+                                _final = restore_tags_from_placeholders(_translated_clean, _dup_tag_map)
+                            elif _dup_tags:
+                                _final = restore_tags(_translated_clean, _dup_tags)
+                            else:
+                                _final = _translated_clean
 
                         _dup["parts"][9] = _final
                         _dup["text"]     = _final
-                        # [FIX] ev.text doğrudan güncelle
-                        _dup_ev_ref = _dup.get('_pysubs2_ev')
                         if _dup_ev_ref is not None:
                             _dup_ev_ref.text = _final
                         _broadcast_count += 1
