@@ -61,7 +61,8 @@ def _norm_series_key(title: str, season: Any = None) -> str:
 
 
 def is_generic_folder(folder_path: str) -> bool:
-    name = os.path.basename(os.path.normpath(str(folder_path or ""))).strip().lower()
+    normalized = str(folder_path or "").replace("\\", "/").rstrip("/")
+    name = normalized.rsplit("/", 1)[-1].strip().lower()
     return (not name) or (name in GENERIC_FOLDER_NAMES)
 
 

@@ -2301,7 +2301,7 @@ def build_translate():
             start_btn.style("opacity:1;cursor:pointer")
             ui.notify("Sifirlandi, tekrar baslatabilirsiniz", type="positive")
 
-        async def on_start_clicked():
+        def on_start_clicked():
             """Çeviri öncesi güven kapısı: medya kimliği belirsizse çeviriyi kesmeden duraklatır,
             kullanıcıya sorar, tüm kaynaklardan aday + karakter/terim bulup topluca seçtirir ve
             kalıcı kaydederek çeviriye devam eder."""
