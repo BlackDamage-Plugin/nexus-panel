@@ -1015,7 +1015,8 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                     from subtitle_tracks import (
                         extract_all_tracks, select_best_english,
                         select_reference, read_dialogue_lines,
-                        select_signs_track, merge_ass_with_signs
+                        select_signs_track, merge_ass_with_signs,
+                        score_subtitle_file,
                     )
                     print(f"{Fore.CYAN}   [Tracks] Tüm altyazı track'leri analiz ediliyor...{Style.RESET_ALL}")
                     all_tracks  = extract_all_tracks(filepath, output_dir,
@@ -1047,10 +1048,11 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                               f" | {', '.join(_qscore['reasons']) or 'temiz'}{Style.RESET_ALL}")
                         # Context'i gerçek subtitle kalitesiyle yenile (video path'i değil)
                         if _pending_meta:
+                            from media_identifier import build_translation_context as _btc_track
                             _context_type = (_pending_meta.get('resolved_media_type') or
                                              _pending_meta.get('ai_media_type') or
                                              (prefs.get('manual_media_type') if prefs.get('ctx_manual') else None))
-                            _pending_ctx = build_translation_context(
+                            _pending_ctx = _btc_track(
                                 _pending_meta, source_filepath=filepath, media_type=_context_type
                             )
 

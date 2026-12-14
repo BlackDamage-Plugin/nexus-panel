@@ -63,6 +63,7 @@ if sys.platform == 'win32':
 if getattr(sys, 'frozen', False):
     from nexus_paths import user_root
     _SCRIPT_DIR = str(user_root())
+    _CONFIG_DIR = _SCRIPT_DIR
 else:
     _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
     # FIX39: translator_config.json repo KÖK'ünde (GUI sayfaları oraya yazar);
