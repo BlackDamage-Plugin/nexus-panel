@@ -327,10 +327,30 @@ def build_translate():
                     if provider == "antigravity" and _active_prov[0] != provider:
                         _render_ag_chips()
 
+            _pacing_refs = {}
+
             def _apply_provider_mode(provider):
-                # Switching providers must not overwrite the user's pacing
-                # preferences or imply that an OpenRouter RPM caps the AG proxy.
                 prefs["simple_mode"] = provider != "antigravity"
+                if provider == "antigravity":
+                    prefs["batch_size"] = 10
+                    prefs["batch_delay_seconds"] = 5.0
+                    prefs["account_rpm_limit"] = 8
+                    try:
+                        from ng_config import load_trans_cfg as _ltc_agp, save_trans_cfg as _stc_agp
+                        _tc_agp = _ltc_agp()
+                        _tc_agp["batch_size"] = 10
+                        _stc_agp(_tc_agp)
+                    except Exception:
+                        pass
+                    if "batch_sl" in _pacing_refs:
+                        _pacing_refs["batch_sl"].value = 10
+                        _pacing_refs["batch_lbl"].set_text("10")
+                    if "bdel_sl" in _pacing_refs:
+                        _pacing_refs["bdel_sl"].value = 5.0
+                        _pacing_refs["bdel_lbl"].set_text("5.0")
+                    if "rpm_sl" in _pacing_refs:
+                        _pacing_refs["rpm_sl"].value = 8
+                        _pacing_refs["rpm_lbl"].set_text("8")
                 save_prefs(prefs)
 
             async def _switch_provider(provider):
@@ -819,8 +839,8 @@ def build_translate():
                             'Tek satır, MediaID, QA ve diğer işlemleri ya da sağlayıcı kotasını sınırlamaz." '
                             'style="font-size:11px;color:#888;cursor:help;margin-left:4px">ⓘ</span>'
                         )
-                        bdel_lbl = ui.label(f'{prefs.get("batch_delay_seconds", 3):.1f}').style("font-size:13px;font-weight:800;color:#f97316")
-                    bdel_sl = ui.slider(min=0, max=15, step=0.5, value=prefs.get("batch_delay_seconds", 3)).style("width:100%")
+                        bdel_lbl = ui.label(f'{prefs.get("batch_delay_seconds", 5.0):.1f}').style("font-size:13px;font-weight:800;color:#f97316")
+                    bdel_sl = ui.slider(min=0, max=15, step=0.5, value=prefs.get("batch_delay_seconds", 5.0)).style("width:100%")
                     def on_bdel_change(e):
                         from ng_config import save_prefs as _sp
                         v = float(e.args); bdel_lbl.set_text(f"{v:.1f}")
@@ -829,13 +849,18 @@ def build_translate():
                 with ui.element("div"):
                     with ui.element("div").style("display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"):
                         ui.html(f'<span style="font-size:10px;font-weight:700;color:#ef4444">🔴 YEREL KEYMANAGER HEDEFİ (RPM)</span>')
-                        rpm_lbl = ui.label(str(prefs.get("account_rpm_limit", 20))).style("font-size:13px;font-weight:800;color:#ef4444")
-                    rpm_sl = ui.slider(min=1, max=200, step=1, value=prefs.get("account_rpm_limit", 20)).style("width:100%")
+                        rpm_lbl = ui.label(str(prefs.get("account_rpm_limit", 8))).style("font-size:13px;font-weight:800;color:#ef4444")
+                    rpm_sl = ui.slider(min=1, max=200, step=1, value=prefs.get("account_rpm_limit", 8)).style("width:100%")
                     def on_rpm_change(e):
                         from ng_config import save_prefs as _sp
                         v = int(e.args); rpm_lbl.set_text(str(v))
                         prefs["account_rpm_limit"] = v; _sp(prefs)
                     rpm_sl.on("update:model-value", on_rpm_change)
+                    _pacing_refs.update({
+                        "batch_sl": batch_sl, "batch_lbl": batch_lbl,
+                        "bdel_sl": bdel_sl, "bdel_lbl": bdel_lbl,
+                        "rpm_sl": rpm_sl, "rpm_lbl": rpm_lbl,
+                    })
                     ui.html('<span style="font-size:9px;color:#888;margin-top:2px;display:block">Yalnızca NEXUS KeyManager doğrudan API istekleri; AG proxy/hesapları için geçerli değil. Sağlayıcı kotası garantisi vermez.</span>')
 
         async def _load_initial_catalogs():
