@@ -590,35 +590,19 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
             # Check Heuristic Protection (Songs/Romaji)
             
-            # [NEW] Vector Preservation & Junk Detection
-            # Goal: Protect vector commands (m 0 0...) if mixed with text, but SKIP if line is pure junk.
-            
+            # ── BİRİNCİL MOTOR ÖN-KONTROLÜ (Yeni 299K Koruma Motoru + 3 Özel ASS Motoru) ──
+            # Eski 1. Kapıdaki tüm kaba efekt/tag-oranı/pos-kelime/sayı-yoğunluğu/♪ blokları
+            # TAMAMEN KALDIRILDI. Saf vektör çizim (\p1..9 / m l b) kararı doğrudan yeni
+            # motorun (_protect_inline) kendisinden alınır; burada yalnızca:
+            #   1. Banner/Scroll credits (Actor/Effect)
+            #   2. Telif bildirimi (_COPYRIGHT_SKIP_RE)
+            #   3. Yeni motorun saf çizim dediği satırlar
+            #   4. Boş / 1-2 karakter anlamsız semboller ve JP/Romaji şarkı stilleri
+            # ayıklanır. Geri kalan TÜM satırlar doğrudan yeni motora geçer!
             is_junk = False
-            current_vectors = [] # Initialize early to avoid NameError
-            
-            # 1. FX ve Animasyon Koruması
-            # [FIX] has_drawing_tag: \p1 = drawing START, \p0 = drawing END.
-            # Sadece \p[1-9] varsa (yani sıfır değil, gerçekten çizim açıksa) kontrol et.
-            # Ayrıca: tag bloğu içinde \p1 olması YETERLİ değil → metnin kendisinde
-            # vektör komutu (m X Y / l X Y) da olmalı ki gerçekten çizim satırı sayılsın.
-            # [ALF-FIX] ass_tag_parser tabanli drawing tespiti — regex fallback yerine kesin parse
-            has_drawing_tag_raw = _alf_is_draw(raw_text) if _ALF_OK else bool(re.search(r'\\p[1-9]', raw_text))
-            # [FIX v3] \\t( tag'i artik skip TETIKLEMEZ.
-            # \\t() sadece renk/opaklık geçişidir — metin hala çevrilebilir.
-            # Gerçek animasyon skip'i sadece per-char karaoke üzerinden yapılır.
-            has_hard_animation = False
-            # Metin kısmı (placeholder temizlenmiş, tag'siz saf metin) boş veya çok kısaysa → gerçek çizim satırı
-            text_after_tags = clean_text_no_tags.strip()
-            has_drawing_tag = has_drawing_tag_raw and (
-                len(text_after_tags) == 0 or  # Tüm içerik tag'lerdeydi → junk
-                bool(re.search(r'\b[mlb]\s+[\d.-]', text_after_tags))  # Vektör komutu var
-            )
-            
-            # Effect sütunu doluysa FX satırı (parts[8])
+            current_vectors = []
             effect_field = parts[8].strip() if len(parts) > 8 else ""
-            # [BUG-C FIX] Name/Actor alanında "Banner" veya "Credits" geçenler
-            # bazı encoding araçları scroll efektini Name sütununa yazar.
-            # Effect alanı boş ama Name alanı "Banner"/"Scroll"/"Credits" ise skip et.
+
             _ACTOR_BANNER_RE = re.compile(
                 r'^(?:banner|scroll|credits?|staff|cast|credit_|rolling)',
                 re.IGNORECASE
@@ -633,7 +617,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     "_pysubs2_ev": _ev_item.get('_ev'),
                 })
                 continue
-            # [YENİ Aşama 1] Banner/Scroll efekti → kayan credits/staff roll → çevirme
+
             is_banner_scroll = _has_scroll_effect(effect_field)
             if is_banner_scroll:
                 _fn = process_and_replace_subtitle
@@ -641,7 +625,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 _bs_key  = f"BANNER:{style_name}"
                 if _bs_key not in _bs_seen:
                     _bs_seen.add(_bs_key)
-                    print("[Skip] Banner/Scroll efekti: credits satiri atlanıyor (içerik gizli)")
+                    print("[Skip] Banner/Scroll efekti: credits satiri atlanıyor")
                 _fn._banner_seen = _bs_seen
                 structured_events.append({
                     "line": line, "parts": parts,
@@ -653,165 +637,60 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     "_pysubs2_ev": _ev_item.get('_ev'),
                 })
                 continue
-            # ── YENİ MİMARİ: 299K Koruma Motoru + 3 Özel ASS Motoru BİRİNCİL OTORİTEDİR ──
-            # Eski kaba is_fx_line / is_tag_heavy_fx / has_hard_animation / is_per_char_karaoke
-            # blokları KALDIRILDI: \clip(m ...), \iclip(m ...), \t(), \move(), harf-gradient
-            # (\c&H/\frz) ve karaoke satırları doğrudan subtitle_safety + 3 Özel ASS Motoru
-            # tarafından güvenle korunur, dedup yapılır ve çevrilir.
-            # Burada YALNIZCA saf vektör çizim (\p1..9), telif bildirimi ve saf m/l/b koordinatı elenir.
-            is_fx_line = False
-            is_tag_heavy_fx = False
-            is_per_char_karaoke = False
 
-            # [COPYRIGHT-SKIP] Telif hakki bildirimi mi? Hicbir zaman cevirmek zorunda degiliz.
-            if not is_junk:
-                _raw_no_tags_strip = re.sub(r'{[^}]*}', '', raw_text).strip()
-                if _COPYRIGHT_SKIP_RE.search(_raw_no_tags_strip):
-                    is_junk = True
-                    # [ANTI-SPAM] Copyright skip - sadece 1 kez logla
-                    _fn2 = process_and_replace_subtitle
-                    _cpr_seen = getattr(_fn2, '_cpr_seen', set())
-                    _cpr_key = f"CPR:{_raw_no_tags_strip[:30]}"
-                    if _cpr_key not in _cpr_seen:
-                        _cpr_seen.add(_cpr_key)
-                        print("[Skip] Copyright/telif satiri atlandi (içerik gizli)")
-                    _fn2._cpr_seen = _cpr_seen
-
-            # Regex for "m X Y", "l X Y", "b X Y" sequences common in ASS drawings
-            vector_pattern = r'\b[mlb]\s+[\d\s.-]+'
-            vector_matches = list(re.finditer(vector_pattern, cleaned_content))
-            vector_len = sum(len(m.group(0)) for m in vector_matches)
-
-            # 2. Yalnızca saf çizim (\p1..9) veya >%60 vektör koordinatı ise atla
-            if has_drawing_tag:
+            _raw_no_tags_strip = re.sub(r'{[^}]*}', '', raw_text).strip()
+            if _COPYRIGHT_SKIP_RE.search(_raw_no_tags_strip):
                 is_junk = True
-                _fn = process_and_replace_subtitle
-                _fx_key = "FX_DRAW"
-                _fx_seen = getattr(_fn, '_skip_seen', set())
-                if _fx_key not in _fx_seen:
-                    _fx_seen.add(_fx_key)
-                    print("[Skip] Saf vektor cizim (\\p1..9) satiri atlaniyor -- tekrarlar bastirildi")
-                _fn._skip_seen = _fx_seen
+                _fn2 = process_and_replace_subtitle
+                _cpr_seen = getattr(_fn2, '_cpr_seen', set())
+                _cpr_key = f"CPR:{_raw_no_tags_strip[:30]}"
+                if _cpr_key not in _cpr_seen:
+                    _cpr_seen.add(_cpr_key)
+                    print("[Skip] Copyright/telif satiri atlandi")
+                _fn2._cpr_seen = _cpr_seen
 
-            elif vector_len > 0:
-                if (vector_len / len(cleaned_content)) > 0.6: # Strict > 60% is Junk
-                    is_junk = True
-                    pass  # [ANTI-SPAM] Vector skip print kapatildi
-                else:
-                    # It's MIXED content (e.g. "Text m 0 0").
-                    # PROTECT the vector parts by treating them as Tags!
-                    
-                    preserved_vectors = []
-                    def mask_vector(match):
-                        preserved_vectors.append(match.group(0))
-                        return f" __VEC{len(preserved_vectors)-1}__ "
-                    
-                    cleaned_content = re.sub(vector_pattern, mask_vector, cleaned_content)
-                    current_vectors = preserved_vectors
-
-            # 3. Check for High Digit Density (> 50% numbers) - Only if not already junk
+            # Yeni 299K motoru ile saf çizim (\p1..9 veya saf vektör koordinatı) kontrolü
             if not is_junk:
-                digit_count = sum(c.isdigit() for c in cleaned_content)
-                # Be careful not to count our placeholders as junk
-                text_len = len(cleaned_content)
-                if text_len > 10 and (digit_count / text_len) > 0.6: # Increased threshold to 60%
+                _eng_probe = _protect_inline(raw_text, dialect='ass')
+                if _eng_probe.reason in ('ASS drawing mode', 'drawing without a valid text span'):
                     is_junk = True
-                    pass  # [ANTI-SPAM] Digit density print kapatildi
-            
+                    _fn = process_and_replace_subtitle
+                    _fx_seen = getattr(_fn, '_skip_seen', set())
+                    if "FX_DRAW" not in _fx_seen:
+                        _fx_seen.add("FX_DRAW")
+                        print("[Skip] Yeni motor: saf vektor cizim (\\p1..9) atlandi -- tekrarlar bastirildi")
+                    _fn._skip_seen = _fx_seen
+
             if is_junk:
-                 structured_events.append({
-                    "line": line, # Orijinal satırı koru
+                structured_events.append({
+                    "line": line,
                     "parts": parts,
-                    "text": raw_text, 
+                    "text": raw_text,
                     "tags": tags_list if tags_list else [],
-                    "vectors": current_vectors, 
-                    "start": parts[1], "end": parts[2], "style": style_name, 
+                    "vectors": current_vectors,
+                    "start": parts[1], "end": parts[2], "style": style_name,
                     "original_text": raw_text,
-                    "type": "dialogue", 
-                    "skip_translation": True, 
-                    "skip_reason": "junk/vector/fx",
-                    "_pysubs2_ev": _ev_item.get('_ev'),  # [FIX] Song Pass icin
+                    "type": "dialogue",
+                    "skip_translation": True,
+                    "skip_reason": "drawing/copyright",
+                    "_pysubs2_ev": _ev_item.get('_ev'),
                 })
-                 continue
-            
-            # NOTE: If we masked vectors, 'cleaned_content' now has __VEC0__.
-            # We need to restore them AFTER translation (handled in restore steps).
+                continue
 
-            # Check Heuristic Protection (Songs/Romaji)
-            # Use original raw_text for pattern checks to see tags
-            
-            is_song_symbol = '♪' in raw_text or '♬' in raw_text
-            # ... other checks ...
-            
-            # Simplified Logic for speed/readability in snippet:
-            # Reconstruct logic from previous but optimized
-            
-            # [FIX] Stil adı kontrolü: Artık is_song_style_name() fonksiyonu kullanılıyor.
-            # 'op' kelimesi 'OPa' stilinde yanlış eşleşmiyecek.
             is_song_style = is_song_style_name(style_name)
-            # [FIX 2] Karaoke tespiti: \k, \K, \kf, \ko hepsini kapsar
             has_karaoke = has_karaoke_tags(raw_text)
-            
-            # [FIX] Konumlandırma Koruması
-            # Sadece gerçekten "sadece grafik" olan kısa pos satırları atla.
-            # Gerçek diyalog içerikli satırlar (4+ kelime) ASLA atlanmaz.
-            # protect_positioning=True: hiçbir şey atlanmaz (tam koruma modu)
-            has_position_tags = (
-                r'\pos' in raw_text or
-                r'\move' in raw_text or
-                r'\org' in raw_text or
-                r'\clip' in raw_text or
-                r'\iclip' in raw_text
-            )
-            if has_position_tags and not prefs.get('protect_positioning', False):
-                _pos_word_count = len(clean_text_no_tags.strip().split())
-                _is_signs_style = style_name.lower().startswith('sign') or 'sign' in style_name.lower()
-                # Kısa + Signs stili → grafik etiket, çevirme
-                # [KRİTİK FIX] İngilizce tabela/yazı varsa → ÇEVİR (EXIT, OPEN, DANGER vb.)
-                if _pos_word_count <= 3 and _is_signs_style:
-                    _pos_txt = re.sub(r'__[A-Za-z0-9]+__', '', clean_text_no_tags).strip()
-                    if _is_english_content(_pos_txt):
-                        pass  # İngilizce → aşağıya devam, çevir
-                    else:
-                        structured_events.append({
-                            "line": line,
-                            "parts": parts,
-                            "text": raw_text,
-                            "type": "dialogue",
-                            "skip_translation": True,
-                            "reason": "position+short (grafik etiket)",
-                            "_pysubs2_ev": _ev_item.get('_ev'),
-                        })
-                        continue
-                # else: içerik var → ÇEVİR (aşağıya devam et)
 
-            
-            # Romaji / Kisa Satir Detect
-            # [FIX] clean_word icin cleaned_content DEGIL clean_text_no_tags kullan.
-            # cleaned_content icinde __T0__ gibi placeholder'lar var; bunlar \w karakteri
-            # sayilir ve re.sub filtrelemez. Ornek: __T0__OK -> 'T0OK' -> whitelist'te yok
-            # -> {\an8}OK yanlis skip ediliyordu! clean_text_no_tags saf metindir.
             clean_word = re.sub(r'[^\w]', '', clean_text_no_tags).lower()
-            # [FIX] 1-2 karakter -> her zaman atla (anlamsiz, cevirmege gerek yok)
-            is_very_short = 0 < len(clean_text_no_tags.strip()) <= 2
-            is_english = clean_word in SHORT_ENGLISH_WHITELIST
-            has_tags = len(tags_list) > 0
-            
-            # Konumlama tag'i var mı? (\pos, \move, \org)
-            has_pos_tag = (r'\pos' in raw_text or r'\move' in raw_text or r'\org' in raw_text)
-            
-            # Skip Check Logic
+            is_very_short = 0 < len(clean_text_no_tags.strip()) <= 2 and clean_word not in SHORT_ENGLISH_WHITELIST
+
             should_skip_translation = False
             skip_reason = ""
-            
+
+            # Yalnızca Romaji/JP karaoke veya 1-2 karakter anlamsız sembolleri atla;
+            # İngilizce ♪ satırları, kısa Signs tabelaları, \pos/\clip/\iclip/\t() hepsi yeni motora gider!
             matches_skip_criteria = (
-                is_song_symbol or
-                # [KRİTİK FIX] Karaoke + şarkı stili: sadece Romaji ise atla
-                # İngilizce sarkı sözü ise (örn. "I'll find my way") → ÇEVİR
                 (is_song_style and has_karaoke and not _is_english_content(clean_text_no_tags)) or
-                (is_song_style and is_song_symbol) or
-                is_very_short or
-                (has_tags and len(clean_text_no_tags.strip()) <= 3 and not is_english)
+                is_very_short
             )
             
             # [STİL SONEK SİSTEMİ] ROM/JPN/KOR/CHN/CREDIT → atla | ENG/ALT → zorla çevir
