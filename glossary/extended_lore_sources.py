@@ -6,13 +6,14 @@ Only public, keyless endpoints are used (MediaWiki, AniList and Jikan).
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass, field
 from hashlib import sha1
 from html import unescape
 from html.parser import HTMLParser
 import re
 import threading
+import time
 import unicodedata
 from typing import Any, Iterable
 from urllib.parse import unquote, urlparse
@@ -29,12 +30,23 @@ _NOISE_RE = re.compile(
     r"file:|template:|user:|talk:|portal:|recent changes\b|special:|"
     r"copyright\b|staff\b|credits\b|trivia\b|navigation\b|main page\b)", re.I
 )
+_WIKIPEDIA_NOISE_RE = re.compile(
+    r"^(?:18|19|20)\d{2}(?:\b|['’])|\b(?:listesi|list of|lists of|video oyunları listesi)\b|"
+    r"\b(?:video oyunları|video games)\s*(?:listesi|list|by year)|"
+    r"\b(?:playstation|xbox|nintendo|game boy|wii|switch)\s*\d*\b.*\b(?:oyunları|games)\b|"
+    r"\b(?:oyunları|games)\s*(?:listesi|list)\b", re.I
+)
+_WIKIPEDIA_PERSON_CATEGORY_RE = re.compile(
+    r"\b(?:voice actors?|seslendirmenler|actors?|actress(?:es)?|people|living people|"
+    r" doğumlular|ölenler|births|deaths)\b", re.I
+)
 _HTML_RE = re.compile(r"<[^>]*>")
 _REF_RE = re.compile(r"<ref\b[^>]*>.*?</ref\s*>|<ref\b[^>]*/\s*>", re.I | re.S)
 _TEMPLATE_RE = re.compile(r"\{\{[^{}]*\}\}")
 _WIKI_LINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 _CITATION_RE = re.compile(r"\[(?:\d+|citation needed|note\s+\d+)\]", re.I)
 _SPACE_RE = re.compile(r"\s+")
+_REQUEST_CONTEXT = threading.local()
 
 
 def clean_wiki_text(value: Any, *, limit: int = 600) -> str:
@@ -101,9 +113,45 @@ def _slug(value: str) -> str:
     return re.sub(r"-+", "-", value)[:70]
 
 
+def _slug_title_stems(title: str) -> list[str]:
+    """Peel common sequel/season subtitles, preserving most-specific first."""
+    stems = []
+    current = clean_wiki_text(title, limit=250)
+    patterns = (
+        r"\s+(?:season\s*\d+|s\s*\d+|part\s*\d+|final\s+season)$",
+        r"\s+(?:ii|iii|iv|v|vi|vii|viii|ix|x|\d{1,2})$",
+        r"\s*[:：]\s*[^:：]+$",
+        r"\s+[–—]\s+[^–—]+$",
+    )
+    for _ in range(5):
+        slug = _slug(current)
+        if slug and slug not in stems:
+            stems.append(slug)
+        shortened = current
+        for pattern in patterns:
+            candidate = re.sub(pattern, "", current, flags=re.I).strip()
+            if candidate and candidate != current:
+                shortened = candidate
+                break
+        if shortened == current:
+            break
+        current = shortened
+    return stems
+
+
 def _page_is_noise(title: str) -> bool:
     clean = clean_wiki_text(title, limit=150)
     return not clean or bool(_NOISE_RE.search(clean)) or len(clean) > 100
+
+
+def _wikipedia_noise_title(title: str) -> bool:
+    clean = clean_wiki_text(title, limit=180)
+    return not clean or bool(_WIKIPEDIA_NOISE_RE.search(clean)) or _page_is_noise(clean)
+
+
+def _wikipedia_noise_categories(categories: Iterable[str]) -> bool:
+    joined = " ".join(clean_wiki_text(value, limit=150) for value in categories)
+    return bool(_WIKIPEDIA_PERSON_CATEGORY_RE.search(joined))
 
 
 def _category_for_page(title: str, categories: Iterable[str], description: str,
@@ -350,13 +398,26 @@ def _response_json(response: Any) -> dict[str, Any]:
     return data
 
 
+def _request_timeout(timeout: float) -> float:
+    deadline = getattr(_REQUEST_CONTEXT, "deadline", None)
+    if deadline is None:
+        return min(5.5, max(0.1, float(timeout)))
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise requests.Timeout("source deadline exceeded")
+    return min(5.5, max(0.1, float(timeout)), remaining)
+
+
 def _get_json(url: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
-    response = requests.get(url, params=params, headers=_HEADERS, timeout=timeout)
+    response = requests.get(url, params=params, headers=_HEADERS,
+                            timeout=_request_timeout(timeout))
     return _response_json(response)
 
 
 def _post_json(url: str, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
-    response = requests.post(url, json=payload, headers=_HEADERS, timeout=timeout)
+    headers = {**_HEADERS, "Accept": "application/json", "Content-Type": "application/json"}
+    response = requests.post(url, json=payload, headers=headers,
+                             timeout=_request_timeout(timeout))
     return _response_json(response)
 
 
@@ -380,9 +441,8 @@ def _wiki_endpoints(source: str, title: str, external_ids: dict[str, Any] | None
                 aliases.append(host[:-11])
             elif re.fullmatch(r"[A-Za-z0-9_-]{2,70}", value):
                 aliases.append(value)
-    base = _slug(title)
-    if base:
-        aliases.extend((base, base.replace("-", "")))
+    for stem in _slug_title_stems(title):
+        aliases.extend((stem, stem.replace("-", "")))
     seen = set()
     out = []
     for alias in aliases:
@@ -396,7 +456,7 @@ def _wiki_endpoints(source: str, title: str, external_ids: dict[str, Any] | None
             out.append(f"https://{alias}.miraheze.org/w/api.php")
         else:
             out.append(f"https://{alias}.fandom.com/api.php")
-    return out[:4]
+    return out[:12]
 
 
 def _wiki_collect(endpoint: str, source: str, series_title: str, episode: int | None,
@@ -451,6 +511,8 @@ def _wiki_collect(endpoint: str, source: str, series_title: str, episode: int | 
         if category == "episode_note" and extract and not synopsis:
             synopsis = extract
     for heading, entry in parsed_entries:
+        if _WIKIPEDIA_PERSON_CATEGORY_RE.search(heading):
+            continue
         category = _category_for_page(heading, [], entry, episode)
         if category == "term" and not re.search(r"\b(techniques?|abilities|skills?|weapons?|items?|magic|spells?|powers?)\b", heading, re.I):
             continue
@@ -499,10 +561,12 @@ def _error_note(source: str, exc: Exception) -> str:
 _ANILIST_QUERY = """query ($id: Int, $search: String) {
   Media(id: $id, search: $search, type: ANIME) {
     id title { romaji english native } description(asHtml: false)
-    characters(perPage: 50, sort: [ROLE, RELEVANCE]) {
-      edges { role node { id name { full native } gender description(asHtml: false)
-        voiceActors(language: JAPANESE) { name { full native } }
-      } }
+    characters(sort: [ROLE, RELEVANCE], page: 1, perPage: 25) {
+      edges {
+        role
+        voiceActors(language: JAPANESE) { name { full } }
+        node { id name { full native } gender description(asHtml: false) }
+      }
     }
   }
 }"""
@@ -535,7 +599,7 @@ def _anilist_collect(title: str, timeout: float,
         full = name.get("full") or name.get("native") or ""
         native = name.get("native") or ""
         description = clean_wiki_text(node.get("description", ""), limit=420)
-        voices = [v.get("name", {}).get("full", "") for v in node.get("voiceActors", [])
+        voices = [v.get("name", {}).get("full", "") for v in edge.get("voiceActors", [])
                   if isinstance(v, dict) and isinstance(v.get("name"), dict)]
         if voices:
             voice_line = "Voice: " + ", ".join(v for v in voices if v)
@@ -610,56 +674,99 @@ def _jikan_collect(title: str, external_ids: dict[str, Any] | None, episode: int
 
 def _wikipedia_collect(language: str, title: str, season: int | None, episode: int | None,
                        timeout: float) -> tuple[list[SelectableContextItem], str]:
+    """Fetch EN articles; TR rows are resolved only through exact langlinks.
+
+    The Turkish Wikipedia free-text search is intentionally not used: it tends
+    to return broad year/game lists and unrelated voice-actor biographies.
+    """
     source = f"wikipedia_{language}"
-    api = f"https://{language}.wikipedia.org/w/api.php"
+    en_api = "https://en.wikipedia.org/w/api.php"
+    tr_api = "https://tr.wikipedia.org/w/api.php"
     query = title
     if episode is not None:
         query += f" episode {episode}"
         if season is not None:
             query += f" season {season}"
-    search = _get_json(api, {"action": "query", "list": "search", "srsearch": query,
-                             "srnamespace": 0, "srlimit": 8, "format": "json", "utf8": 1}, timeout)
+    search = _get_json(en_api, {"action": "query", "list": "search", "srsearch": query,
+                                "srnamespace": 0, "srlimit": 8, "format": "json", "utf8": 1}, timeout)
     rows = search.get("query", {}).get("search", [])
     titles = [clean_wiki_text(row.get("title", ""), limit=180) for row in rows
-              if isinstance(row, dict) and not _page_is_noise(row.get("title", ""))]
+              if isinstance(row, dict) and not _page_is_noise(row.get("title", ""))
+              and not _wikipedia_noise_title(row.get("title", ""))]
     if not titles:
         return [], ""
-    detail = _get_json(api, {"action": "query", "prop": "extracts|langlinks|categories",
-                             "exintro": 1, "explaintext": 1, "lllang": "tr", "lllimit": 1,
-                             "cllimit": "max", "titles": "|".join(titles[:8]),
-                             "format": "json", "utf8": 1}, timeout)
-    pages = detail.get("query", {}).get("pages", {})
-    values = pages.values() if isinstance(pages, dict) else pages if isinstance(pages, list) else []
+    en_detail = _get_json(en_api, {"action": "query", "prop": "extracts|langlinks|categories",
+                                   "exintro": 1, "explaintext": 1, "lllang": "tr", "lllimit": 1,
+                                   "cllimit": "max", "titles": "|".join(titles[:8]),
+                                   "format": "json", "utf8": 1}, timeout)
+    en_pages = en_detail.get("query", {}).get("pages", {})
+    en_values = list(en_pages.values()) if isinstance(en_pages, dict) else en_pages if isinstance(en_pages, list) else []
+
+    if language == "tr":
+        # Resolve only direct English -> Turkish interwiki targets. Never add a
+        # Turkish free-search result that has no exact paired English article.
+        tr_to_en: dict[str, str] = {}
+        tr_titles = []
+        for page in en_values:
+            if not isinstance(page, dict):
+                continue
+            en_name = clean_wiki_text(page.get("title", ""), limit=180)
+            for link in page.get("langlinks", []):
+                if isinstance(link, dict) and link.get("lang") == "tr":
+                    tr_name = clean_wiki_text(link.get("*", link.get("title", "")), limit=180)
+                    if tr_name and not _page_is_noise(tr_name) and not _wikipedia_noise_title(tr_name):
+                        tr_titles.append(tr_name)
+                        tr_to_en[_norm(tr_name)] = en_name
+                    break
+        tr_titles = list(dict.fromkeys(tr_titles))[:8]
+        if not tr_titles:
+            return [], ""
+        localized = _get_json(tr_api, {"action": "query", "prop": "extracts|categories",
+                                       "exintro": 1, "explaintext": 1, "cllimit": "max",
+                                       "titles": "|".join(tr_titles), "format": "json", "utf8": 1}, timeout)
+        localized_pages = localized.get("query", {}).get("pages", {})
+        values = localized_pages.values() if isinstance(localized_pages, dict) else localized_pages if isinstance(localized_pages, list) else []
+        api = tr_api
+    else:
+        values = en_values
+        api = en_api
+
     out = []
     synopsis = ""
     for page in values:
         if not isinstance(page, dict):
             continue
-        name = clean_wiki_text(page.get("title", ""), limit=180)
-        if not name or _page_is_noise(name):
+        page_name = clean_wiki_text(page.get("title", ""), limit=180)
+        if not page_name or _page_is_noise(page_name) or _wikipedia_noise_title(page_name):
             continue
+        english_name = tr_to_en.get(_norm(page_name), page_name) if language == "tr" else page_name
         cats = [c.get("title", "") for c in page.get("categories", []) if isinstance(c, dict)]
+        if _wikipedia_noise_categories(cats):
+            continue
         extract = clean_wiki_text(page.get("extract", ""), limit=800)
-        langlinks = page.get("langlinks", [])
-        suggested_tr = name if language == "tr" else ""
-        for link in langlinks:
-            if isinstance(link, dict) and (link.get("lang") == "tr" or "*" in link):
-                suggested_tr = clean_wiki_text(link.get("*", link.get("title", "")), limit=180)
-                break
-        category = _category_for_page(name, cats, extract, episode)
-        # A matching main article is useful synopsis context, not an asserted episode summary.
+        category = _category_for_page(english_name, cats, extract, episode)
+        if language == "tr":
+            suggested_tr = page_name
+        else:
+            suggested_tr = ""
+            for link in page.get("langlinks", []):
+                if isinstance(link, dict) and link.get("lang") == "tr":
+                    suggested_tr = clean_wiki_text(link.get("*", link.get("title", "")), limit=180)
+                    break
         if not synopsis and extract and (category == "episode_note" or
-                                         (episode is None and _norm(name) == _norm(title))):
+                                         (episode is None and _norm(english_name) == _norm(title))):
             synopsis = extract
-        item = _item(category, name, source, suggested_tr=suggested_tr,
-                     description=extract, confidence=0.81 if cats else 0.74,
+        item = _item(category, english_name, source, suggested_tr=suggested_tr,
+                     description=extract, confidence=0.82 if cats else 0.76,
                      selected=category == "episode_note")
         if item:
             out.append(item)
-    # Character/cast lists are often sections of the main Wikipedia article,
-    # not standalone pages. Parse only a few search hits and retain their
-    # section category rather than turning the entire page into one term.
-    for page_title in titles[:3]:
+
+    # Pull only the already matched article pages' sections; this gives clean
+    # character/cast lists without turning unrelated search results into terms.
+    parse_titles = [clean_wiki_text(page.get("title", ""), limit=180) for page in values
+                    if isinstance(page, dict) and page.get("title")][:3]
+    for page_title in parse_titles:
         try:
             parsed = _get_json(api, {"action": "parse", "page": page_title,
                                      "prop": "text", "format": "json", "utf8": 1}, timeout)
@@ -669,9 +776,11 @@ def _wikipedia_collect(language: str, title: str, season: int | None, episode: i
             parser = _WikiSectionParser()
             parser.feed(str(html))
             for heading, entry in parser.entries:
+                if _WIKIPEDIA_PERSON_CATEGORY_RE.search(heading):
+                    continue
                 category = _category_for_page(heading, [], entry, episode)
                 if category == "term" and not re.search(
-                        r"\b(techniques?|abilities|skills?|weapons?|items?|magic|spells?|powers?)\b",
+                        r"\\b(techniques?|abilities|skills?|weapons?|items?|magic|spells?|powers?)\\b",
                         heading, re.I):
                     continue
                 name, description = _parse_list_item(entry)
@@ -742,9 +851,19 @@ def _merge_items(records: Iterable[SelectableContextItem]) -> list[SelectableCon
 def _episode_relevance(items: list[SelectableContextItem], synopsis: str,
                        episode: int | None) -> None:
     text = _norm(synopsis)
+
+    def is_mentioned(name: str) -> bool:
+        key = _norm(name)
+        if not key:
+            return False
+        if any(ord(char) > 127 for char in key):
+            # CJK scripts commonly have no whitespace boundaries between names.
+            return len(key) >= 2 and key in text
+        return bool(re.search(rf"(?<!\w){re.escape(key)}(?!\w)", text))
+
     for item in items:
-        mentioned = any(_norm(name) and re.search(rf"\b{re.escape(_norm(name))}\b", text)
-                        for name in (item.source_name, item.native_name, item.suggested_tr))
+        mentioned = any(is_mentioned(name) for name in
+                        (item.source_name, item.native_name, item.suggested_tr))
         if item.role == "main" or mentioned or item.category == "episode_note":
             item.selected_by_default = True
 
@@ -761,7 +880,7 @@ def build_selectable_context_bundle(series_title: str, *, media_type: str = "unk
                                     season: int | None = None, episode: int | None = None,
                                     external_ids: dict | None = None,
                                     enabled_sources: dict | None = None,
-                                    timeout: float = 8.0) -> SelectableContextBundle:
+                                    timeout: float = 5.0) -> SelectableContextBundle:
     """Fetch available lore concurrently; errors become short bundle warnings."""
     title = clean_wiki_text(series_title, limit=250)
     bundle = SelectableContextBundle(title, season, episode,
@@ -769,9 +888,13 @@ def build_selectable_context_bundle(series_title: str, *, media_type: str = "unk
     if not title:
         bundle.warnings.append("series title is empty; no sources queried")
         return bundle
+    try:
+        requested_timeout = float(timeout)
+    except (TypeError, ValueError):
+        requested_timeout = 5.0
+    request_timeout = min(5.5, max(0.1, requested_timeout))
     tasks = {}
     warnings: list[str] = []
-    warn_lock = threading.Lock()
     source_result: list[tuple[str, list[SelectableContextItem], str]] = []
 
     def add_task(key: str, fn):
@@ -779,26 +902,43 @@ def build_selectable_context_bundle(series_title: str, *, media_type: str = "unk
             tasks[key] = fn
 
     for key, src in (("wiki_gg", "wiki_gg"), ("miraheze", "miraheze"), ("fandom", "fandom")):
-        add_task(key, lambda src=src: _mediawiki_source(src, title, external_ids, episode, timeout))
+        add_task(key, lambda src=src: _mediawiki_source(src, title, external_ids, episode, request_timeout))
     for lang in ("en", "tr"):
         key = f"wikipedia_{lang}"
-        add_task(key, lambda lang=lang: _wikipedia_collect(lang, title, season, episode, timeout))
-    add_task("anilist", lambda: _anilist_collect(title, timeout, external_ids))
-    add_task("jikan", lambda: _jikan_collect(title, external_ids, episode, timeout))
+        add_task(key, lambda lang=lang: _wikipedia_collect(lang, title, season, episode, request_timeout))
+    add_task("anilist", lambda: _anilist_collect(title, request_timeout, external_ids))
+    add_task("jikan", lambda: _jikan_collect(title, external_ids, episode, request_timeout))
 
     if not tasks:
         return bundle
-    with ThreadPoolExecutor(max_workers=min(8, len(tasks)), thread_name_prefix="lore") as pool:
-        futures = {pool.submit(fn): key for key, fn in tasks.items()}
-        for future in as_completed(futures):
-            key = futures[future]
+    def run_with_deadline(fn):
+        _REQUEST_CONTEXT.deadline = time.monotonic() + request_timeout
+        try:
+            return fn()
+        finally:
             try:
-                items, synopsis = future.result()
-                if items or synopsis:
-                    source_result.append((key, items, synopsis))
-            except Exception as exc:
-                with warn_lock:
-                    warnings.append(_error_note(key, exc))
+                del _REQUEST_CONTEXT.deadline
+            except AttributeError:
+                pass
+
+    pool = ThreadPoolExecutor(max_workers=min(8, len(tasks)), thread_name_prefix="lore")
+    futures = {pool.submit(run_with_deadline, fn): key for key, fn in tasks.items()}
+    done, pending = wait(futures, timeout=request_timeout + 0.35)
+    for future in done:
+        key = futures[future]
+        try:
+            items, synopsis = future.result()
+            if items or synopsis:
+                source_result.append((key, items, synopsis))
+        except Exception as exc:
+            warnings.append(_error_note(key, exc))
+    for future in pending:
+        key = futures[future]
+        future.cancel()
+        warnings.append(f"{key}: timeout; skipped")
+    # Do not let a slow API hold the caller past the aggregate deadline. Running
+    # requests have their own deadline and will stop before starting another call.
+    pool.shutdown(wait=False, cancel_futures=True)
     all_items = [item for _, items, _ in source_result for item in items]
     synopsis_candidates = [(key, synopsis) for key, _, synopsis in source_result if synopsis]
     # Jikan's endpoint is episode-specific; Wikipedia excerpts are the fallback.
