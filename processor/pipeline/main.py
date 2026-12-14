@@ -1665,6 +1665,31 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         except Exception as _batch_glossary_err:
                             record("worker_error", level="WARNING", stage="termbase", exc=_batch_glossary_err)
 
+                        # ── Diyalog Sürekliliği (Sliding Window + Sen/Siz Kilidi) ──
+                        _cont_tracker = prefs.get('_continuity_tracker_inst')
+                        if _cont_tracker is None:
+                            try:
+                                from processor.dialogue_continuity import ContinuityTracker as _CT
+                                _cont_tracker = _CT()
+                                prefs['_continuity_tracker_inst'] = _cont_tracker
+                            except Exception:
+                                _cont_tracker = False
+                                prefs['_continuity_tracker_inst'] = False
+                        if _cont_tracker:
+                            try:
+                                _batch_speakers = [
+                                    str(chunk[idx_i].get('actor') or '').strip()
+                                    for idx_i in indices_to_translate
+                                ]
+                                _cont_blk = _cont_tracker.build_continuity_block(
+                                    next_speakers=[s for s in _batch_speakers if s] or None,
+                                    max_chars=420,
+                                )
+                                if _cont_blk:
+                                    _batch_contexts.append(_cont_blk)
+                            except Exception:
+                                pass
+
                         _merged_ctx = '\n\n'.join(block for block in _batch_contexts if block).strip()
                         if _merged_ctx != (_patf_orig_ctx or ''):
                             translator.set_additional_context(_merged_ctx or None)
@@ -1688,6 +1713,16 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 translator.set_additional_context(_patf_orig_ctx)
 
                         
+                        # Sliding context güncelle (sonraki batch için sen/siz + sahne devamlılığı)
+                        if _cont_tracker and results:
+                            try:
+                                _rec_en = texts_to_translate[:len(results)]
+                                _rec_tr = results[:len(_rec_en)]
+                                _rec_sp = [str(chunk[idx_i].get('actor') or '').strip() for idx_i in indices_to_translate[:len(_rec_en)]]
+                                _cont_tracker.record_batch(_rec_en, _rec_tr, speakers=_rec_sp)
+                            except Exception:
+                                pass
+
                         # [FIX] Güvenli index erişimi: result listesi batch'ten kısa gelebilir
                         result_count = min(len(results), len(indices_to_translate))
                         
@@ -1706,6 +1741,15 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 # positions exactly; no fuzzy tag restoration.
                                 _safe_item = chunk[original_idx]
                                 if res and res != original_text_ai and _same_control_spans(original_text_ai, res):
+                                    # Akıllı Türkçe \N satır bölme (yalnızca uzun düz diyaloglarda, ASS tag'leri %100 korunur)
+                                    if not _safe_item.get('is_sign') and r'\N' not in res and '{' not in res and len(res) > 46:
+                                        try:
+                                            from processor.turkish_subtitle_polish import smart_wrap_turkish_ass as _wrap_tr
+                                            _wrapped = _wrap_tr(res, max_line_chars=46)
+                                            if _wrapped and _same_control_spans(original_text_ai, _wrapped):
+                                                res = _wrapped
+                                        except Exception:
+                                            pass
                                     _safe_item['parts'][9] = res
                                     _safe_item['text'] = res
                                     _safe_ev = _safe_item.get('_pysubs2_ev')

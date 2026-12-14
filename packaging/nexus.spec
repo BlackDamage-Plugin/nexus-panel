@@ -125,6 +125,10 @@ hiddenimports = [
     "glossary.inflection_matcher",
     "glossary.prescan_orchestrator",
     "glossary.extended_lore_sources",
+    "glossary.wiki_evidence_presenter",
+    "processor.dialogue_continuity",
+    "processor.turkish_subtitle_polish",
+    "processor.translation_quality_report",
     # UI page modules are assembled by compatibility shims.
     "pages",
     "pages.about",
