@@ -160,7 +160,50 @@ def build_glossary(
 
     if not slug:
         if verbose:
-            print(f"[Glossary] '{anime_title}' için Fandom wiki bulunamadı — atlanıyor.")
+            print(f"[Glossary] '{anime_title}' için Fandom wiki bulunamadı — çoklu wiki/lore (Wiki.gg/Miraheze/Wikipedia/AniList/Jikan) deneniyor...")
+        try:
+            from glossary.extended_lore_sources import build_selectable_context_bundle as _build_ext_lore
+            _ext_ids = {}
+            if details.get("anilist_id"):
+                _ext_ids["anilist"] = str(details["anilist_id"])
+            if details.get("mal_id"):
+                _ext_ids["mal"] = str(details["mal_id"])
+            _ext_bundle = _build_ext_lore(
+                title_clean,
+                media_type=media_type if media_type != "auto" else "unknown",
+                season=season_num,
+                external_ids=_ext_ids or None,
+                timeout=5.0,
+            )
+            if _ext_bundle and getattr(_ext_bundle, "items", None):
+                _ext_terms = {"characters": [], "locations": [], "skills": [], "organizations": [], "terminology": []}
+                _cat_map = {
+                    "character": "characters",
+                    "location": "locations",
+                    "faction": "organizations",
+                    "term": "terminology",
+                }
+                for _it in _ext_bundle.items:
+                    _bucket = _cat_map.get(getattr(_it, "category", "term"), "terminology")
+                    _nm = str(getattr(_it, "source_name", "") or "").strip()
+                    if _nm and _nm not in _ext_terms[_bucket]:
+                        _ext_terms[_bucket].append(_nm)
+                _ext_terms = {k: v for k, v in _ext_terms.items() if v}
+                if _ext_terms:
+                    _fb_entry = {
+                        "wiki":       "+".join(_ext_bundle.sources_used or ["extended_lore"]),
+                        "fetched_at": datetime.now(timezone.utc).isoformat(),
+                        "terms":      _ext_terms,
+                    }
+                    cache[stable_key] = _fb_entry
+                    _save_cache(cache)
+                    _session_cache[stable_key] = _fb_entry
+                    if verbose:
+                        _tot_ext = sum(len(v) for v in _ext_terms.values())
+                        print(f"[Glossary] '{anime_title}' → çoklu wiki/lore ile {_tot_ext} terim çekildi ({_fb_entry['wiki']})")
+                    return _fb_entry
+        except Exception:
+            pass
         if metadata_chars:
             _chars_clean = [c.strip() for c in metadata_chars if c and c.strip()]
             if _chars_clean:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -75,6 +76,35 @@ class ExtendedLoreSourcesTests(unittest.TestCase):
     def test_wikigg_slug_detection_from_title(self):
         endpoints = _wiki_endpoints("wiki_gg", "Frieren: Beyond Journey's End", None)
         self.assertEqual(endpoints[0], "https://frieren-beyond-journey-s-end.wiki.gg/api.php")
+
+    def test_sequel_suffix_peeling_probes_original_and_base_slug_forms(self):
+        endpoints = _wiki_endpoints("fandom", "Sword Art Online II", None)
+        self.assertEqual(endpoints[:4], [
+            "https://sword-art-online-ii.fandom.com/api.php",
+            "https://swordartonlineii.fandom.com/api.php",
+            "https://sword-art-online.fandom.com/api.php",
+            "https://swordartonline.fandom.com/api.php",
+        ])
+
+    def test_season_part_final_and_colon_subtitles_are_peeled(self):
+        for title, expected in (("Series Season 2", "series"), ("Series S2", "series"),
+                                ("Series Part 2", "series"), ("Series Final Season", "series"),
+                                ("Series: Alicization", "series")):
+            with self.subTest(title=title):
+                endpoints = _wiki_endpoints("wiki_gg", title, None)
+                self.assertIn(f"https://{expected}.wiki.gg/api.php", endpoints)
+
+    def test_wikipedia_noise_filters_year_lists_games_and_platform_lists(self):
+        from glossary.extended_lore_sources import _wikipedia_noise_title
+        for title in ("2014'te video oyunları", "PlayStation 2 oyunları listesi (A-K)",
+                      "Listesi of anime episodes"):
+            with self.subTest(title=title):
+                self.assertTrue(_wikipedia_noise_title(title))
+
+    def test_wikipedia_noise_filters_voice_actor_biography_categories(self):
+        from glossary.extended_lore_sources import _wikipedia_noise_categories
+        self.assertTrue(_wikipedia_noise_categories(["Japanese voice actors", "People born in 1990"]))
+        self.assertFalse(_wikipedia_noise_categories(["Anime characters", "Japanese animated series"]))
 
     def test_wikigg_accepts_external_slug_url(self):
         endpoints = _wiki_endpoints("wiki_gg", "Unrelated", {"wiki_gg": "https://frieren.wiki.gg/wiki/Main_Page"})
@@ -158,31 +188,71 @@ class ExtendedLoreSourcesTests(unittest.TestCase):
         self.assertEqual(synopsis, "A short synopsis.")
 
     @patch("glossary.extended_lore_sources.requests.get")
+    def test_wikipedia_collector_drops_year_lists_and_voice_actor_bios(self, get):
+        get.side_effect = [
+            response({"query": {"search": [
+                {"title": "2014'te video oyunları"},
+                {"title": "PlayStation 2 oyunları listesi (A-K)"},
+                {"title": "Haruka Tomatsu"},
+            ]}}),
+            response({"query": {"pages": {"4": {"title": "Haruka Tomatsu",
+                "extract": "Japanese voice actress.",
+                "categories": [{"title": "Japanese voice actresses"},
+                              {"title": "People born in 1990"}], "langlinks": []}}}}),
+        ]
+        items, _ = _wikipedia_collect("en", "Sword Art Online II", None, None, .5)
+        self.assertEqual(items, [])
+        # The two list results never make it into the page-detail query.
+        queried_titles = get.call_args_list[1].kwargs["params"]["titles"]
+        self.assertEqual(queried_titles, "Haruka Tomatsu")
+
+    @patch("glossary.extended_lore_sources.requests.get")
     def test_wikipedia_tr_article_returns_tr_name_and_summary(self, get):
         get.side_effect = [
-            response({"query": {"search": [{"title": "Örnek"}]}}),
-            response(wikipedia_response(title="Örnek", lang="en", tr_title="Example")),
+            response({"query": {"search": [{"title": "Example"}]}}),
+            response({"query": {"pages": {"1": {"title": "Example", "extract": "English lead.",
+                "categories": [{"title": "Anime characters"}],
+                "langlinks": [{"lang": "tr", "title": "Örnek", "*": "Örnek"}]}}}}),
+            response({"query": {"pages": {"2": {"title": "Örnek", "extract": "Türkçe özet.",
+                "categories": [{"title": "Anime characters"}]}}}}),
         ]
         items, synopsis = _wikipedia_collect("tr", "Example", 1, 2, 1.0)
-        self.assertEqual(items[0].source_name, "Örnek")
-        # An unrelated character article's lead is not mislabelled as an episode summary.
+        self.assertEqual(items[0].source_name, "Example")
+        self.assertEqual(items[0].suggested_tr, "Örnek")
+        self.assertEqual(items[0].description, "Türkçe özet.")
+        self.assertEqual([call.args[0] for call in get.call_args_list[:3]], [
+            "https://en.wikipedia.org/w/api.php", "https://en.wikipedia.org/w/api.php",
+            "https://tr.wikipedia.org/w/api.php"])
+        self.assertEqual(get.call_args_list[0].kwargs["params"]["list"], "search")
+        self.assertNotIn("list", get.call_args_list[2].kwargs["params"])
         self.assertEqual(synopsis, "")
 
     @patch("glossary.extended_lore_sources.requests.post")
     def test_anilist_parses_name_native_gender_role_description_and_voice(self, post):
         post.return_value = response({"data": {"Media": {"characters": {"edges": [{
-            "role": "MAIN", "node": {"name": {"full": "Astra", "native": "アストラ"},
-                "gender": "Female", "description": "Pilot {{spoiler|leader}}.",
-                "voiceActors": [{"name": {"full": "Voice Actor"}}]}
+            "role": "MAIN", "voiceActors": [{"name": {"full": "Voice Actor"}}],
+            "node": {"name": {"full": "Astra", "native": "アストラ"},
+                "gender": "Female", "description": "Pilot {{spoiler|leader}}."}
         }]}}}})
         items, _ = _anilist_collect("Star Story", 1.0)
         self.assertEqual(len(items), 1)
+        self.assertIn("page: 1, perPage: 25", post.call_args.kwargs["json"]["query"])
+        self.assertIn("voiceActors(language: JAPANESE)", post.call_args.kwargs["json"]["query"])
+        self.assertEqual(post.call_args.kwargs["headers"]["Content-Type"], "application/json")
+        self.assertEqual(post.call_args.kwargs["headers"]["Accept"], "application/json")
         self.assertEqual(items[0].source_name, "Astra")
         self.assertEqual(items[0].native_name, "アストラ")
         self.assertEqual(items[0].gender, "female")
         self.assertEqual(items[0].role, "main")
         self.assertIn("Voice Actor", items[0].description)
         self.assertNotIn("{{", items[0].description)
+
+    @patch("glossary.extended_lore_sources.requests.post")
+    def test_anilist_external_id_uses_id_lookup_in_graphql(self, post):
+        post.return_value = response({"data": {"Media": None}})
+        _anilist_collect("Star Story", 1.0, {"anilist_id": 1234})
+        variables = post.call_args.kwargs["json"]["variables"]
+        self.assertEqual(variables, {"id": 1234, "search": None})
 
     @patch("glossary.extended_lore_sources.requests.post")
     def test_anilist_empty_data_is_safe(self, post):
@@ -228,6 +298,12 @@ class ExtendedLoreSourcesTests(unittest.TestCase):
         self.assertEqual(_stable_id("character", "アストラ"), _stable_id("character", "アストラ"))
 
     # Merge behavior, selectable output, and serialization
+    def test_non_latin_name_mentioned_in_synopsis_is_default_selected(self):
+        from glossary.extended_lore_sources import _episode_relevance
+        item = SelectableContextItem("jp", "character", "Kirito", native_name="キリト", role="supporting")
+        _episode_relevance([item], "キリトは仲間を助ける。", 21)
+        self.assertTrue(item.selected_by_default)
+
     def test_merge_same_character_from_anilist_and_wikipedia_tr(self):
         records = [
             SelectableContextItem("a", "character", "Mina", native_name="美奈", gender="female",
@@ -315,6 +391,25 @@ class ExtendedLoreSourcesTests(unittest.TestCase):
         bundle = build_selectable_context_bundle("Series", enabled_sources={})
         get.assert_not_called()
         self.assertEqual(bundle.items, [])
+
+    @patch("glossary.extended_lore_sources._wikipedia_collect")
+    def test_requested_timeout_is_clamped_to_five_point_five_seconds(self, collect):
+        collect.return_value = ([], "")
+        build_selectable_context_bundle("Series", enabled_sources={"wikipedia_en": True}, timeout=20)
+        self.assertEqual(collect.call_args.args[-1], 5.5)
+
+    @patch("glossary.extended_lore_sources._wikipedia_collect")
+    def test_slow_source_does_not_block_bundle_past_aggregate_timeout(self, collect):
+        def slow_source(*args):
+            time.sleep(.7)
+            return [], ""
+        collect.side_effect = slow_source
+        start = time.monotonic()
+        bundle = build_selectable_context_bundle("Series", enabled_sources={"wikipedia_en": True},
+                                                  timeout=.1)
+        elapsed = time.monotonic() - start
+        self.assertLess(elapsed, .6)
+        self.assertTrue(any("timeout" in note for note in bundle.warnings))
 
     @patch("glossary.extended_lore_sources.requests.get")
     def test_timeout_becomes_warning_and_does_not_raise(self, get):
