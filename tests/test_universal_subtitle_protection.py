@@ -156,6 +156,53 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
         self.assertIn("Caption", masked)
         self.assertEqual(ENGINE.restore(masked, token_map), microdvd)
 
+    def test_reported_sami_html_and_ruby_leaks_are_isolated_by_tag_family(self):
+        cases = (
+            ("<SYNC Start=830><P Class=KRCC><font color = 969696>(; broken text",
+             ("<SYNC Start=830>", "<P Class=KRCC>", "<font color = 969696>"),
+             "(; broken text", "sami-inline-font-presentation"),
+            ("<SYNC Start=738><P Class=KRCC><i>spoken text</i>",
+             ("<SYNC Start=738>", "<P Class=KRCC>", "<i>", "</i>"),
+             "spoken text", "sami-inline-emphasis-span"),
+            ("<P Class=KRCC><ruby>base<rt>(reading)</rt></ruby>",
+             ("<P Class=KRCC>", "<ruby>", "<rt>", "</rt>", "</ruby>"),
+             "base", "sami-ruby-reading-annotation"),
+            ("<P Class=KRCC><Font Color=DEEPSKYBLUE>OP : CHA-",
+             ("<P Class=KRCC>", "<Font Color=DEEPSKYBLUE>"),
+             "OP : CHA-", "sami-inline-font-presentation"),
+        )
+        for source, syntax, dialogue, mechanic in cases:
+            with self.subTest(mechanic=mechanic, source=source):
+                masked, token_map = ENGINE.protect(source, ".smi")
+                for fragment in syntax:
+                    self.assertNotIn(fragment, masked)
+                self.assertIn(dialogue, masked)
+                self.assertIn(mechanic, token_map.mechanics.values())
+                self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
+    def test_reported_srt_html_ass_and_malformed_tag_leaks_are_protected(self):
+        cases = (
+            ("0 --> 00:10:29,050<i>Xin chao. </ i></i>8000:1",
+             ("<i>", "</i>"), "Xin chao."),
+            ("o tengo la culpita<i>00:41:00,458 --> 00:41:02,700",
+             ("<i>",), "o tengo la culpita"),
+            ('damaged <font color=\"#ff0000\">colored title',
+             ('<font color=\"#ff0000\">',), "colored title"),
+            ("cue <font color=#ffff00>yellow title", ("<font color=#ffff00>",), "yellow title"),
+            ("\t <b><font color=\"#67ffe6\">text", ("<b>", '<font color=\"#67ffe6\">'), "text"),
+            ("left <  b text right", ("<  b",), "text right"),
+            ("left < b text right", ("< b",), "text right"),
+            (r"0 --> 00:05:18,910{\an8}Caption", (r"{\an8}",), "Caption"),
+            (r"0 --> 00:00:05,000{\pos(99,242)}Caption", (r"{\pos(99,242)}",), "Caption"),
+        )
+        for source, syntax, dialogue in cases:
+            with self.subTest(source=source):
+                masked, token_map = ENGINE.protect(source, ".srt")
+                for fragment in syntax:
+                    self.assertNotIn(fragment, masked)
+                self.assertIn(dialogue, masked)
+                self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
     def test_ass_banner_scroll_effect_cells_follow_declared_event_format(self):
         source = (
             "[Events]\n"

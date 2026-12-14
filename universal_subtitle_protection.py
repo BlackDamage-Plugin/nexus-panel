@@ -571,6 +571,12 @@ class UniversalSubtitleProtectionEngine:
                 return "sami-language-class-and-caption-paragraph"
             if re.match(r"</?style\b", raw, re.I):
                 return "sami-css-style-block"
+            if re.match(r"</?font\b", raw, re.I):
+                return "sami-inline-font-presentation"
+            if re.match(r"</?(?:ruby|rt)\b", raw, re.I):
+                return "sami-ruby-reading-annotation"
+            if re.match(r"</?(?:i|b|u|s)\b", raw, re.I):
+                return "sami-inline-emphasis-span"
         if extension == ".ytt":
             if re.match(r"</?s\b", raw, re.I):
                 return "ytt-section-style-and-word-activation"
