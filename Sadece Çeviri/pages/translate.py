@@ -2301,7 +2301,278 @@ def build_translate():
             start_btn.style("opacity:1;cursor:pointer")
             ui.notify("Sifirlandi, tekrar baslatabilirsiniz", type="positive")
 
-        start_btn.on("click", do_start)
+        async def on_start_clicked():
+            """Çeviri öncesi güven kapısı: medya kimliği belirsizse çeviriyi kesmeden duraklatır,
+            kullanıcıya sorar, tüm kaynaklardan aday + karakter/terim bulup topluca seçtirir ve
+            kalıcı kaydederek çeviriye devam eder."""
+            if state.get("running") and state.get("proc") is not None:
+                ui.notify("Baska islem calisiyor!", type="warning")
+                return
+
+            path_raw = (state.get("path", "") or path_inp.value or "").strip()
+            if not path_raw or not prefs.get("translate", True) or prefs.get("ctx_manual"):
+                do_start()
+                return
+
+            paths = [p.strip() for p in path_raw.split(";") if p.strip()]
+            if not paths:
+                do_start()
+                return
+            target_path = paths[0]
+
+            try:
+                from ng_config import CONTEXT_OVERRIDE_FILE as _CTX_OV_GATE
+                from media_selection_store import (
+                    assess_path_confidence,
+                    search_media_candidates_unified,
+                    build_selectable_items_from_metadata,
+                    render_selected_context_text,
+                    save_user_selection,
+                )
+            except Exception:
+                do_start()
+                return
+
+            assessment = assess_path_confidence(target_path, override_file=_CTX_OV_GATE)
+            if not assessment.get("needs_confirmation"):
+                do_start()
+                return
+
+            # ── DURAKLATILDI: Medya Doğrulama & Toplu Seçim Modalı ──
+            from nicegui import run as _run
+            import html as _h_gate
+            from datetime import datetime as _dt_gate
+
+            _q_gate = state.get("log_q")
+            if _q_gate:
+                _q_gate.put("[BAĞLAM] Medya kimliği belirsiz — çeviri duraklatıldı, doğrulama bekleniyor...")
+
+            parsed = assessment.get("parsed") or {}
+            ep_hint = str(parsed.get("episode_title_hint") or "").strip()
+            init_season = str(parsed.get("season") or "")
+            init_ep = str(parsed.get("episode") or "")
+            init_mtype = str(parsed.get("media_type") or "anime")
+            if init_mtype not in ("anime", "series", "movie", "unknown"):
+                init_mtype = "anime"
+
+            modal_state = {
+                "candidates": [],
+                "selected_cand": None,
+                "items": [],
+                "checkboxes": [],
+            }
+
+            dlg = ui.dialog().props("persistent")
+            with dlg, ui.card().style(
+                f"width:780px;max-width:95vw;max-height:90vh;overflow-y:auto;"
+                f"background:{C['CARD']};border:1px solid {C['BORDER']};border-radius:16px;padding:20px"
+            ):
+                ui.html(
+                    f'<div style="font-size:17px;font-weight:800;color:{C["TEXT"]}">'
+                    f'⏸️ Çeviri Duraklatıldı — Medya Doğrulama &amp; Toplu Seçim</div>'
+                    f'<div style="font-size:12px;color:{C["YELLOW"]};margin-top:4px">'
+                    f'{_h_gate.escape(assessment.get("reason", ""))}</div>'
+                    + (
+                        f'<div style="font-size:11px;color:{C["MUTED"]};margin-top:4px">'
+                        f'Bölüm ipucu: <b>{_h_gate.escape(ep_hint)}</b></div>'
+                        if ep_hint else ""
+                    )
+                )
+
+                with ui.element("div").style(
+                    "display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px;margin-top:12px;align-items:end"
+                ):
+                    q_inp = ui.input(
+                        label="Seri / Film Adı",
+                        placeholder="örn. Sword Art Online II",
+                        value="",
+                    ).props("dense outlined dark")
+                    s_inp = ui.input(label="Sezon", value=init_season, placeholder="2").props("dense outlined dark")
+                    e_inp = ui.input(label="Bölüm", value=init_ep, placeholder="21").props("dense outlined dark")
+                    t_sel = ui.select(
+                        options={"anime": "Anime", "series": "Dizi", "movie": "Film", "unknown": "Otomatik"},
+                        value=init_mtype,
+                        label="Tür",
+                    ).props("dense outlined dark")
+
+                search_status = ui.label("Seri adını girip 'Tüm Kaynaklarda Ara' butonuna basın.").style(
+                    f"font-size:11px;color:{C['MUTED']};margin-top:6px"
+                )
+                cand_box = ui.element("div").style(
+                    "display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:220px;overflow-y:auto"
+                )
+                items_header = ui.element("div").style(
+                    "display:flex;align-items:center;justify-content:space-between;margin-top:12px;gap:8px"
+                )
+                items_box = ui.element("div").style(
+                    "display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;max-height:220px;overflow-y:auto"
+                )
+
+                folder_chk = ui.checkbox(
+                    "Bu seçimi bu klasördeki tüm bölümler için kalıcı kaydet",
+                    value=bool(assessment.get("default_save_for_folder", False)),
+                ).style(f"font-size:12px;color:{C['TEXT']};margin-top:10px")
+
+                def _render_selectable_items(cand):
+                    modal_state["selected_cand"] = cand
+                    modal_state["items"] = build_selectable_items_from_metadata(
+                        cand,
+                        season=s_inp.value.strip() or None,
+                        episode=e_inp.value.strip() or None,
+                    )
+                    modal_state["checkboxes"] = []
+                    items_header.clear()
+                    items_box.clear()
+                    with items_header:
+                        ui.html(
+                            f'<div style="font-size:12px;font-weight:700;color:{C["CYAN"]}">'
+                            f'📋 Bulunan Karakterler, Terimler &amp; Notlar ({len(modal_state["items"])} öğe)</div>'
+                        )
+                        with ui.element("div").style("display:flex;gap:6px"):
+                            def _set_all(val: bool):
+                                for it, cb in modal_state["checkboxes"]:
+                                    it["selected"] = val
+                                    cb.value = val
+                            nbtn("Tümünü Seç", click=lambda: _set_all(True), variant="ghost", size="sm")
+                            nbtn("Temizle", click=lambda: _set_all(False), variant="ghost", size="sm")
+                    with items_box:
+                        if not modal_state["items"]:
+                            ui.label("Ek karakter/terim bulunamadı; yine de seri başlığı ve türü kullanılacak.").style(
+                                f"font-size:11px;color:{C['MUTED']}"
+                            )
+                        for it in modal_state["items"]:
+                            cat = it.get("category", "term")
+                            lbl = f"[{cat}] {it.get('source_name', '')}"
+                            if it.get("suggested_tr"):
+                                lbl += f" → {it['suggested_tr']}"
+                            cb = ui.checkbox(lbl, value=bool(it.get("selected", True))).style(
+                                f"font-size:11px;color:{C['TEXT']}"
+                            )
+                            def _on_cb(e, _item=it):
+                                _item["selected"] = bool(e.value)
+                            cb.on_value_change(_on_cb)
+                            modal_state["checkboxes"].append((it, cb))
+
+                async def _do_search():
+                    q_txt = (q_inp.value or "").strip()
+                    if not q_txt and not ep_hint:
+                        ui.notify("Önce bir seri/film adı girin.", type="warning")
+                        return
+                    search_status.set_text("🔍 Tüm kaynaklarda aranıyor (MAL, AniList, Kitsu, TVMaze, TMDB, Wiki)...")
+                    cand_box.clear()
+                    s_val = int(s_inp.value.strip()) if s_inp.value.strip().isdigit() else None
+                    e_val = int(e_inp.value.strip()) if e_inp.value.strip().isdigit() else None
+                    results = await _run.io_bound(
+                        search_media_candidates_unified,
+                        q_txt,
+                        media_type=t_sel.value or "unknown",
+                        season=s_val,
+                        episode=e_val,
+                        episode_title=ep_hint,
+                    )
+                    modal_state["candidates"] = results
+                    cand_box.clear()
+                    if not results:
+                        search_status.set_text(
+                            "Sonuç bulunamadı — yine de girdiğiniz seri adıyla devam edip kaydedebilirsiniz."
+                        )
+                        fallback_cand = {
+                            "title": q_txt or ep_hint,
+                            "media_type": t_sel.value or "unknown",
+                            "source": "user_manual",
+                            "confidence": 1.0,
+                        }
+                        _render_selectable_items(fallback_cand)
+                        return
+
+                    search_status.set_text(f"✅ {len(results)} aday bulundu — doğru olanı seçin:")
+                    with cand_box:
+                        for idx, cand in enumerate(results):
+                            srcs = ", ".join(cand.get("_sources") or [str(cand.get("source") or "?")])
+                            conf_pct = int(round(float(cand.get("confidence") or 0.75) * 100))
+                            yr = cand.get("year") or "?"
+                            genres_txt = ", ".join((cand.get("genres") or [])[:4])
+                            with ui.element("div").style(
+                                f"padding:10px 12px;border-radius:10px;cursor:pointer;"
+                                f"background:{C['PANEL']};border:1px solid {C['BORDER']};"
+                                f"display:flex;justify-content:space-between;align-items:center;gap:10px"
+                            ).on("click", lambda _e=None, c=cand: (
+                                _render_selectable_items(c),
+                                ui.notify(f"Seçildi: {c.get('title')}", type="positive"),
+                            )):
+                                ui.html(
+                                    f'<div>'
+                                    f'<div style="font-size:13px;font-weight:700;color:{C["TEXT"]}">'
+                                    f'{_h_gate.escape(str(cand.get("title", "")))} ({yr})</div>'
+                                    f'<div style="font-size:11px;color:{C["MUTED"]}">'
+                                    f'Kaynak: {_h_gate.escape(srcs)} · Güven: %{conf_pct}'
+                                    + (f' · {_h_gate.escape(genres_txt)}' if genres_txt else '')
+                                    + f'</div></div>'
+                                )
+                                ui.html(
+                                    f'<span style="font-size:11px;font-weight:700;color:{C["CYAN"]}">'
+                                    f'{"✓ Seçili" if idx == 0 else "Seç →"}</span>'
+                                )
+                    _render_selectable_items(results[0])
+
+                with ui.element("div").style("display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"):
+                    nbtn("🔍 Tüm Kaynaklarda Ara", click=_do_search, variant="ghost", size="md")
+
+                    def _confirm_and_resume():
+                        chosen = modal_state.get("selected_cand")
+                        q_txt = (q_inp.value or "").strip()
+                        if not chosen and not q_txt:
+                            ui.notify("Önce seri adını girin veya bir aday seçin.", type="warning")
+                            return
+                        if not chosen:
+                            chosen = {
+                                "title": q_txt,
+                                "media_type": t_sel.value or "unknown",
+                                "source": "user_manual",
+                            }
+                        s_val = int(s_inp.value.strip()) if s_inp.value.strip().isdigit() else None
+                        e_val = int(e_inp.value.strip()) if e_inp.value.strip().isdigit() else None
+                        items_now = modal_state.get("items") or []
+                        ctx_txt = render_selected_context_text(
+                            chosen, items_now, season=s_val, episode=e_val
+                        )
+                        saved_rec = save_user_selection(
+                            target_path,
+                            chosen,
+                            selected_items=items_now,
+                            season=s_val,
+                            episode=e_val,
+                            save_for_folder=bool(folder_chk.value),
+                            context_text=ctx_txt,
+                        )
+                        # Ayrıca mevcut CONTEXT_OVERRIDE_FILE ile tam uyumluluk için yaz
+                        try:
+                            with open(_CTX_OV_GATE, "w", encoding="utf-8") as _f_ov:
+                                json.dump({
+                                    "approved": True,
+                                    "use_override": True,
+                                    "source_path": target_path,
+                                    "metadata": saved_rec["metadata"],
+                                    "context_text": saved_rec["context_text"],
+                                    "updated_at": _dt_gate.now().isoformat(timespec="seconds"),
+                                }, _f_ov, ensure_ascii=False, indent=2)
+                        except Exception:
+                            pass
+                        dlg.close()
+                        ui.notify(f"✅ '{saved_rec['title']}' kaydedildi — çeviri başlıyor!", type="positive")
+                        do_start()
+
+                    def _continue_without_ctx():
+                        dlg.close()
+                        do_start()
+
+                    nbtn("✅ Onayla, Kaydet & Çeviriye Devam Et", click=_confirm_and_resume, size="md")
+                    nbtn("⏭️ Bağlamsız Devam Et", click=_continue_without_ctx, variant="ghost", size="md")
+                    nbtn("İptal", click=dlg.close, variant="danger", size="md")
+
+            dlg.open()
+
+        start_btn.on("click", on_start_clicked)
         stop_btn.on("click",  do_stop)
         reset_btn.on("click", do_reset)
         qa_btn.on("click",    do_qa)

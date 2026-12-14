@@ -911,7 +911,19 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
             # ── MEDYA BAGLAM TESPITI ────────────────────────────────────────
             _pending_ctx  = None
             _pending_meta = None
+            # 0) Önce kullanıcının kalıcı olarak onayladığı dosya/klasör seçimini kontrol et
             try:
+                from media_selection_store import resolve_selection_for_path as _resolve_saved_sel
+                _saved_sel = _resolve_saved_sel(filepath)
+                if _saved_sel and _saved_sel.get("approved") and _saved_sel.get("metadata"):
+                    _pending_meta = dict(_saved_sel["metadata"])
+                    _pending_ctx = str(_saved_sel.get("context_text") or "").strip() or None
+                    print(f"{Fore.GREEN}   [Bağlam] Kalıcı kullanıcı seçimi uygulandı ({_saved_sel.get('_matched_scope', 'saved')}): {_saved_sel.get('title', '')}{Style.RESET_ALL}")
+            except Exception as _sel_err:
+                record("worker_error", level="WARNING", worker="manual", stage="media_selection", exc=_sel_err)
+
+            if _pending_meta is None:
+              try:
                 from media_identifier import identify_from_file, identify_from_manual, build_translation_context
                 from subtitle_tracks import score_subtitle_file
                 if prefs.get('ctx_manual'):
@@ -948,9 +960,9 @@ def scan_and_process_directory(path, prefs, auto_scan_mode=False, _explicit_targ
                     _pending_meta = _media_meta
                 else:
                     print(f"{Fore.YELLOW}   [Bağlam] Medya tespit edilemedi → bağlamlı çeviri yok.{Style.RESET_ALL}")
-            except ImportError:
+              except ImportError:
                 pass
-            except Exception as _mid_err:
+              except Exception as _mid_err:
                 record("worker_error", level="WARNING", worker="manual", stage="media_id", exc=_mid_err)
                 print(f"{Fore.YELLOW}   [Bağlam] Medya tespiti hatası ({type(_mid_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
 
