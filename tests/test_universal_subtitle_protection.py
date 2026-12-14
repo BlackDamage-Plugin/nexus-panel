@@ -26,6 +26,11 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
                 with self.assertRaises(SubtitleContainerDetected):
                     ENGINE.inspect_bytes(raw, name)
 
+    def test_ebu_stl_fixed_block_signature_is_rejected_from_text_route(self):
+        raw = b"850STL25.01" + b" " * (1024 - len(b"850STL25.01"))
+        with self.assertRaises(SubtitleContainerDetected):
+            ENGINE.inspect_bytes(raw, "legacy.stl")
+
     def test_binary_nul_and_control_density_is_rejected_before_text_decode(self):
         for raw in (b"\x00" * 128, b"\x01\x02\x03\x04" * 40):
             with self.subTest(prefix=raw[:4]):
@@ -81,7 +86,7 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
         self.assertEqual(ENGINE.restore(masked.replace("Visible phrase", "Çevrilmiş ifade"),
                                         token_map),
                          r"{=ID}{\an5}<i>Çevrilmiş ifade</i>")
-        self.assertEqual(list(token_map), [f"⟪NX_{i:04d}⟫" for i in range(1, 3)])
+        self.assertEqual(list(token_map), [f"⟪NX_{i:04d}⟫" for i in range(1, 5)])
 
     def test_srt_timing_coordinates_and_html_entities_are_opaque(self):
         source = ("1\n00:00:01,000 --> 00:00:02,000 X1:10 X2:20 Y1:30 Y2:40\n"
@@ -162,35 +167,138 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
 
     def test_microdvd_subviewer_lrc_and_sbv_controls_are_protected(self):
         samples = (
-            ("{12}{24}{y:i}Hello|world", ".sub", ("{12}{24}", "{y:i}"), "Hello|world"),
+            ("{12}{24}{y:i}Hello|world", ".sub", ("{12}{24}", "{y:i}", "|"),
+             ("Hello", "world")),
             ("[00:01:23.45][00:02:00.00]Hello", ".lrc",
-             ("[00:01:23.45]", "[00:02:00.00]"), "Hello"),
+             ("[00:01:23.45]", "[00:02:00.00]"), ("Hello",)),
             ("0:00:01.000,0:00:02.000\nHello", ".sbv",
-             ("0:00:01.000,0:00:02.000",), "Hello"),
+             ("0:00:01.000,0:00:02.000",), ("Hello",)),
         )
         for source, ext, opaque, dialogue in samples:
             with self.subTest(ext=ext):
                 masked, token_map = ENGINE.protect(source, ext)
                 for syntax in opaque:
                     self.assertNotIn(syntax, masked)
-                self.assertIn(dialogue, masked)
+                for speech in dialogue:
+                    self.assertIn(speech, masked)
                 self.assertEqual(ENGINE.restore(masked, token_map), source)
 
-    def test_unsupported_binary_payload_formats_are_entirely_masked(self):
-        for ext in (".scc", ".stl", ".mks", ".zip"):
+    def test_code_families_use_distinct_mechanics_not_one_masking_policy(self):
+        emphasis = r"{\i1}Emphasized{\i0} plain"
+        masked, tokens = ENGINE.protect(emphasis, ".srt")
+        self.assertIn("Emphasized", masked)
+        self.assertIn("plain", masked)
+        self.assertEqual(set(tokens.mechanics.values()), {"ass-inline-semantic-emphasis"})
+        self.assertEqual(ENGINE.restore(masked.replace("Emphasized", "Vurgulu"), tokens),
+                         r"{\i1}Vurgulu{\i0} plain")
+
+        karaoke = r"{\k20}Sing {\kf40}along"
+        masked, tokens = ENGINE.protect(karaoke, ".srt")
+        self.assertIn("Sing", masked)
+        self.assertIn("along", masked)
+        self.assertEqual(set(tokens.mechanics.values()), {"ass-karaoke-syllable-timing"})
+        drawing = r"{\p1}m 0 0 l 200 0 200 60 0 60{\p0}Visible"
+        masked, tokens = ENGINE.protect(drawing, ".srt")
+        self.assertNotIn("m 0 0", masked)
+        self.assertIn("Visible", masked)
+        self.assertIn("ass-vector-drawing-payload", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), drawing)
+
+        geometry = r"{\pos(640,360)}{\clip(0,0,1280,720)}Hello"
+        masked, tokens = ENGINE.protect(geometry, ".srt")
+        self.assertIn("Hello", masked)
+        self.assertTrue(all("ass-position-or-clip-geometry" == value
+                            for value in tokens.mechanics.values()))
+
+        breaks = r"\None\htwo\nthree"
+        masked, tokens = ENGINE.protect(breaks, ".srt")
+        self.assertEqual(set(tokens.mechanics.values()), {
+            "ass-forced-line-break", "ass-nonbreaking-space", "ass-wrap-dependent-line-break"})
+        self.assertIn("one", masked)
+        self.assertIn("two", masked)
+        self.assertIn("three", masked)
+
+        repeated = r"{\blur1}" * 1000 + "Visible"
+        masked, tokens = ENGINE.protect(repeated, ".srt")
+        self.assertEqual(masked, "⟪NX_0001⟫Visible")
+        self.assertEqual(tokens.effect_groups[0]["occurrences"], 1000)
+        self.assertEqual(tokens.mechanics["⟪NX_0001⟫"],
+                         "ass-static-effect-deduplicate-and-fanout")
+        self.assertEqual(ENGINE.restore(masked, tokens), repeated)
+
+        vtt = "00:30.500 --> 00:32.500 align:start size:50%"
+        masked, tokens = ENGINE.protect(vtt, ".vtt")
+        self.assertNotIn("align:start", masked)
+        self.assertIn("cue-layout-alignment-or-writing-direction",
+                      {detail for values in tokens.mechanic_details.values() for detail in values})
+
+        ttml = '<p begin="00:00:01.000" end="00:00:02.000" tts:writingMode="rl-tb">Hi'
+        masked, tokens = ENGINE.protect(ttml, ".ttml")
+        details = {detail for values in tokens.mechanic_details.values() for detail in values}
+        self.assertIn("clock-or-relative-time-attribute", details)
+        self.assertIn("region-position-alignment-or-direction", details)
+        self.assertIn("Hi", masked)
+
+        ytt = '<p t="1000" d="2000" wp="1"><s t="300">word</s></p>'
+        masked, tokens = ENGINE.protect(ytt, ".ytt")
+        self.assertIn("word", masked)
+        self.assertIn("ytt-word-or-cue-timing", tokens.mechanics.values())
+
+        sami = "<SYNC Start=1000><P Class=ENCC>Text</P></SYNC>"
+        masked, tokens = ENGINE.protect(sami, ".sami")
+        self.assertIn("Text", masked)
+        self.assertIn("sami-sync-clock-and-clear-block", tokens.mechanics.values())
+
+        # Bidi and zero-width controls are tracked separately from markup/style.
+        bidi, tokens = ENGINE.protect("A\u202eB\u2069C\u200bD", ".srt")
+        self.assertNotIn("\u202e", bidi)
+        self.assertIn("unicode-bidi-or-layout-control", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(bidi, tokens), "A\u202eB\u2069C\u200bD")
+
+        # These look suspicious in a code inventory but are semantic prose.
+        for prose in ("{the end}", "{gasps}", "<cómo me fui tan rápido.>",
+                      r"\podejte text"):
+            with self.subTest(prose=prose):
+                visible, prose_tokens = ENGINE.protect(prose, ".srt")
+                self.assertEqual(visible, prose)
+                self.assertEqual(dict(prose_tokens), {})
+
+    def test_container_payload_formats_are_entirely_masked(self):
+        source = "binary-ish container marker"
+        for ext in (".mks", ".zip"):
             with self.subTest(ext=ext):
-                source = "Scenarist_SCC V1.0\n00:00:00;00 9420 94ae"
                 masked, token_map = ENGINE.protect(source, ext)
                 self.assertEqual(masked, "⟪NX_0001⟫")
                 self.assertEqual(ENGINE.restore(masked, token_map), source)
 
-    def test_malformed_markup_and_xml_dtd_fail_closed(self):
-        for source, ext in (("<i>unclosed", ".srt"), ("{unclosed", ".srt"),
-                            ('<!DOCTYPE tt [<!ENTITY x "y">]><tt/>', ".ttml")):
+    def test_scc_and_stl_control_fields_are_masked_individually(self):
+        scc = "Scenarist_SCC V1.0\n00:00:00;00 9420 94ae"
+        masked, tokens = ENGINE.protect(scc, ".scc")
+        for syntax in ("Scenarist_SCC V1.0", "00:00:00;00", "9420", "94ae"):
+            self.assertNotIn(syntax, masked)
+        self.assertGreater(len(tokens), 1)
+        self.assertEqual(ENGINE.restore(masked, tokens), scc)
+
+        stl = "850STL25.011000FTitl\nTTI byte 0x0B"
+        masked, tokens = ENGINE.protect(stl, ".stl")
+        self.assertNotIn("850STL25.01", masked)
+        self.assertNotIn("0x0B", masked)
+        self.assertIn("TTI byte", masked)
+        self.assertEqual(ENGINE.restore(masked, tokens), stl)
+
+    def test_malformed_inline_markup_is_isolated_and_xml_dtd_fails_closed(self):
+        for source, ext in (("<i>unclosed", ".srt"), ("{unclosed", ".srt")):
             with self.subTest(ext=ext, source=source):
                 masked, token_map = ENGINE.protect(source, ext)
-                self.assertEqual(masked, "⟪NX_0001⟫")
+                self.assertNotIn("<i>", masked)
+                self.assertNotIn("{", masked)
+                self.assertIn("unclosed", masked)
                 self.assertEqual(ENGINE.restore(masked, token_map), source)
+
+        source = '<!DOCTYPE tt [<!ENTITY x "y">]><tt/>'
+        masked, token_map = ENGINE.protect(source, ".ttml")
+        self.assertEqual(masked, "⟪NX_0001⟫")
+        self.assertEqual(ENGINE.restore(masked, token_map), source)
 
     def test_lost_duplicated_invented_or_reordered_placeholders_fallback_to_source(self):
         source = r"{=ID}{\an5}hello <i>world</i>"
