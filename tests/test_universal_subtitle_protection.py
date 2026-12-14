@@ -88,6 +88,27 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
                          r"{=ID}{\an5}<i>Çevrilmiş ifade</i>")
         self.assertEqual(list(token_map), [f"⟪NX_{i:04d}⟫" for i in range(1, 5)])
 
+    def test_damaged_ass_override_quarantines_controls_but_preserves_caption_prose(self):
+        source = (
+            "[Script Info]\nScriptType: v4.00+ \n[Events]\n"
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,"
+            r"{\q2 Keep this caption readable\Nand this too" + "\n"
+        )
+        masked, tokens = ENGINE.protect(source, ".ass")
+        self.assertIn("Keep this caption readable", masked)
+        self.assertIn("and this too", masked)
+        self.assertIn("ass-wrap-mode-and-line-breaking", tokens.mechanics.values())
+        self.assertIn("ass-forced-line-break", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), tokens.normalized_source)
+
+    def test_ass_line_break_followed_by_parenthetical_prose_is_not_an_unknown_function(self):
+        source = r"{\N('It's just dialogue, not an override function)}"
+        masked, tokens = ENGINE.protect(source, ".srt")
+        self.assertIn("It's just dialogue, not an override function", masked)
+        self.assertIn("ass-forced-line-break", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), source)
+
     def test_srt_timing_coordinates_and_html_entities_are_opaque(self):
         source = ("1\n00:00:01,000 --> 00:00:02,000 X1:10 X2:20 Y1:30 Y2:40\n"
                   "<font color=\"red\">Fish &amp; chips</font>\n")

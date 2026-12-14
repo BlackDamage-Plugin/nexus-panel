@@ -108,8 +108,22 @@ class UniversalSubtitleProtectionEngine:
         r"\\(?:(?:[1-4]?c)(?:&H?[0-9a-f]{3,8}&?)?|alpha(?:&H?[0-9a-f]{2,8}&?)?|"
         r"an[1-9]|(?:b|i|u|s)-?\d+|(?:fs|fscx|fscy|fsp|bord|shad|blur|be|frx|fry|frz|fax|fay|p)[+-]?\d+(?:\.\d+)?|"
         r"(?:pos|move|org|clip|iclip|fad|fade|t)\([^()\r\n]*(?:\)|$)|"
-        r"(?:k|K|kf|ko|kt)\d+|(?:fn|r|q)[A-Za-z0-9 _-]+)", re.I)
-    UNKNOWN_ASS_COMMAND_RE = re.compile(r"\\[A-Za-z][A-Za-z0-9]*\([^()\r\n]*(?:\)|$)")
+        r"(?:k|K|kf|ko|kt)\d+|(?:fn|r)[A-Za-z0-9 _-]+|q[0-3])", re.I)
+    UNKNOWN_ASS_COMMAND_RE = re.compile(
+        r"\\(?!(?:N|n|h)(?![A-Za-z0-9]))[A-Za-z][A-Za-z0-9]*"
+        r"\([^()\r\n]*(?:\)|$)")
+    ASS_VENDOR_COMMAND_RE = re.compile(
+        r"\\(?:xshad|yshad|xbord|ybord|facy|fcsx|fcsy|fcxy|xhad|ysha|fat|fx|fz|"
+        r"fc|eb|ei|yq|q|ja|fae|fafd|faqd|fd|fdae|f\d+)(?:&H[0-9a-f]+&?|"
+        r"\([^{}\r\n]*\)|[+-]?\d+(?:\.\d+)?)?", re.I)
+    ASS_MALFORMED_COMMAND_RE = re.compile(
+        r"\\(?:\d+(?:\.\d+)?|&(?:clip|iclip)\([^{}\r\n]*\)|&H[0-9a-f]+&?)", re.I)
+    ASS_UNKNOWN_ATOM_RE = re.compile(r"\\[A-Za-z][A-Za-z0-9]*")
+    ASS_PARTIAL_KNOWN_RE = re.compile(
+        r"\\(?:fscx|fscy|fsp|bord|shad|blur|be|frx|fry|frz|fax|fay|fs|"
+        r"an|[1-4]c|alpha)(?=$|[\\}])", re.I)
+    ASS_PARTIAL_COLOR_RE = re.compile(
+        r"\\(?:(?:[1-4]?c|[1-4]a|alpha)&H[0-9a-f]{0,8}&?)", re.I)
     VTT_TIME_LINE_RE = re.compile(
         r"^\s*(?:\d{2}:)?\d{2}:\d{2}\.\d{3}\s*-->\s*"
         r"(?:\d{2}:)?\d{2}:\d{2}\.\d{3}(?:\s+[^\r\n]*)?\s*$", re.M)
@@ -283,7 +297,7 @@ class UniversalSubtitleProtectionEngine:
             marker = f"⟪NX_{number:04d}⟫"
             raw = normalized[start:end]
             token_map[marker] = raw
-            mechanic = self._mechanic_for_span(raw, extension)
+            mechanic = self._mechanic_for_span(raw, extension, normalized, start)
             if (extension in (".srt", ".ass", ".ssa") and not raw.startswith("{")
                     and self._is_ass_drawing_payload(normalized, start)):
                 mechanic = "ass-vector-drawing-payload"
@@ -297,7 +311,10 @@ class UniversalSubtitleProtectionEngine:
                     "restoration": "exact-source-sequence",
                 })
             mechanics[marker] = mechanic
-            mechanic_details[marker] = self._mechanic_details(raw, extension, mechanic)
+            details = self._mechanic_details(raw, extension, mechanic)
+            if mechanic == "ass-event-effect-field":
+                details = tuple(dict.fromkeys((*details, "ass-effect-field-is-opaque-player-or-tool-metadata")))
+            mechanic_details[marker] = details
             output.extend((normalized[cursor:start], marker))
             cursor = end
         output.append(normalized[cursor:])
@@ -328,10 +345,13 @@ class UniversalSubtitleProtectionEngine:
                     details.append("vector-drawing-mode-state")
                 elif key in {"i", "b", "u", "s"}:
                     details.append("inline-emphasis-state-boundary")
-                elif key in {"c", "1c", "2c", "3c", "4c", "alpha", "blur", "be", "bord", "shad"}:
-                    details.append("rendered-color-outline-or-blur")
-                elif key in {"fn", "fs", "fscx", "fscy", "fsp"}:
-                    details.append("font-metrics-and-line-width")
+                elif key in {"c", "1c", "2c", "3c", "4c", "alpha", "blur", "be", "bord", "shad",
+                             "fc", "xshad", "yshad", "xbord", "ybord", "xhad", "ysha"}:
+                    details.append("rendered-color-outline-shadow-or-vendor-effect")
+                elif key in {"fn", "fs", "fscx", "fscy", "fsp", "facy", "fcsx", "fcsy", "fcxy"}:
+                    details.append("font-metrics-axis-or-line-width")
+                elif key in {"fae", "fafd", "faqd", "fd", "fdae", "fx", "fz", "fat", "eb", "ei", "yq", "ja"}:
+                    details.append("unknown-or-renderer-specific-override-preserved-verbatim")
         if extension in (".ttml", ".dfxp", ".xml", ".ytt"):
             if re.search(r"\b(?:begin|end|dur|t|d)=", raw, re.I):
                 details.append("clock-or-relative-time-attribute")
@@ -351,8 +371,8 @@ class UniversalSubtitleProtectionEngine:
             if re.match(r"</?(?:v|c|lang|ruby|rt)\b", raw, re.I):
                 details.append("speaker-class-language-or-ruby-span")
         if raw in ("\\N", "\\n", "\\h"):
-            details.append({"\\N": "forced-line-break", "\\n": "wrap-style-dependent-break",
-                            "\\h": "nonbreaking-space-and-line-width"}[raw])
+            details.append({r"\N": "forced-line-break", r"\n": "wrap-style-dependent-break",
+                            r"\h": "nonbreaking-space-and-line-width"}[raw])
         return tuple(dict.fromkeys(details))
 
     def _repeated_static_effect_count(self, raw: str) -> int:
@@ -366,7 +386,50 @@ class UniversalSubtitleProtectionEngine:
             return 0
         return len(pieces)
 
-    def _mechanic_for_span(self, raw: str, extension: str) -> str:
+    @staticmethod
+    def _ass_tag_mechanic(raw: str) -> str:
+        tags = raw.lower()
+        if re.search(r"\\(?:k|kf|ko|kt)\d", tags):
+            return "ass-karaoke-syllable-timing"
+        if re.search(r"\\(?:t|fad|fade)\s*\(", tags):
+            return "ass-time-varying-transform"
+        if re.search(r"\\(?:pos|move|org|clip|iclip)\s*\(", tags):
+            return "ass-position-or-clip-geometry"
+        if re.search(r"\\p[1-9]\d*", tags):
+            return "ass-drawing-mode-toggle"
+        if re.search(r"\\(?:i|b|u|s)(?:-?\d+)?(?:\b|})", tags):
+            return "ass-inline-semantic-emphasis"
+        if re.search(r"\\(?:an[1-9]|a[1-9])\b", tags):
+            return "ass-alignment-placement"
+        if re.search(r"\\q[0-3]\b", tags):
+            return "ass-wrap-mode-and-line-breaking"
+        if re.search(r"\\r(?:[^{}\s]+)?", tags):
+            return "ass-style-reset-boundary"
+        if re.search(r"\\(?:fn|fs|fscx|fscy|fsp|facy|fcsx|fcsy|fcxy)\b", tags):
+            return "ass-font-metrics-and-line-width"
+        if re.search(r"\\fc(?:&H|\b)", tags):
+            return "ass-font-color-extension"
+        if re.search(r"\\(?:xshad|yshad|xbord|ybord|xhad|ysha|shad|bord|blur|be|fr[xyz]|fax|fay|alpha|[1-4]?[c])", tags):
+            return "ass-visual-style-or-axis-effect"
+        if UniversalSubtitleProtectionEngine.ASS_VENDOR_COMMAND_RE.search(raw):
+            return "ass-vendor-or-unknown-override-quarantine"
+        return "ass-visual-style-or-unknown-override"
+
+    def _mechanic_for_span(self, raw: str, extension: str,
+                           source: Optional[str] = None, span_start: Optional[int] = None) -> str:
+        if extension in (".ass", ".ssa") and source is not None and span_start is not None:
+            line_start = source.rfind("\n", 0, span_start) + 1
+            line_end = source.find("\n", span_start)
+            if line_end < 0:
+                line_end = len(source)
+            line = source[line_start:line_end].rstrip("\r")
+            if line.startswith("Dialogue:"):
+                commas = [m.start() for m in re.finditer(",", line)]
+                if len(commas) >= 9:
+                    effect_start = line_start + commas[7] + 1
+                    effect_end = line_start + commas[8]
+                    if effect_start <= span_start and span_start + len(raw) <= effect_end:
+                        return "ass-event-effect-field"
         if extension == ".scc":
             if self._SCC_HEADER_RE.fullmatch(raw):
                 return "cea608-header-and-frame-mode"
@@ -388,24 +451,19 @@ class UniversalSubtitleProtectionEngine:
             return "translation-placeholder-variable"
         if self.ENTITY_RE.fullmatch(raw):
             return "html-entity-reference"
-        if raw in ("\\N", "\\n", "\\h"):
-            return {"\\N": "ass-forced-line-break", "\\n": "ass-wrap-dependent-line-break",
-                    "\\h": "ass-nonbreaking-space"}[raw]
-        if self.ASS_COMMAND_RE.fullmatch(raw) or self.UNKNOWN_ASS_COMMAND_RE.fullmatch(raw):
-            lower = raw.lower()
-            if re.match(r"\\(?:k|kf|ko|kt)", lower):
-                return "ass-karaoke-syllable-timing"
-            if re.match(r"\\t\(", lower):
-                return "ass-time-varying-transform"
-            if re.match(r"\\(?:pos|move|org|clip|iclip)", lower):
-                return "ass-position-or-clip-geometry"
-            if re.match(r"\\p\d", lower):
-                return "ass-drawing-mode-toggle"
-            if re.match(r"\\(?:i|b|u|s)(?:-?\d+)?$", lower):
-                return "ass-inline-semantic-emphasis"
-            if re.match(r"\\(?:fn|fs|fscx|fscy|fsp)", lower):
-                return "ass-font-metrics-and-line-width"
-            return "ass-visual-style-or-unknown-override"
+        if raw in (r"\N", r"\n", r"\h"):
+            return {r"\N": "ass-forced-line-break", r"\n": "ass-wrap-dependent-line-break",
+                    r"\h": "ass-nonbreaking-space"}[raw]
+        if raw in ("{", "}"):
+            return "ass-malformed-override-delimiter"
+        if (self.ASS_COMMAND_RE.fullmatch(raw) or self.ASS_VENDOR_COMMAND_RE.fullmatch(raw)
+                or self.ASS_MALFORMED_COMMAND_RE.fullmatch(raw)
+                or self.ASS_PARTIAL_KNOWN_RE.fullmatch(raw)
+                or self.ASS_PARTIAL_COLOR_RE.fullmatch(raw)
+                or self.UNKNOWN_ASS_COMMAND_RE.fullmatch(raw)):
+            return self._ass_tag_mechanic(raw)
+        if raw.startswith("{") and raw.endswith("}"):
+            return self._ass_tag_mechanic(raw)
         if self.LRC_TIME_RE.fullmatch(raw):
             return "lrc-lyric-time-anchor"
         if self.SBV_TIME_LINE_RE.fullmatch(raw):
@@ -466,7 +524,7 @@ class UniversalSubtitleProtectionEngine:
                 return "ass-alignment-placement"
             if re.search(r"\\q[0-3]\b", raw, re.I):
                 return "ass-wrap-mode-and-line-breaking"
-            if re.search(r"\\r(?:[^{}\\s]+)?", raw, re.I):
+            if re.search(r"\r(?:[^{}\\s]+)?", raw, re.I):
                 return "ass-style-reset-boundary"
             if re.search(r"\\(?:pos|move|org|clip|iclip)\b", raw, re.I):
                 return "ass-position-or-clip-geometry"
@@ -587,6 +645,9 @@ class UniversalSubtitleProtectionEngine:
         add_re(self.ASS_ESCAPE_RE)
         if extension in (".srt", ".ass", ".ssa"):
             add_re(self.ASS_COMMAND_RE)
+            add_re(self.ASS_VENDOR_COMMAND_RE)
+            add_re(self.ASS_MALFORMED_COMMAND_RE)
+            add_re(self.ASS_PARTIAL_COLOR_RE)
             add_re(self.UNKNOWN_ASS_COMMAND_RE)
         add_re(self.MICRODVD_TAG_RE)
         add_re(self.SUBVIEWER_CONTROL_RE)
@@ -720,31 +781,100 @@ class UniversalSubtitleProtectionEngine:
         return True
 
     def _mask_curly_controls(self, text: str, spans: list[tuple[int, int]]) -> None:
-        """Mask recognized ASS/MicroDVD blocks, not arbitrary braced dialogue."""
-        known_ass = re.compile(
-            r"\\(?:an[1-9]|(?:[1-4]?c)(?:&H[0-9A-F]+&?|#[0-9A-F]{6})?|"
-            r"(?:b|i|u|s)(?:-?\d+)?|(?:fs|fscx|fscy|fsp|bord|shad|blur|be|"
-            r"frx|fry|frz|fax|fay|p)[+-]?\d*|(?:pos|move|org|clip|iclip|"
-            r"fad|fade|t)\s*\([^)]*(?:\)|$)|(?:fn|r|q|k|kf|ko)[A-Za-z0-9 _-]*)",
-            re.I)
+        """Protect ASS override syntax without hiding prose in damaged braces."""
         for match in self.CURLY_RE.finditer(text):
-            body = match.group()[1:-1].strip()
-            is_ass = bool(known_ass.search(body) or self.UNKNOWN_ASS_COMMAND_RE.search(body))
-            is_extra = body.startswith("=")
-            is_microdvd = bool(re.fullmatch(r"(?:[yYcCsSfFoOpP]):[^{}\\r\\n]*", body))
-            is_position = bool(re.match(r"(?:pos|move|org|clip|fad|fade)\s*\(", body, re.I))
-            if is_ass or is_extra or is_microdvd or is_position:
+            body = match.group()[1:-1]
+            stripped = body.strip()
+            if stripped.startswith("="):
+                # ASS extradata IDs bind an event to external vector/shape data.
                 spans.append(match.span())
+                continue
+            if re.fullmatch(r"(?:[yYcCsSfFoOpP]):[^{}\r\n]*", stripped):
+                spans.append(match.span())
+                continue
+
+            local: list[tuple[int, int]] = []
+            for pattern in (self.ASS_ESCAPE_RE, self.ASS_COMMAND_RE,
+                            self.ASS_VENDOR_COMMAND_RE, self.ASS_MALFORMED_COMMAND_RE,
+                            self.ASS_PARTIAL_KNOWN_RE, self.ASS_PARTIAL_COLOR_RE,
+                            self.UNKNOWN_ASS_COMMAND_RE):
+                local.extend(found.span() for found in pattern.finditer(body))
+            local = self._merge_spans(local)
+            has_ass = bool(local)
+
+            # An opaque unknown atom is plausible only inside a block already
+            # anchored by a recognized ASS control. Bare slash-words such as
+            # "\\become" stay as dialogue instead of becoming guessed tags.
+            if has_ass:
+                for found in self.ASS_UNKNOWN_ATOM_RE.finditer(body):
+                    if any(found.start() < end and start < found.end() for start, end in local):
+                        continue
+                    if found.group()[1:2].isupper():
+                        local.append(found.span())
+                local = self._merge_spans(local)
+
+            if not has_ass:
+                # Ambiguous standalone slash-words are localized to the escape
+                # introducer; the candidate word itself remains translatable.
+                spans.extend((match.start() + 1 + found.start(),
+                              match.start() + 2 + found.start())
+                             for found in self.ASS_UNKNOWN_ATOM_RE.finditer(body))
+                continue
+
+            residue = list(body)
+            for start, end in local:
+                residue[start:end] = [" "] * (end - start)
+            contains_prose = bool(re.search(r"[^\W\d_]", "".join(residue), re.UNICODE))
+            if not contains_prose:
+                # A pure override block is kept as an atomic state boundary;
+                # its mechanic/details are derived from the tags it contains.
+                spans.append(match.span())
+                continue
+
+            # A malformed mixed block (e.g. {caption\\Ncaption}) is not an
+            # override block under ASS grammar. Preserve every command token,
+            # and isolate only its braces; words between commands remain
+            # available to translate.
+            spans.extend((match.start() + 1 + start, match.start() + 1 + end)
+                         for start, end in local)
+            spans.append((match.start(), match.start() + 1))
+            spans.append((match.end() - 1, match.end()))
 
         # A dangling brace is punctuation, not grounds to suppress surrounding
         # words. Still isolate the malformed delimiter so it cannot be altered.
+        curly_matches = list(self.CURLY_RE.finditer(text))
         for index, char in enumerate(text):
             if char not in "{}":
                 continue
-            containing = next((m for m in self.CURLY_RE.finditer(text)
+            containing = next((m for m in curly_matches
                                if m.start() <= index < m.end()), None)
-            if containing is None:
-                spans.append((index, index + 1))
+            if containing is not None:
+                continue
+            spans.append((index, index + 1))
+            if char != "{":
+                continue
+            line_end = text.find("\n", index + 1)
+            if line_end < 0:
+                line_end = len(text)
+            body = text[index + 1:line_end]
+            local: list[tuple[int, int]] = []
+            for pattern in (self.ASS_ESCAPE_RE, self.ASS_COMMAND_RE,
+                            self.ASS_VENDOR_COMMAND_RE, self.ASS_MALFORMED_COMMAND_RE,
+                            self.ASS_PARTIAL_KNOWN_RE, self.ASS_PARTIAL_COLOR_RE,
+                            self.UNKNOWN_ASS_COMMAND_RE):
+                local.extend(found.span() for found in pattern.finditer(body))
+            local = self._merge_spans(local)
+            if local:
+                for found in self.ASS_UNKNOWN_ATOM_RE.finditer(body):
+                    if (found.group()[1:2].isupper()
+                            and not any(found.start() < end and start < found.end()
+                                        for start, end in local)):
+                        local.append(found.span())
+                spans.extend((index + 1 + start, index + 1 + end)
+                             for start, end in self._merge_spans(local))
+            else:
+                spans.extend((index + 1 + found.start(), index + 2 + found.start())
+                             for found in self.ASS_UNKNOWN_ATOM_RE.finditer(body))
 
     def _balanced_curly(self, text: str) -> bool:
         depth = 0
@@ -876,16 +1006,27 @@ class UniversalSubtitleProtectionEngine:
             elif section != "events" or not content.startswith("Dialogue:"):
                 spans.append((offset, offset + len(content)))
             else:
-                comma_count = 0
-                cursor = 0
-                while cursor < len(content) and comma_count < 9:
-                    if content[cursor] == ",":
-                        comma_count += 1
-                    cursor += 1
-                if comma_count < 9:
-                    spans.append((offset, offset + len(content)))
+                commas = [match.start() for match in re.finditer(",", content)]
+                if len(commas) < 9:
+                    # Partial Dialogue rows are common in damaged catalogs. Keep
+                    # their structural header through the last available comma
+                    # opaque, but leave the unfinished text tail translatable.
+                    header_end = commas[-1] + 1 if commas else len("Dialogue:")
+                    spans.append((offset, offset + header_end))
                 else:
-                    spans.append((offset, offset + cursor))
+                    prefix_end = commas[8] + 1
+                    effect_start = commas[7] + 1
+                    effect_end = commas[8]
+                    effect_value = content[effect_start:effect_end]
+                    if effect_value.strip():
+                        # Keep the player-defined Effect cell isolated from the
+                        # remaining event columns; custom names are metadata,
+                        # not dialogue, and may be consumed by typesetting tools.
+                        spans.append((offset, offset + effect_start))
+                        spans.append((offset + effect_start, offset + effect_end))
+                        spans.append((offset + effect_end, offset + prefix_end))
+                    else:
+                        spans.append((offset, offset + prefix_end))
             if line.endswith("\r\n"):
                 spans.append((offset + len(line) - 2, offset + len(line)))
             elif line.endswith(("\r", "\n")):
