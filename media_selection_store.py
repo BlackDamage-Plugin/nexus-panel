@@ -427,18 +427,34 @@ def assess_path_confidence(
     parsed: dict[str, Any] = {}
     stem = Path(target_path).stem if target_path else ""
     title_candidate = ""
-    try:
-        from media_id.episode import parse_episode_info, detect_media_type, _clean_title
-        parsed = dict(parse_episode_info(target_path) or {})
-        parsed["media_type"] = detect_media_type(target_path)
-        title_candidate = str(_clean_title(stem) or "").strip()
-    except Exception:
-        parsed = {}
-        title_candidate = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", stem)
-        title_candidate = re.sub(r"(?i)\bS\d{1,2}E\d{1,4}\b.*", "", title_candidate).strip(" -_.")
-
-    # Extract possible episode number & subtitle from "E21 - Beyond Time"
     ep_title_hint = ""
+    try:
+        from media_id.torrent_parser import parse_media_query as _pmq
+        _pq = _pmq(target_path)
+        parsed = {
+            "season": _pq.season,
+            "episode": _pq.episode,
+            "year": _pq.year,
+            "media_type": _pq.media_type_hint or "unknown",
+            "title": _pq.clean_title or "",
+            "episode_title_hint": _pq.episode_title or "",
+            "confidence": float(_pq.confidence),
+            "has_series_name": bool(_pq.has_series_name),
+        }
+        title_candidate = str(_pq.clean_title or "").strip()
+        ep_title_hint = str(_pq.episode_title or "").strip()
+    except Exception:
+        try:
+            from media_id.episode import parse_episode_info, detect_media_type, _clean_title
+            parsed = dict(parse_episode_info(target_path) or {})
+            parsed["media_type"] = detect_media_type(target_path)
+            title_candidate = str(_clean_title(stem) or "").strip()
+        except Exception:
+            parsed = {}
+            title_candidate = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", stem)
+            title_candidate = re.sub(r"(?i)\bS\d{1,2}E\d{1,4}\b.*", "", title_candidate).strip(" -_.")
+
+    # Extract possible episode number & subtitle from "E21 - Beyond Time" if still empty
     m_ep = re.match(
         r"^(?:s(?P<sn>\d{1,2})\s*[-_. ]*)?(?:e|ep|episode|bolum|bölüm)\s*(?P<ep>\d{1,4})(?:\s*[-_. :]+\s*(?P<title>.+))?$",
         stem.strip(),
@@ -449,7 +465,8 @@ def assess_path_confidence(
             parsed["season"] = int(m_ep.group("sn"))
         if not parsed.get("episode") and m_ep.group("ep"):
             parsed["episode"] = int(m_ep.group("ep"))
-        ep_title_hint = (m_ep.group("title") or "").strip()
+        if not ep_title_hint:
+            ep_title_hint = (m_ep.group("title") or "").strip()
     parsed["episode_title_hint"] = ep_title_hint
     parsed["title"] = title_candidate
 

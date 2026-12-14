@@ -50,13 +50,13 @@ class RouterPipelineWiringTests(unittest.TestCase):
             self.assertIn(rf"\clip(301,{249 + i*5},1616,{254 + i*5})", line)
             self.assertTrue(line.endswith("Zamanın Ötesinde Zaman"))
 
-    def test_srt_spaced_broken_html_rescued_via_unified_router(self):
-        line = "Hello world </ i>"
+    def test_vtt_classed_tags_translated_via_upgraded_safety_engine(self):
+        line = "<i.blue>Hello world</i>"
         def fake_translate(batch):
             return [s.replace("Hello world", "Merhaba dünya") for s in batch]
 
-        out = translate_cues(fake_translate, [line], dialect="srt")
-        self.assertEqual(out[0], "Merhaba dünya </ i>")
+        out = translate_cues(fake_translate, [line], dialect="vtt")
+        self.assertEqual(out[0], "<i.blue>Merhaba dünya</i>")
 
 
 if __name__ == "__main__":
