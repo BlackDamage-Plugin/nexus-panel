@@ -51,6 +51,20 @@ from typing import Optional
 
 import requests
 
+try:
+    from .torrent_parser import parse_media_query as _parse_torrent_query
+except ImportError:  # Direct importlib loading by standalone callers/tests.
+    import importlib.util
+    from pathlib import Path
+
+    _parser_name = "_nexus_standalone_torrent_parser"
+    if _parser_name not in sys.modules:
+        _parser_spec = importlib.util.spec_from_file_location(_parser_name, Path(__file__).with_name("torrent_parser.py"))
+        _parser_module = importlib.util.module_from_spec(_parser_spec)
+        sys.modules[_parser_name] = _parser_module
+        _parser_spec.loader.exec_module(_parser_module)
+    _parse_torrent_query = sys.modules[_parser_name].parse_media_query
+
 __all__ = [
     "MediaCandidate",
     "search_media_candidates",
@@ -1799,7 +1813,7 @@ def evaluate_identification_confidence(candidates: list, parsed_info: dict) -> d
         return {
             "status": "unknown",
             "top_confidence": 0.0,
-            "needs_user_confirmation": False,
+            "needs_user_confirmation": parsed_info.get("has_series_name") is False or parsed_info.get("needs_user_confirmation") is True,
             "reason": "No candidates were returned by any media source.",
             "suggested_questions": [
                 "Dosya adı bir seri içermiyor ve hiçbir kaynak eşleşmedi; "
@@ -1879,62 +1893,17 @@ def evaluate_identification_confidence(candidates: list, parsed_info: dict) -> d
 # Filename parsing helper
 # ──────────────────────────────────────────────────────────────────────────
 
-_EP_TITLE_PAT = re.compile(
-    r"(?:^|[\s\-_\[])(?:e(?:p(?:isode)?)?\.?\s*)?0*(\d{1,3})\s*[\-–—:]\s*"
-    r"([A-Za-z0-9][\w\s'\":!?&()\-.]{1,80}?)"
-    r"(?=\s*[\-–—(\[]|\s*\.\w{2,4}$|\s*$)",
-    re.I,
-)
-
-
 def parse_media_filename(filepath: str) -> dict:
-    """Extract a searchable query + episode context from a file name.
-
-    For ``E21 - Beyond Time.mkv`` this yields
-    ``{"query": "", "episode": 21, "episode_title": "Beyond Time",
-       "has_series_name": False, ...}``.
-    """
-    raw = os.path.basename(filepath or "")
-    stem = os.path.splitext(raw)[0]
-    info = {
-        "query": "",
-        "episode": None,
-        "episode_title": None,
-        "season": None,
-        "year_hint": None,
-        "has_series_name": True,
-        "media_type": "unknown",
-    }
-
-    ym = re.search(r"(?:19|20)\d{2}", stem)
-    if ym:
-        info["year_hint"] = int(ym.group(0))
-
-    epm = _EP_TITLE_PAT.search(stem)
-    if epm:
-        info["episode"] = int(epm.group(1))
-        info["episode_title"] = epm.group(2).strip(" -_")
-        stem2 = stem[: epm.start()] + " " + stem[epm.end():]
-    else:
-        stem2 = stem
-        em = re.search(r"(?:^|[\s\-_\[])(?:ep(?:isode)?\.?\s*)0*(\d{1,3})\b", stem2, re.I)
-        if em:
-            info["episode"] = int(em.group(1))
-            stem2 = stem2[: em.start()] + " " + stem2[em.end():]
-
-    sm = re.search(r"[Ss](\d{1,2})[Ee](\d{1,3})", stem2)
-    if sm:
-        info["season"] = int(sm.group(1))
-        info["episode"] = int(sm.group(2))
-        stem2 = stem2[: sm.start()] + " " + stem2[sm.end():]
-
-    cleaned = re.sub(r"(19|20)\d{2}", " ", stem2)
-    cleaned = re.sub(r"\[[^\]]*\]", " ", cleaned)
-    cleaned = re.sub(r"[._]", " ", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip(" -_")
-    info["query"] = cleaned
-    if len(cleaned) < 2:
-        info["has_series_name"] = False
+    """Legacy dictionary adapter for the deterministic hybrid filename parser."""
+    parsed = _parse_torrent_query(filepath)
+    info = parsed.as_dict()
+    info.update({
+        "query": parsed.effective_title if parsed.has_series_name else "",
+        "title": parsed.clean_title,
+        "episode": parsed.episode if parsed.episode is not None else parsed.absolute_episode,
+        "year_hint": parsed.year,
+        "media_type": parsed.media_type_hint,
+    })
     return info
 
 
@@ -1944,16 +1913,18 @@ def identify_media_from_filename(filepath: str, **kwargs) -> dict:
     Returns ``{"candidates": [...], "evaluation": {...}, "parsed": {...}}``.
     """
     parsed = parse_media_filename(filepath)
-    candidates = search_media_candidates(
-        parsed.get("query", ""),
-        media_type=kwargs.get("media_type", "unknown"),
-        season=parsed.get("season"),
-        episode=parsed.get("episode"),
-        episode_title=parsed.get("episode_title") or "",
-        year_hint=parsed.get("year_hint"),
-        enabled_sources=kwargs.get("enabled_sources"),
-        limit=kwargs.get("limit", 10),
-        timeout=kwargs.get("timeout", _DEFAULT_TIMEOUT),
-    )
+    candidates = []
+    if parsed.get("query") or parsed.get("episode_title"):
+        candidates = search_media_candidates(
+            parsed.get("query", ""),
+            media_type=kwargs.get("media_type", "unknown"),
+            season=parsed.get("season"),
+            episode=parsed.get("episode"),
+            episode_title=parsed.get("episode_title") or "",
+            year_hint=parsed.get("year_hint"),
+            enabled_sources=kwargs.get("enabled_sources"),
+            limit=kwargs.get("limit", 10),
+            timeout=kwargs.get("timeout", _DEFAULT_TIMEOUT),
+        )
     evaluation = evaluate_identification_confidence(candidates, parsed)
     return {"candidates": candidates, "evaluation": evaluation, "parsed": parsed}

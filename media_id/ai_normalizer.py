@@ -118,6 +118,8 @@ def _effective_title(parsed: Any) -> str:
     title = str(getattr(parsed, "clean_title", "") or "").strip()
     if title:
         return title
+    if getattr(parsed, "has_series_name", None) is False:
+        return ""
     return folder_title(str(getattr(parsed, "folder_hint", "") or ""))
 
 

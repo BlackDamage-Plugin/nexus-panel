@@ -1026,6 +1026,25 @@ class TestFilenameParsing(unittest.TestCase):
         self.assertEqual(info["year_hint"], 2022)
         self.assertEqual(info["query"], "Suzume")
 
+    def test_legacy_adapter_uses_hybrid_bracket_and_technical_rules(self):
+        info = extended_sources.parse_media_filename("[KTKJ][Akikan][01][CH][2473CA0E].ass")
+        self.assertEqual(info["query"], "Akikan")
+        self.assertEqual(info["title"], "Akikan")
+        self.assertEqual(info["episode"], 1)
+        self.assertTrue(info["has_series_name"])
+        self.assertFalse(info["needs_user_confirmation"])
+        for raw in ("[X264]", "HEVC", "1080p", "BDRip", "track3_eng", "dubbed", "69.ger.ass"):
+            with self.subTest(raw=raw):
+                info = extended_sources.parse_media_filename(raw)
+                self.assertEqual(info["query"], "")
+                self.assertFalse(info["has_series_name"])
+                self.assertTrue(info["needs_user_confirmation"])
+                self.assertTrue(extended_sources.evaluate_identification_confidence([], info)["needs_user_confirmation"])
+        with mock.patch.object(extended_sources, "search_media_candidates") as search:
+            out = extended_sources.identify_media_from_filename("track3_eng")
+        search.assert_not_called()
+        self.assertTrue(out["evaluation"]["needs_user_confirmation"])
+
     def test_identify_from_filename_e21(self):
         def se(url, **kw):
             params = kw.get("params") or {}

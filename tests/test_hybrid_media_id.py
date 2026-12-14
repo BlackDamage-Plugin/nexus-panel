@@ -94,6 +94,26 @@ MATRIX = [
 ]
 
 
+# Real-world regressions from the 857K subtitle pool. The 11 reported groups
+# include seven standalone technical/number variants in group 3.
+REAL_WORLD_CASES = [
+    ("[FLsnow][Kujira_no_Kora_wa_Sajou_ni_Utau][01][BDRIP][HEVC].ass", "Kujira no Kora wa Sajou ni Utau", None, 1, None, "anime", {"release_tags": ["BDRIP", "HEVC"]}),
+    ("[KTKJ][Akikan][01][CH][2473CA0E].ass", "Akikan", None, 1, None, "anime", {"languages": ["CH"], "release_tags": ["2473CA0E"]}),
+    ("[HKG&X2][When_They_Cry][BDRip][480i][26].sc.ass", "When They Cry", None, 26, None, "anime", {"release_tags": ["480i"], "languages": ["sc"]}),
+    ("[DMHY][RAW][Dragon_Ball][145].sc.ssa", "Dragon Ball", None, 145, None, "anime", {"release_tags": ["RAW"], "languages": ["sc"]}),
+    ("[ReinForce]_NEW_GAME!_09_(BDRip_1920x1080_x264_FLAC).ass", "NEW GAME!", None, 9, None, "anime", {"release_tags": ["BDRip", "1920x1080", "x264", "FLAC"]}),
+    ("[Moozzi2]_Moetan_-_13_END_(BD_1920x1080_x.264_FLAC).ass", "Moetan", None, 13, None, "anime", {"episode_title": None, "release_tags": ["BD", "1920x1080", "x.264", "FLAC"]}),
+    ("[VCB-S]Bakemonogatari[01][Hi10p_1080p][BDRip].caso.sc.ass", "Bakemonogatari", None, 1, None, "anime", {"release_tags": ["Hi10p", "1080p", "BDRip", "caso"], "languages": ["sc"]}),
+    ("[Airota]_となりの関くん_20_(DVDrip_1280x720_YUV420P10_FLAC).cht.ass", "となりの関くん", None, 20, None, "anime", {"release_tags": ["DVDrip", "1280x720", "YUV420P10", "FLAC"], "languages": ["cht"]}),
+    ("Forest.S01E01-E02.200129.720p-NEXT.srt", "Forest", 1, 1, None, "unknown", {"episode_end": 2, "episode_kind": "range", "release_tags": ["200129", "720p", "NEXT"]}),
+    ("The.Roads.Not.Taken.2020.720p.HDRip.XviD.x264-Albania.sq.srt", "The Roads Not Taken", None, None, 2020, "movie", {"release_tags": ["HDRip", "XviD", "x264", "Albania"], "languages": ["sq"]}),
+]
+TECHNICAL_ONLY = [
+    ("[X264]", None), ("HEVC", None), ("1080p", None), ("BDRip", None),
+    ("track3_eng", None), ("dubbed", None), ("69.ger.ass", 69),
+]
+
+
 class ParserMatrixTests(unittest.TestCase):
     def test_exactly_68_matrix_cases(self):
         self.assertEqual(len(MATRIX), 68)
@@ -115,6 +135,93 @@ class ParserMatrixTests(unittest.TestCase):
                         self.assertTrue(all(item in actual for item in expected), (key, expected, actual))
                     else:
                         self.assertEqual(actual, expected, key)
+
+    def test_real_world_fansub_and_scene_names(self):
+        for raw, title, season, episode, year, hint, extra in REAL_WORLD_CASES:
+            with self.subTest(raw=raw):
+                parsed = parser.parse_media_query(raw)
+                self.assertEqual((parsed.clean_title, parsed.season, parsed.episode, parsed.year, parsed.media_type_hint),
+                                 (title, season, episode, year, hint))
+                self.assertTrue(parsed.has_series_name)
+                self.assertFalse(parsed.needs_user_confirmation)
+                self.assertEqual(parsed.title, title)
+                self.assertEqual(parsed.as_dict()["title"], title)
+                self.assertEqual(parsed["title"], title)
+                self.assertEqual(parsed.get("query"), title)
+                self.assertFalse(parsed.as_dict()["needs_user_confirmation"])
+                self.assertIsNone(parsed.absolute_episode)
+                for key, expected in extra.items():
+                    actual = getattr(parsed, key)
+                    if isinstance(expected, list):
+                        for item in expected:
+                            self.assertIn(item, actual, (key, item, actual))
+                    else:
+                        self.assertEqual(actual, expected, key)
+
+    def test_technical_only_and_numeric_names_never_identify_a_series(self):
+        search = mock.Mock(side_effect=AssertionError("catalog must not see technical names"))
+        fake_ai = mock.Mock(side_effect=AssertionError("AI must not see technical names"))
+        resolver = identity.HybridMediaResolver(catalog=search, ai=fake_ai)
+        for raw, episode in TECHNICAL_ONLY:
+            with self.subTest(raw=raw):
+                parsed = parser.parse_media_query(raw)
+                self.assertEqual(parsed.clean_title, "")
+                self.assertEqual(parsed.episode, episode)
+                self.assertEqual(parsed.effective_title, "")
+                self.assertFalse(parsed.has_series_name)
+                self.assertTrue(parsed.needs_user_confirmation)
+                self.assertIs(parsed.as_dict()["has_series_name"], False)
+                self.assertIs(parsed.as_dict()["needs_user_confirmation"], True)
+                self.assertIs(parsed["has_series_name"], False)
+                self.assertIs(parsed.get("needs_user_confirmation"), True)
+                self.assertIn("no_series_name", parsed.ambiguity_reasons)
+                self.assertTrue(identity.needs_user_confirmation(parsed, []))
+                decision = resolver.resolve(raw)
+                self.assertTrue(decision.needs_user_confirmation)
+                self.assertIsNone(decision.identity)
+        for raw in (r"D:\Anime\Other\[X264]", r"D:\Anime\Other\69.ger.ass"):
+            with self.subTest(raw=raw):
+                parsed = parser.parse_media_query(raw)
+                self.assertFalse(parsed.has_series_name)
+                self.assertTrue(parsed.needs_user_confirmation)
+                self.assertTrue(resolver.resolve(raw).needs_user_confirmation)
+        search.assert_not_called()
+        fake_ai.assert_not_called()
+
+    def test_multiple_language_and_group_suffixes_and_title_fragments(self):
+        for suffix in ("sc", "tc", "cht", "chs", "sc&ja", "ger", "es", "sq", "caso", "caso.sc", "sc&ja.ger"):
+            with self.subTest(suffix=suffix):
+                parsed = parser.parse_media_query(f"[VCB-S]Bakemonogatari[01].{suffix}.ass")
+                self.assertEqual(parsed.clean_title, "Bakemonogatari")
+                self.assertEqual(parsed.episode, 1)
+                self.assertIsNone(parsed.episode_title)
+                self.assertTrue(parsed.has_series_name)
+        self.assertEqual(parser.parse_media_query("[X264][Akikan][01].ass").clean_title, "Akikan")
+        self.assertEqual(parser.parse_media_query("[Akikan][01].ass").clean_title, "Akikan")
+        self.assertEqual(parser.parse_media_query("[Akikan][01].sc").clean_title, "Akikan")
+        self.assertEqual(parser.parse_media_query("[Akikan][01].sc").episode, 1)
+        self.assertEqual(parser.parse_media_query("[Akikan].ass").clean_title, "Akikan")
+        self.assertEqual(parser.parse_media_query("[Group][Dragon_Ball][145].ass").clean_title, "Dragon Ball")
+        self.assertEqual(parser.parse_media_query("[Group][The HEVC Story][01].ass").clean_title, "The HEVC Story")
+        self.assertEqual(parser.parse_media_query("The Show - 01 - The End.mkv").episode_title, "The End")
+        self.assertEqual(parser.parse_media_query("Show - 01 - END.mkv").clean_title, "Show")
+        self.assertIsNone(parser.parse_media_query("Show - 01 - END.mkv").episode_title)
+
+    def test_compact_release_dates_are_metadata_not_years_or_titles(self):
+        for raw in ("Forest.S01E01-E02.200129.720p-NEXT.srt", "Forest.S01E01-E02.20200129.720p-NEXT.srt"):
+            with self.subTest(raw=raw):
+                parsed = parser.parse_media_query(raw)
+                self.assertEqual(parsed.clean_title, "Forest")
+                self.assertIsNone(parsed.year)
+                self.assertEqual((parsed.season, parsed.episode, parsed.episode_end), (1, 1, 2))
+        for raw in ("123.srt", "123.ger.ass", "[123].ass", "1984.srt", "86.srt"):
+            with self.subTest(raw=raw):
+                parsed = parser.parse_media_query(raw)
+                self.assertFalse(parsed.has_series_name)
+                self.assertTrue(parsed.needs_user_confirmation)
+                self.assertEqual(parsed.clean_title, "")
+        self.assertEqual(parser.parse_media_query("86 - 01.mkv").clean_title, "86")
+        self.assertTrue(parser.parse_media_query("86 - 01.mkv").has_series_name)
 
     def test_no_external_services_or_disk_access(self):
         with mock.patch("builtins.open", side_effect=AssertionError("disk")), \

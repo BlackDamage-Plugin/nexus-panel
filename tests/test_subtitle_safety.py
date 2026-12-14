@@ -57,6 +57,17 @@ def test_webvtt_class_markup_stays_opaque_while_caption_text_translates():
     assert spy.calls == [['Hello', 'world']]
 
 
+def test_webvtt_classed_standard_tags_translate_but_nonstandard_closers_fail_closed():
+    spy = Spy()
+    source = '<i.blue>Hello</i> <b.red>world</b>'
+    assert translate_cues(spy, [source], dialect='vtt') == [
+        '<i.blue>TR_Hello</i> <b.red>TR_world</b>']
+    assert spy.calls == [['Hello', 'world']]
+    invalid = '<i.blue>Hello</i.blue>'
+    assert translate_cues(spy, [invalid], dialect='vtt') == [invalid]
+    assert spy.calls == [['Hello', 'world']]
+
+
 def test_srt_nested_html_controls_are_balanced_and_dialogue_alone_reaches_provider():
     spy = Spy()
     source = '<i>One <b>two</b></i> &amp; three<br>four'

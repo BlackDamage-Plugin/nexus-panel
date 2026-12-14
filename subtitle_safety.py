@@ -306,6 +306,13 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
                             return ProtectedText(source, (), 'unknown markup tag')
                         tag_name = 'c'
                         attributes_ok = not rest
+                    elif dialect == 'vtt' and not closing_tag and '.' in tag_name:
+                        base = tag_name.split('.', 1)[0]
+                        if base not in {'i', 'b', 'u', 'ruby', 'rt', 'rp'} or not re.fullmatch(
+                                r'[A-Za-z]+(?:\.[A-Za-z0-9_-]+)+', tag_name):
+                            return ProtectedText(source, (), 'unknown markup tag')
+                        tag_name = base
+                        attributes_ok = not rest
                     elif tag_name in {'v', 'lang'} and not closing_tag:
                         # WebVTT voice/language tags carry plain-text
                         # annotations, not HTML attributes.
@@ -503,7 +510,10 @@ def translate_cues(translate_batch, sources: Sequence[str], *, dialect: str = 'a
         if not item.reason:
             rebuilt_out.append(item.rebuild(answers[idx], escape_vtt=(dialect == 'vtt')))
             continue
-        if dialect not in ('ass', 'ssa', 'auto'):
+        # SRT/VTT have strict local markup validation. The universal router is
+        # deliberately tolerant of malformed/orphan tags; it must not override
+        # a local rejection and send unsafe controls to the provider.
+        if dialect not in ('ass', 'ssa', 'auto', 'srt', 'vtt'):
             try:
                 router = _get_protection_router()
                 masked, tok_map = router.protect(sources[idx], ext)

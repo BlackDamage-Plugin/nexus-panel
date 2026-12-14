@@ -532,7 +532,11 @@ def _title_score(query: str, record: CatalogRecord) -> float:
 
 def _effective_title(parsed: Any) -> str:
     title = str(getattr(parsed, "clean_title", "") or "").strip()
-    return title or folder_title(str(getattr(parsed, "folder_hint", "") or ""))
+    if title:
+        return title
+    if getattr(parsed, "has_series_name", None) is False:
+        return ""
+    return folder_title(str(getattr(parsed, "folder_hint", "") or ""))
 
 
 def _alias_related(original: str, record: CatalogRecord) -> bool:
@@ -797,7 +801,7 @@ def decide_confirmation(parsed: Any, candidates: Iterable[Any] | None = None, *,
                         from_cache: bool = False, cache_scope: str | None = None) -> ResolutionDecision:
     records = merge_catalog_records(candidates or [])
     reasons = []
-    if not _effective_title(parsed) and not getattr(parsed, "folder_hint", None):
+    if not _effective_title(parsed) and (not getattr(parsed, "folder_hint", None) or getattr(parsed, "has_series_name", None) is False):
         reasons.append("no_series_name")
     if "generic_title" in (getattr(parsed, "ambiguity_reasons", []) or []):
         reasons.append("generic_title")
