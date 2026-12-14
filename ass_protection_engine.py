@@ -2273,7 +2273,8 @@ class AssProtectionEngine:
                 if tag.name.lower() in {"c", "1c"} and arg.lower() in {"&hffffff&", "&ffffff"}:
                     pass
             if (tag.name in _NUMERIC_ARG and tag.name not in _PAREN_ARG
-                    and rule.arg_kind != "text" and arg != ""):
+                    and rule.arg_kind != "text" and arg != ""
+                    and not _ALPHA_RE.match(arg)):
                 value = _parse_number(arg)
                 if value is None:
                     found.append(Warning("E21", f"non-numeric argument in {tag.raw!r}", tag.start))

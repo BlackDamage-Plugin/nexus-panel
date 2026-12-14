@@ -709,6 +709,13 @@ class V3DeltaTests(unittest.TestCase):
         self.assertEqual(result.masked, "\u27eaNX_0001\u27ebHalf faded")
         self.assertEqual(roundtrip(result), cue)
 
+    def test_alpha_alias_accepts_hex_alpha(self):
+        cue = r"{\aa&H80&}Faded"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebFaded")
+        self.assertEqual(roundtrip(result), cue)
+        self.assertFalse(any(w.code == "E21" for w in result.warnings))
+
     def test_alpha_alias_without_value_is_safe(self):
         cue = r"{\aa}Faded"
         result = analyse(cue)
