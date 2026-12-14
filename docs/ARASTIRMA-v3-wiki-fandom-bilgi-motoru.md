@@ -776,6 +776,31 @@ Toplam ≈ 12 gün; P1-P3, P10-P11 ve P8/P13'ün bir kısmı paralel akabilir.
 
 ---
 
+---
+
+## 12. Uygulama Durumu (Arena AI #2 — kodlama turu 1)
+
+Aşağıdaki modüller `arena/6cf967fb-nexus-panel` üzerinde **izole** olarak uygulandı
+(mevcut `Sadece Çeviri/*` ve `media_id/*` dosyalarına dokunulmadı; hiçbir mevcut
+dosya değiştirilmedi — yalnızca ekleme):
+
+| Modül | İçerik | Test |
+|---|---|---|
+| `glossary/mw_client.py` | Tek MediaWiki adaptörü (Fandom/wiki.gg/Miraheze/Wikipedia), 50'lik batch, 429 Retry-After, devre kesici, `probe_existing`/`page_texts`/`category_pages`/`all_categories` | TestMwClient (15) |
+| `glossary/id_wiki_discovery.py` | haswbstatement QID + wbgetentities çapa (P4073/P6262/P856/sitelinks) + P179/P361/P144 bounded BFS franchise tırmanışı + aday öncelik sırası | TestIdWikiDiscovery (13) |
+| `glossary/char_gate.py` | Tek istekli karakter kapısı; formal karar tablosu (H=0 mutlak ret, H≥2 veya ≥%30 kabul, N≤2 ikinci kanıt, N≥8 seyreltme), `GateEvidence` ("Neden bu wiki?"), `default_selections` (Karar #1) | TestCharGate (17) |
+| `glossary/clean_extractor.py` | L1-L6 gürültü filtresi (SAO çöp corpus: `Aaaa`/`1`/`16.8.5`/`4koma Manga`/bölüm adları elenir), infobox (klasik+Portable), allcategories keşfi, generator+prop hasat | TestCleanExtractor (19) |
+| `glossary/franchise_cache.py` | `franchises/` + `seasons/` + `verification/` şeması v3, atomic yazma, <20 ms okuma, **migrasyon + `series_glossary.json.bak` yedekleme (Karar #3)** | TestFranchiseCache (10) |
+| `glossary/inflection_matcher.py` | Pre-scan + O(n) morfolojik eşleştirme: iyelik (`'s`/`’s`/`Knights'`), honorific (`-san/-kun/-chan/-sama/-senpai/-dono/-nee/-tachi` + bitişik), çoğul/çekim (`-s/-es/-ies/-ed/-ing/-er/-est`, `Swordsman↔Swordsmen`), tireli/bitişik (`Full-Dive`/`FullDive`); R1-R6 FP koruması (`Art≠Party`, `Cat≠Category`, `Rath≠Wrath`, `Ice≠Alice`, `don't≠Don`) | TestInflectionMatcher (38) |
+
+**Toplam: 112 offline unittest — `python -m unittest tests/test_wiki_v3_engine.py -v` → OK, `git diff --check` temiz.**
+
+Kalan entegrasyon (bir sonraki tur; UI/pipeline dosyaları Arena AI #1 ile paylaşımlı):
+`processor/pipeline/main.py` sıralama değişikliği (P10: corpus taraması ADIM 0),
+`termbase/manager.py` BATCH 15 + `pre_translate_terms(active_terms=...)` (P12),
+`Sadece Çeviri/pages/glossary_page.py` bilgilendirme bandı + checkbox UX (Karar #2),
+`glossary/builder.py` identity handoff (P6).
+
 ### Ek — Doğrulama Kaynakları
 
 - Wikidata `P8729` (AniList anime ID): https://www.wikidata.org/wiki/Property:P8729
