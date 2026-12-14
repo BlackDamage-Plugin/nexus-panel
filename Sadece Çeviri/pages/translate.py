@@ -2422,9 +2422,12 @@ def build_translate():
                         label="Tür",
                     ).props("dense outlined dark")
 
-                search_status = ui.label("Seri adını girip 'Tüm Kaynaklarda Ara' butonuna basın.").style(
-                    f"font-size:11px;color:{C['MUTED']};margin-top:6px"
-                )
+                with ui.element("div").style("display:flex;align-items:center;gap:8px;margin-top:8px"):
+                    search_spinner = ui.spinner(size="sm", color="cyan")
+                    search_spinner.set_visibility(False)
+                    search_status = ui.label("Seri adını girip 'Tüm Kaynaklarda Ara' butonuna basın.").style(
+                        f"font-size:11px;color:{C['MUTED']}"
+                    )
                 cand_box = ui.element("div").style(
                     "display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:220px;overflow-y:auto"
                 )
@@ -2440,14 +2443,38 @@ def build_translate():
                     value=bool(assessment.get("default_save_for_folder", False)),
                 ).style(f"font-size:12px;color:{C['TEXT']};margin-top:10px")
 
-                def _render_selectable_items(cand):
+                async def _render_selectable_items(cand):
                     modal_state["selected_cand"] = cand
-                    modal_state["items"] = build_selectable_items_from_metadata(
-                        cand,
-                        season=s_inp.value.strip() or None,
-                        episode=e_inp.value.strip() or None,
-                    )
                     modal_state["checkboxes"] = []
+                    items_header.clear()
+                    items_box.clear()
+                    search_spinner.set_visibility(True)
+                    search_status.set_text(
+                        f"⏳ '{cand.get('title', '')}' için Wiki, Fandom, AniList ve terimler çekiliyor..."
+                    )
+                    with items_header:
+                        ui.html(
+                            f'<div style="font-size:12px;font-weight:700;color:{C["CYAN"]}">'
+                            f'⏳ Karakterler, Terimler &amp; Bölüm Notları Yükleniyor...</div>'
+                        )
+                    s_cur = s_inp.value.strip() or None
+                    e_cur = e_inp.value.strip() or None
+                    try:
+                        fetched_items = await _run.io_bound(
+                            build_selectable_items_from_metadata,
+                            cand,
+                            season=s_cur,
+                            episode=e_cur,
+                        )
+                    except Exception:
+                        fetched_items = []
+                    finally:
+                        search_spinner.set_visibility(False)
+
+                    modal_state["items"] = fetched_items
+                    search_status.set_text(
+                        f"✅ '{cand.get('title', '')}' hazır ({len(fetched_items)} öğe yüklendi) — istediklerini seçip onayla."
+                    )
                     items_header.clear()
                     items_box.clear()
                     with items_header:
@@ -2485,18 +2512,30 @@ def build_translate():
                     if not q_txt and not ep_hint:
                         ui.notify("Önce bir seri/film adı girin.", type="warning")
                         return
-                    search_status.set_text("🔍 Tüm kaynaklarda aranıyor (MAL, AniList, Kitsu, TVMaze, TMDB, Wiki)...")
+                    search_spinner.set_visibility(True)
+                    search_status.set_text(
+                        "🔍 Tüm kaynaklarda aranıyor (AniList, MAL/Jikan, Kitsu, TVMaze, TMDB, Wikipedia, Wikidata, Bangumi)..."
+                    )
                     cand_box.clear()
+                    items_header.clear()
+                    items_box.clear()
                     s_val = int(s_inp.value.strip()) if s_inp.value.strip().isdigit() else None
                     e_val = int(e_inp.value.strip()) if e_inp.value.strip().isdigit() else None
-                    results = await _run.io_bound(
-                        search_media_candidates_unified,
-                        q_txt,
-                        media_type=t_sel.value or "unknown",
-                        season=s_val,
-                        episode=e_val,
-                        episode_title=ep_hint,
-                    )
+                    try:
+                        results = await _run.io_bound(
+                            search_media_candidates_unified,
+                            q_txt,
+                            media_type=t_sel.value or "unknown",
+                            season=s_val,
+                            episode=e_val,
+                            episode_title=ep_hint,
+                            timeout=5.0,
+                        )
+                    except Exception:
+                        results = []
+                    finally:
+                        search_spinner.set_visibility(False)
+
                     modal_state["candidates"] = results
                     cand_box.clear()
                     if not results:
@@ -2509,7 +2548,7 @@ def build_translate():
                             "source": "user_manual",
                             "confidence": 1.0,
                         }
-                        _render_selectable_items(fallback_cand)
+                        await _render_selectable_items(fallback_cand)
                         return
 
                     search_status.set_text(f"✅ {len(results)} aday bulundu — doğru olanı seçin:")
@@ -2519,14 +2558,14 @@ def build_translate():
                             conf_pct = int(round(float(cand.get("confidence") or 0.75) * 100))
                             yr = cand.get("year") or "?"
                             genres_txt = ", ".join((cand.get("genres") or [])[:4])
+                            async def _pick_cand(_e=None, c=cand):
+                                ui.notify(f"Seçildi: {c.get('title')} — terimler yükleniyor...", type="info")
+                                await _render_selectable_items(c)
                             with ui.element("div").style(
                                 "padding:10px 12px;border-radius:10px;cursor:pointer;"
                                 "background:#171b33;border:1px solid rgba(124,58,237,0.35);"
                                 "display:flex;justify-content:space-between;align-items:center;gap:10px"
-                            ).on("click", lambda _e=None, c=cand: (
-                                _render_selectable_items(c),
-                                ui.notify(f"Seçildi: {c.get('title')}", type="positive"),
-                            )):
+                            ).on("click", _pick_cand):
                                 ui.html(
                                     f'<div>'
                                     f'<div style="font-size:13px;font-weight:700;color:{C["TEXT"]}">'
@@ -2540,7 +2579,7 @@ def build_translate():
                                     f'<span style="font-size:11px;font-weight:700;color:{C["CYAN"]}">'
                                     f'{"✓ Seçili" if idx == 0 else "Seç →"}</span>'
                                 )
-                    _render_selectable_items(results[0])
+                    await _render_selectable_items(results[0])
 
                 with ui.element("div").style("display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"):
                     nbtn("🔍 Tüm Kaynaklarda Ara", click=_do_search, variant="ghost", size="md")
