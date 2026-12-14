@@ -203,6 +203,30 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
                 self.assertIn(dialogue, masked)
                 self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
 
+    def test_reported_spaced_span_closers_and_sami_font_size_directive(self):
+        srt = "с именем Abdullah </ span> написано на нем </ span>00"
+        masked, token_map = ENGINE.protect(srt, ".srt")
+        self.assertNotIn("</ span>", masked)
+        self.assertIn("Abdullah", masked)
+        self.assertIn("написано на нем", masked)
+        self.assertEqual([repair.rule for repair in token_map.repairs],
+                         ["spaced-html-close", "spaced-html-close"])
+        self.assertEqual(ENGINE.restore(masked, token_map), token_map.normalized_source)
+
+        sami = "그가 도착하기 전에여기 갖다두라구<font-size:22pt;>- 플레이어 -"
+        masked, token_map = ENGINE.protect(sami, ".smi")
+        self.assertNotIn("<font-size:22pt;>", masked)
+        self.assertIn("전에여기 갖다두라구", masked)
+        self.assertIn("플레이어", masked)
+        self.assertIn("sami-font-size-renderer-directive", token_map.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, token_map), sami)
+
+        # The pseudo-tag rule belongs to SAMI, not generic SRT-like prose.
+        prose = "Use <font-size:22pt> as an example string"
+        masked, token_map = ENGINE.protect(prose, ".srt")
+        self.assertIn("<font-size:22pt>", masked)
+        self.assertEqual(ENGINE.restore(masked, token_map), prose)
+
     def test_ass_banner_scroll_effect_cells_follow_declared_event_format(self):
         source = (
             "[Events]\n"

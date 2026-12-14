@@ -112,6 +112,10 @@ class UniversalSubtitleProtectionEngine:
     # escapes scoped to SAMI rather than treating all backslash text as syntax.
     SAMI_RTF_BYTE_RE = re.compile(r"\\'[0-9a-fA-F]{2}")
     SAMI_RTF_FONT_RE = re.compile(r"\\f\d+")
+    # Legacy SAMI/fansub title cards use this non-HTML pseudo-tag syntax.
+    # Keep the rule extension-scoped so prose like <font-size:22pt> in other
+    # text formats is not treated as renderer metadata.
+    SAMI_FONT_SIZE_RE = re.compile(r"<\s*/?\s*font\s*-\s*size\s*:\s*[^<>\r\n]*>", re.I)
     # WebVTT defines no backslash quoting; archival files still contain literal
     # backslash-quote pairs. Shield only the pair, leaving dialogue translatable.
     VTT_ESCAPED_QUOTE_RE = re.compile(r'\\"')
@@ -190,7 +194,7 @@ class UniversalSubtitleProtectionEngine:
     DTD_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.I)
 
     REPAIRS = (
-        (re.compile(r"</\s+(i|b|u|s|font)\s*>", re.I),
+        (re.compile(r"</\s+(i|b|u|s|font|span)\s*>", re.I),
          lambda m: "</" + m.group(1) + ">", "spaced-html-close"),
         (re.compile(r"(?<!\\)\{an([1-9])\}", re.I),
          lambda m: "{" + "\\" + "an" + m.group(1) + "}",
@@ -202,7 +206,7 @@ class UniversalSubtitleProtectionEngine:
 
     _XML_TAG_START = re.compile(r"</?[A-Za-z][A-Za-z0-9_.:-]*\b")
     MALFORMED_TAG_RE = re.compile(
-        r"(?:</\s+(?:i|b|u|s|font)\s*-?>|"
+        r"(?:</\s+(?:i|b|u|s|font|span)\s*-?>|"
         r"<\s+(?:i|b|u|s|font)(?:\s+[^<>]*)?>|"
         r"</\s*[/.][A-Za-z][^>]*>)", re.I)
     _STYLE_BLOCK_RE = re.compile(
@@ -523,6 +527,8 @@ class UniversalSubtitleProtectionEngine:
             return "sami-legacy-escaped-byte"
         if extension in (".smi", ".sami") and self.SAMI_RTF_FONT_RE.fullmatch(raw):
             return "sami-legacy-font-face-control"
+        if extension in (".smi", ".sami") and self.SAMI_FONT_SIZE_RE.fullmatch(raw):
+            return "sami-font-size-renderer-directive"
         if extension == ".vtt" and self.VTT_ESCAPED_QUOTE_RE.fullmatch(raw):
             return "webvtt-literal-backslash-quote"
         if any(unicodedata.category(char) in ("Cf", "Cc", "Zl", "Zp") for char in raw):
@@ -730,6 +736,7 @@ class UniversalSubtitleProtectionEngine:
         if extension in (".smi", ".sami"):
             add_re(self.SAMI_RTF_BYTE_RE)
             add_re(self.SAMI_RTF_FONT_RE)
+            add_re(self.SAMI_FONT_SIZE_RE)
         if extension == ".vtt":
             add_re(self.VTT_ESCAPED_QUOTE_RE)
         add_re(self.VTT_SETTING_RE)
