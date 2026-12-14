@@ -584,6 +584,7 @@ class IsolationTests(unittest.TestCase):
                 imports.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 imports.add(node.module.split(".")[0])
+        allowed = allowed | {"collections"}
         self.assertTrue(imports <= allowed, imports - allowed)
 
 
@@ -696,6 +697,129 @@ class CatalogueRegressionTests(unittest.TestCase):
         self.assertFalse(result.skipped)
         self.assertEqual(roundtrip(result), cue)
         self.assertTrue(any(w.code == "E32" for w in result.warnings))
+
+
+class V3DeltaTests(unittest.TestCase):
+    """Regression coverage for the V3 delta code families."""
+
+    def test_alpha_alias_is_a_style_switch(self):
+        cue = r"{\aa80}Half faded"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebHalf faded")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_alpha_alias_without_value_is_safe(self):
+        cue = r"{\aa}Faded"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebFaded")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_gradient_ramp_is_one_protected_span(self):
+        cue = r"{\1vc(000000,100,255)}Fade"
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebFade")
+        self.assertEqual(token_texts(result), [r"{\1vc(000000,100,255)}"])
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_gradient_ramp_six_stops(self):
+        cue = r"{\1vc(000000,100,255,100,255,0)}Fade"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(result.masked.count("\u27ea"), 1)
+
+    def test_decimal_vendor_alpha(self):
+        cue = r"{\1va0.5}Half"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebHalf")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_split_decimal_argument_is_absorbed(self):
+        cue = r"{\frz359. 088}Rotated"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebRotated")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_decimal_blur_is_absorbed(self):
+        cue = r"{\blur.5}Soft"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebSoft")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_javascript_payload_is_absorbed(self):
+        cue = r"{\frz!rotation[math.random(0,360)]!}Spin"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebSpin")
+        self.assertEqual(roundtrip(result), cue)
+        self.assertTrue(any(w.code == "E32" for w in result.warnings))
+
+    def test_hex_alpha_inside_parentheses(self):
+        cue = r"{\4a(FF)}Shadowed"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebShadowed")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_lowercase_hex_colour_roundtrips(self):
+        cue = r"{\1c&h999999&}Text"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebText")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_mixed_block_keeps_its_braces(self):
+        cue = r"{\k0Hello}"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebHello\u27eaNX_0002\u27eb")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_mixed_block_with_italic_and_title(self):
+        cue = r"{\i0*Episode 8*}"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+        self.assertEqual(result.masked.count("\u27ea"), 2)
+
+    def test_repeated_identical_tag_keeps_both_occurrences(self):
+        cue = r"{\i1}Hello{\i1}"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebHello\u27eaNX_0001\u27eb")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_void_markup_tag_is_not_an_unclosed_container(self):
+        cue = '<input type="radio" name="Lica" value="">Hello'
+        result = analyse(cue)
+        self.assertFalse(result.skipped)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27ebHello")
+        self.assertEqual(roundtrip(result), cue)
+        self.assertFalse(any(w.code in {"E38", "E40"} for w in result.warnings))
+
+    def test_self_closing_separator_is_protected(self):
+        cue = "Hello<br/>world"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "Hello\u27eaNX_0001\u27ebworld")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_emoji_note_span_is_music(self):
+        cue = "\U0001F3B5 Hello \U0001F3B5"
+        result = analyse(cue)
+        self.assertTrue(result.skipped)
+        self.assertEqual(result.masked, cue)
+
+    def test_emoji_note_span_with_dialogue_is_protected(self):
+        cue = "\U0001F3B5 Hello \U0001F3B5 world"
+        result = analyse(cue)
+        self.assertEqual(result.masked, "\u27eaNX_0001\u27eb world")
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_longer_staff_glyphs_are_music(self):
+        cue = "\u266A Hello \u266A"
+        result = analyse(cue)
+        self.assertEqual(roundtrip(result), cue)
+
+    def test_merged_vendor_alpha_is_skipped(self):
+        cue = r"{\kf34a}"
+        result = analyse(cue)
+        self.assertTrue(result.skipped)
+        self.assertEqual(result.tokens["__skip__"], "karaoke")
 
 
 if __name__ == "__main__":

@@ -16,7 +16,8 @@ A protected span is replaced by a content-free placeholder
 (``⟪NX_0001⟫``).  The placeholder carries no tag name, no coordinates, no
 comment and no font name, so a provider cannot translate or edit it; only the
 visible dialogue remains in the masked string.  Restoration is positional and
-fail-closed: a missing, duplicated, renamed or reordered placeholder, an
+fail-closed: a missing placeholder, a placeholder duplicated beyond the number
+of times the source repeated it, a renamed or reordered placeholder, an
 injected ASS/HTML control, a physical line break or a changed bidirectional
 signature makes :func:`restore` refuse instead of relocating syntax.
 
@@ -54,6 +55,18 @@ its own validation:
     mixed ``\\k``/``\\K`` mode) is reported because the sweep no longer lands on
     the stressed syllables.  ``\\k0`` and absurd durations are flagged.
 
+``vendor`` (``\\1vc``-``\\4vc``, ``\\1va``-``\\4va``)
+    Gradient ramps and decimal vendor alphas arrive as a single parenthesised
+    value.  They stay inside one placeholder: a partially edited ramp silently
+    re-colours an outline, and the decimal form under ``\\va`` is not the same
+    number as the hex form under ``\\1a``.
+
+``punctuation payloads``
+    A handful of third-party scripts write ``\\frz!rotation[...]!`` or
+    ``\\1c!rainbow[...]!``.  The ``!``-delimited payload is absorbed into the
+    tag token instead of leaking into the dialogue; a split decimal
+    (``\\frz359. 088``) is absorbed the same way.
+
 ``separator`` (``\\N``, ``\\n``, ``\\h``)
     The engine counts hard breaks, soft breaks and non-breaking spaces before
     and after restoration, and rejects a translation that adds or removes one.
@@ -80,6 +93,15 @@ its own validation:
     The mode switch is protected and every annotation span is protected while
     the mode is active; the annotation count is part of the restore signature,
     and an unbalanced ``[`` inside the mode fails closed.
+
+``markup (void elements)``
+    ``<br/>`` is a separator, ``<input …>``/``<img src=…>`` are self-contained
+    void elements: they never open a container, so they cannot produce an
+    unclosed-container warning.
+
+``sdh (emoji notation)``
+    ``\\U0001F3B5``/``\\U0001F3B6`` and ``\\u266a``-``\\u2669`` delimit music
+    spans; a span made only of notes is still an annotation, not dialogue.
 
 ``entities``
     ``&amp;``, ``&quot;``, ``&lt;``, ``&gt;``, ``&nbsp;``, ``&lrm;``/``&rlm;``
@@ -112,6 +134,14 @@ its own validation:
     Template variables are protected, not translated; ``{NUM}`` would otherwise
     be consumed as an override block and disappear from the rendered line.
 
+``mixed blocks``
+    When a block mixes tags and dialogue (``{\\k0Hello}``), the opening brace
+    travels with the first tag group and the closing brace with the last one;
+    otherwise the braces drift across the translated word and the cue stops
+    matching its original rendering.  Identical tags that repeat in one block
+    keep distinct occurrences, and :func:`restore` accepts a placeholder once
+    per recorded use instead of rejecting a legitimate repeat.
+
 ``repair`` (``{}``, ``{\\N}``, unclosed ``{``, duplicated setters)
     Repairs are limited to operations that render identically in libass/VSFilter:
     removing an empty block, unwrapping a block whose entire payload is a line
@@ -140,6 +170,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Optional, Sequence
 
@@ -358,6 +389,7 @@ _IMAGE = frozenset({"1img", "2img", "3img", "4img"})
 _VENDOR = frozenset({
     "ytruby", "ytshake", "ytchroma", "ytvert", "vr", "facx", "ofrz", "fap",
     "alp", "1va", "2va", "3va", "4va", "1vc", "2vc", "3vc", "4vc",
+    "1vg", "2vg", "3vg", "4vg",
 })
 _BRACKET_MARKUP = frozenset({
     "i", "b", "u", "s", "strong", "em", "span", "font", "ruby", "rt", "rp",
@@ -748,6 +780,40 @@ RULES: tuple[TagRule, ...] = (
     _rule(r"\frs", _S, "style",
           "Vendor rotation-shear value.",
           "Not in the core specification; treated as a style value."),
+    _rule(r"\aa", _S, "style",
+          "Alpha alias (`\aa80`, `\aa&H80&`).",
+          "Same opacity semantics as `\alpha`; `\aa0` makes a layer invisible. "
+          "Absorbed as a style switch so the following dialogue stays "
+          "translatable."),
+
+    # -- vendor colour / alpha extensions -----------------------------------
+    _rule(r"\1vc", _R, "vendor",
+          "Primary-fill gradient (four colour stops).",
+          "The parenthesised argument is a colour ramp, not text; a partial copy "
+          "changes the gradient ramp. The value may also be a table lookup."),
+    _rule(r"\2vc", _R, "vendor",
+          "Secondary-fill gradient (four colour stops).",
+          "Only meaningful with outline wipe; the ramp must stay atomic."),
+    _rule(r"\3vc", _R, "vendor",
+          "Border gradient (four colour stops).",
+          "Changing one stop re-colours the outline ramp; never translate it."),
+    _rule(r"\4vc", _R, "vendor",
+          "Shadow gradient (four colour stops).",
+          "Only visible when a shadow exists; still a deliberate author choice."),
+    _rule(r"\1va", _R, "vendor",
+          "Primary-fill alpha extension (`\1va0.5`).",
+          "Vendor decimal alpha; the same numeric value under `\1a` uses hex, so "
+          "the two must not be interchanged."),
+    _rule(r"\2va", _R, "vendor",
+          "Secondary-fill alpha extension.",
+          "Pairs with the secondary colour; a decimal/hex mix-up silently "
+          "changes opacity."),
+    _rule(r"\3va", _R, "vendor",
+          "Border alpha extension.",
+          "Pairs visually with `\3c`; dropping it restores full outline opacity."),
+    _rule(r"\4va", _R, "vendor",
+          "Shadow alpha extension.",
+          "Pairs visually with `\4c`."),
 )
 
 RULE_BY_KEY = {rule.code[1:]: rule for rule in RULES}
@@ -760,6 +826,7 @@ _PAREN_ARG = frozenset({
     "pos", "move", "org", "clip", "iclip", "t", "fad", "fade", "jitter",
     "1img", "2img", "3img", "4img", "mover", "moves3", "moves4", "movevc",
     "ytshake", "ytchroma", "ytvert", "facx", "ofrz", "fap", "alp", "blend",
+    "1vc", "2vc", "3vc", "4vc", "1a", "2a", "3a", "4a",
 })
 
 # Tags whose argument is numeric and therefore must parse as a number.
@@ -769,6 +836,7 @@ _NUMERIC_ARG = frozenset({
     "fsvp", "bord", "xbord", "ybord", "blur", "be", "shad", "xshad", "yshad",
     "frz", "frx", "fry", "fr", "fax", "fay", "fe", "q", "facx", "ofrz",
     "ytshake", "ytchroma", "k", "K", "kf", "ko", "kt",
+    "aa", "1va", "2va", "3va", "4va",
 })
 
 # Tags whose argument is a hex colour/alpha token (`&H..&`, `&..&`).
@@ -793,11 +861,11 @@ _FOREIGN_BRACE_RE = re.compile(r"^([A-Za-z]):.*$")
 _MICRODVD_LETTERS = frozenset("yYcCfFsSPoH")
 # Numeric / hex argument forms: `20`, `-1.5`, `&H80&`, `&HBBGGRR&`.
 _ARG_TOKEN = re.compile(
-    r"(?:[+-]?\d+(?:\.\d+)?|&[0-9A-Fa-f]{1,8}&?|&[A-Za-z]{1,4}[0-9A-Fa-f]*&?)")
+    r"(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)|&[0-9A-Fa-f]{1,8}&?|&[A-Za-z]{1,4}[0-9A-Fa-f]*&?)")
 _ENTITY_RE = re.compile(r"&(?:#[xX][0-9A-Fa-f]+|#\d+|[A-Za-z][A-Za-z0-9]*);")
 # ASS colour token: `&HBBGGRR&` (also the alpha form `&H80&`).
-_COLOUR_RE = re.compile(r"^&H[0-9A-Fa-f]{1,8}&$")
-_ALPHA_RE = re.compile(r"^&H[0-9A-Fa-f]{1,2}&$")
+_COLOUR_RE = re.compile(r"^&[hH][0-9A-Fa-f]{1,8}&?$")
+_ALPHA_RE = re.compile(r"^&[hH][0-9A-Fa-f]{1,2}&?$")
 _DRAW_COMMAND_RE = re.compile(
     r"(?:[mnlbsp](?:\s*[+-]?\d+(?:\.\d+)?\s*[+-]?\d+(?:\.\d+)?)+)")
 _NUMBER_PAIRS_RE = re.compile(
@@ -916,49 +984,105 @@ def _parse_inner(inner: str):
             # `\p1` .. `\p9` are distinct drawing-mode switches, not `\p` + `1`.
             name = "p" + inner[cursor]
             cursor += 1
+        numeric = name in _NUMERIC_ARG or name.lower() in _NUMERIC_ARG
+        hexarg = name in _HEX_ARG or name.lower() in _HEX_ARG
+        style = name.lower() in _STYLE_ARG
+        paren = name in _PAREN_ARG or name.lower() in _PAREN_ARG
         arg = ""
+        paren_close = _balanced_paren(inner, cursor) if paren else None
         if name in _REST_OF_BLOCK or name.lower() in _REST_OF_BLOCK:
             arg = inner[cursor:]
             cursor = len(inner)
-        elif name in _PAREN_ARG or name.lower() in _PAREN_ARG:
-            close = _balanced_paren(inner, cursor)
-            if close is not None:
-                arg = inner[cursor:close + 1]
-                cursor = close + 1
-                if name in {"pos", "move", "org", "mover", "moves3", "moves4"} \
-                        and cursor < len(inner) and inner[cursor] == "!":
-                    # `\pos(x,y)!` applies a transform suffix; it is part of the
-                    # coordinate syntax, not dialogue.
-                    arg += "!"
-                    cursor += 1
-        elif (name in _NUMERIC_ARG or name.lower() in _NUMERIC_ARG
-              or name in _HEX_ARG or name.lower() in _HEX_ARG
-              or name.lower() in _STYLE_ARG):
+        elif paren_close is not None:
+            arg = inner[cursor:paren_close + 1]
+            cursor = paren_close + 1
+            if name in {"pos", "move", "org", "mover", "moves3", "moves4"} \
+                    and cursor < len(inner) and inner[cursor] == "!":
+                # `\pos(x,y)!` applies a transform suffix; it is part of the
+                # coordinate syntax, not dialogue.
+                arg += "!"
+                cursor += 1
+        elif numeric or hexarg or style:
             arg_match = _ARG_TOKEN.match(inner, cursor)
             if arg_match is not None:
                 arg = arg_match.group(0)
                 cursor = arg_match.end()
-        if (name in _NUMERIC_ARG or name.lower() in _NUMERIC_ARG
-                or name.lower() in _STYLE_ARG) \
-                and cursor < len(inner) and inner[cursor].isalpha():
-            # A malformed run such as `\an7fad(210,0)` has no separator between
-            # the numeric argument and the following letters.  Keep the whole
-            # run attached so the block is protected verbatim instead of
-            # leaking `fad(210,0)` into the dialogue.
-            tail_end = cursor
-            while tail_end < len(inner) and inner[tail_end] != "\\":
-                tail_end += 1
-            raw = inner[index:tail_end]
-            name = raw[1:]
-            arg = ""
-            cursor = tail_end
+        elif paren:
+            # A vendor argument that never closes (`\clip(RECT` truncated by the
+            # catalogue) is still one opaque control; absorb it to the end of the
+            # block rather than leaking the parenthesis as dialogue.
+            arg = inner[cursor:]
+            cursor = len(inner)
+        if numeric and arg.endswith(".") and cursor < len(inner):
+            # `\frz359. 088` / `\blur0.l25`: a decimal point split from the
+            # fractional digits by a space or a letter.
+            tail_match = re.match(r"\s+\d+(?:\.\d+)?|[A-Za-z]+\d*", inner[cursor:])
+            if tail_match is not None:
+                raw = inner[index:cursor + tail_match.end()]
+                name = raw[1:]
+                arg = ""
+                cursor += tail_match.end()
+        if numeric and cursor < len(inner) and inner[cursor] == ",":
+            # `\blur2,1` / `\fscy100,`: comma-separated vendor values are not
+            # documented syntax; keep them inside the opaque control instead of
+            # leaking `,1` into the translated line.
+            end = cursor
+            while end < len(inner) and inner[end] == ",":
+                end += 1
+                while end < len(inner) and inner[end].isspace():
+                    end += 1
+                value_match = re.match(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)", inner[end:])
+                if value_match is None:
+                    break
+                end += value_match.end()
+                while end < len(inner) and inner[end].isspace():
+                    end += 1
+            if end > cursor:
+                raw = inner[index:end]
+                name = raw[1:]
+                arg = ""
+                cursor = end
+        if (numeric or hexarg or style) and cursor < len(inner) and inner[cursor] != "}":
+            next_char = inner[cursor]
+            tail = inner[cursor:]
+            if next_char.isalpha():
+                if arg == "" or arg.endswith("."):
+                    # `\kudasai` / `\blur0.l25`: the letters belong to the
+                    # control name, not to the dialogue.
+                    end = cursor
+                    while end < len(inner) and (inner[end].isalnum() or inner[end] in "_."):
+                        end += 1
+                    raw = inner[index:end]
+                    name = raw[1:]
+                    arg = ""
+                    cursor = end
+                elif "(" in tail or "[" in tail:
+                    # `\an7fad(210,0)`: a numeric argument glued to the start of
+                    # another tag's argument. Keep the whole run opaque.
+                    end = cursor
+                    while end < len(inner) and inner[end] != "\\":
+                        end += 1
+                    raw = inner[index:end]
+                    name = raw[1:]
+                    arg = ""
+                    cursor = end
+            elif next_char in "![]":
+                # `\frz!rotation[math.random(...)]!` / `\1c!rainbow[...]!`:
+                # punctuation-prefixed vendor payload, never dialogue.
+                end = cursor
+                while end < len(inner) and inner[end] != "\\":
+                    end += 1
+                raw = inner[index:end]
+                name = raw[1:]
+                arg = ""
+                cursor = end
         rule = RULE_BY_KEY.get(name)
         if rule is None:
             rule = RULE_BY_KEY.get(name.lower())
         if rule is not None and name in _HEX_ARG:
             # A truncated colour token (`\c&`, `\1c&H12`) would otherwise leak
             # its tail as dialogue; keep the whole block opaque instead.
-            if not (_COLOUR_RE.match(arg) or _ALPHA_RE.match(arg)):
+            if not _hex_arg_ok(arg):
                 rule = None
         tag = _Tag(raw, name, arg, index, cursor, rule, rule is None)
         if index > literal_start:
@@ -1026,11 +1150,23 @@ def _group_for(tag: _Tag) -> Optional[str]:
     }.get(tag.name.lower())
 
 
+def _hex_arg_ok(arg: str) -> bool:
+    """True for `&HBBGGRR&`, `&h80&` and the parenthesised `\4a(FF)` form."""
+    candidate = arg.strip()
+    if candidate.startswith("(") and candidate.endswith(")"):
+        candidate = candidate[1:-1]
+    return bool(_COLOUR_RE.match(candidate) or _ALPHA_RE.match(candidate))
+
+
 def _parse_hex(arg: str) -> Optional[tuple]:
     match = _COLOUR_RE.match(arg) or _ALPHA_RE.match(arg)
     if match is None:
         return None
-    body = arg[1:-1] if arg.endswith("&") else arg[1:]
+    body = arg[1:]
+    if body[:1] in {"h", "H"}:
+        body = body[1:]
+    if body.endswith("&"):
+        body = body[:-1]
     try:
         return tuple(int(body[index:index + 2], 16) for index in range(0, len(body), 2))
     except ValueError:
@@ -1073,6 +1209,12 @@ _MARKUP_VOID = frozenset({"br", "hr", "img", "input", "meta", "link", "wbr"})
 _MARKUP_BLOCK = frozenset({"script", "style"})
 _MARKUP_SEPARATOR = frozenset({"br"})
 _MARKUP_METADATA = frozenset({"v", "lang", "c"})
+# Void elements never open a container and never need a closing tag; treating
+# them as containers produced a spurious E40 for `<input ...>` rows.
+_MARKUP_VOID = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+    "param", "source", "track", "wbr",
+})
 
 
 @dataclass(frozen=True)
@@ -1220,10 +1362,12 @@ _ANNOTATION_PREFIX_RE = re.compile(
     r"SNOR(?:E|ING)|ALARM|SIREN|DOOR(?:S)?|KNOCK(?:S)?|FOOTSTEP(?:S)?|PHONE|"
     r"RING(?:ING)?|BELL|CLOCK|STATIC|BUZZ(?:ER)?|THUD|CRASH|EXPLOSION|GUN(?:SHOT)?|"
     r"BEEP(?:ING)?)\s*:")
-_MUSIC_SYMBOLS = "\u266a\u266b\u266c\u2669\u266a\u1f3b5\u1f3b6"
+_MUSIC_SYMBOLS = ("\u266a\u266b\u266c\u2669\u266a"
+                  "\N{MUSICAL NOTE}\N{MULTIPLE MUSICAL NOTES}")
 _MUSIC_SPAN_RE = re.compile(
-    r"[\u266a\u266b\u266c\u2669\u1f3b5\u1f3b6][^\\u266a\\u266b\\u266c\\u2669\\u1f3b5\\u1f3b6\r\n]{0,160}"
-    r"[\u266a\u266b\u266c\u2669\u1f3b5\u1f3b6]")
+    r"[\u266a\u266b\u266c\u2669\u266a\N{MUSICAL NOTE}\N{MULTIPLE MUSICAL NOTES}]"
+    r"[^\u266a\u266b\u266c\u2669\u266a\N{MUSICAL NOTE}\N{MULTIPLE MUSICAL NOTES}\r\n]{0,160}"
+    r"[\u266a\u266b\u266c\u2669\u266a\N{MUSICAL NOTE}\N{MULTIPLE MUSICAL NOTES}]")
 _BRACKET_RE = re.compile(r"\[[^\[\]\r\n]{1,80}\]")
 _PAREN_RE = re.compile(r"\([^()\r\n]{1,80}\)")
 _ANNOTATION_LEXICON = frozenset({
@@ -1563,6 +1707,31 @@ class AssProtectionEngine:
                                 tuple(warnings), True, reason)
 
     # -- scanning -----------------------------------------------------------
+
+    def _append_tag_group(self, segments, block: _Block, block_start: int,
+                          items: Sequence, action: str,
+                          leading: str = "", trailing: str = "") -> None:
+        """Append one protected token for a run of tags inside a mixed block."""
+        first = items[0][1]
+        rule = first.rule
+        extra = {"arg": first.arg, "tag": first.name}
+        if rule is not None and (rule.numeric or first.name in _NUMERIC_ARG):
+            extra["numeric"] = True
+        if first.name in _HEX_ARG:
+            extra["hex"] = True
+        groups = tuple(sorted({group for it in items
+                               if (group := _group_for(it[1]))}))
+        roles = [_role_for(it[1]) for it in items if _role_for(it[1]) in {"open", "close"}]
+        payload = "".join(block.inner[it[2]:it[3]] for it in items)
+        segments.append(Segment(
+            "tag", leading + payload + trailing, block_start + 1 + items[0][2],
+            block_start + 1 + items[-1][3],
+            code=first.raw, action=action,
+            family=family_for(first.name),
+            role=roles[0] if roles else "standalone", groups=groups,
+            note="combined override block (mixed with dialogue)",
+            extra=extra))
+
     def _scan(self, text: str, dialect: dict) -> _Scan:
         segments = []
         tags = []
@@ -1739,28 +1908,39 @@ class AssProtectionEngine:
                         note="combined override block", extra=extra))
                     index = block.end + 1
                     continue
+                # A block that mixes tags and literal text keeps its braces. The
+                # opening `{` rides on the first tag group and the closing `}` on
+                # the last one, so `{\k0Hello}` round-trips as itself instead of
+                # `{\k0}Hello`. A lone tag run still needs its own closing-brace
+                # token because nothing else in the block can carry it.
+                pieces = []
+                tag_run = []
                 for item in items:
                     if item[0] == "literal":
-                        value = item[1]
-                        segments.append(Segment("text", value, index + 1 + item[2],
-                                                index + 1 + item[3]))
+                        if tag_run:
+                            pieces.append(("tag", tag_run))
+                            tag_run = []
+                        pieces.append(("text", item[1], item[2], item[3]))
                         continue
-                    tag: _Tag = item[1]
-                    rule = tag.rule
-                    if rule is None:
+                    tag_run.append(item)
+                if tag_run:
+                    pieces.append(("tag", tag_run))
+                tag_positions = [position for position, piece in enumerate(pieces)
+                                 if piece[0] == "tag"]
+                for position, piece in enumerate(pieces):
+                    if piece[0] == "text":
+                        segments.append(Segment("text", piece[1], index + 1 + piece[2],
+                                                index + 1 + piece[3]))
                         continue
-                    extra = {"arg": tag.arg, "tag": tag.name}
-                    if rule.numeric or tag.name in _NUMERIC_ARG:
-                        extra["numeric"] = True
-                    if tag.name in _HEX_ARG:
-                        extra["hex"] = True
-                    span = block.inner[item[2]:item[3]]
-                    segments.append(Segment(
-                        "tag", "{" + span + "}", index + 1 + item[2], index + 1 + item[3],
-                        code=tag.raw, action=rule.action,
-                        family=family_for(tag.name), role=_role_for(tag),
-                        groups=(_group_for(tag),) if _group_for(tag) else (),
-                        note=rule.edge_case[:120], extra=extra))
+                    leading = "{" if position == tag_positions[0] else ""
+                    trailing = ("}" if position == tag_positions[-1] and len(tag_positions) > 1
+                                else "")
+                    self._append_tag_group(segments, block, index, piece[1], action,
+                                           leading=leading, trailing=trailing)
+                if len(tag_positions) == 1:
+                    segments.append(Segment("opaque", "}", block.end, block.end + 1,
+                                            action=PROTECT_PLACEHOLDER, family="other",
+                                            note="closing brace of mixed override block"))
                 index = block.end + 1
                 continue
             if char == "}":
@@ -1873,10 +2053,13 @@ class AssProtectionEngine:
                     else:
                         action = (PROTECT_PLACEHOLDER if markup_tag.attrs
                                   else PRESERVE_SEMANTIC_STYLE)
-                        if not markup_tag.closing and markup_tag.name.lower() not in _BRACKET_MARKUP:
-                            warnings.append(Warning("E38", f"unverified markup tag <{markup_tag.name}>", index))
                         if not markup_tag.closing:
-                            markup_stack.append(markup_tag.name.lower())
+                            if markup_tag.name.lower() not in _MARKUP_VOID:
+                                # `<input ...>`/`<img src=...>` are self-contained
+                                # and never open a container.
+                                if markup_tag.name.lower() not in _BRACKET_MARKUP:
+                                    warnings.append(Warning("E38", f"unverified markup tag <{markup_tag.name}>", index))
+                                markup_stack.append(markup_tag.name.lower())
                         else:
                             if not markup_stack or markup_stack[-1] != markup_tag.name.lower():
                                 warnings.append(Warning("E39", "mismatched markup nesting", index))
@@ -1984,6 +2167,8 @@ class AssProtectionEngine:
     def _repair(self, text: str):
         repairs = []
         warnings = []
+        if "{" not in text and "}" not in text:
+            return text, repairs
         repaired = text
         # R01: one unclosed opener at the very end of the cue.
         index = 0
@@ -2046,12 +2231,12 @@ class AssProtectionEngine:
                 continue
             arg = tag.arg
             if tag.name in _HEX_ARG:
-                if not _COLOUR_RE.match(arg) and not _ALPHA_RE.match(arg):
+                if not _hex_arg_ok(arg):
                     found.append(Warning("E20", f"malformed colour/alpha argument in {tag.raw!r}", tag.start))
                 if tag.name.lower() in {"c", "1c"} and arg.lower() in {"&hffffff&", "&ffffff"}:
                     pass
             if (tag.name in _NUMERIC_ARG and tag.name not in _PAREN_ARG
-                    and rule.arg_kind != "text"):
+                    and rule.arg_kind != "text" and arg != ""):
                 value = _parse_number(arg)
                 if value is None:
                     found.append(Warning("E21", f"non-numeric argument in {tag.raw!r}", tag.start))
@@ -2141,7 +2326,8 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
     the provider's translation and is validated before it is accepted.
 
     Failure modes (all of them refuse rather than guess):
-    * a placeholder is missing, duplicated, renamed (strict mode) or reordered;
+    * a placeholder is missing, repeated more often than the source did, renamed
+      (strict mode) or reordered;
     * the provider injects ASS/HTML control syntax, braces, a physical line
       break, an inline timestamp, a ruby annotation or a bidi control;
     * a drawing command or bare coordinate pair leaks into the dialogue;
@@ -2164,27 +2350,33 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
 
     matches = list(TOKEN_RE.finditer(translated))
     labels = [match.group(0) for match in matches]
-    if len(set(labels)) != len(labels):
-        return _fail("placeholder duplicated in translation", source, translated, on_failure)
+    occurrences = Counter(labels)
     batch_tokens = token_map.get("__batch_tokens__")
     if batch_tokens is not None:
         if labels != list(batch_tokens):
             return _fail("placeholder set does not match this cue", source, translated, on_failure)
         key_order = labels
     per_cue = not token_map.get("__batch__")
-    if per_cue and len(entries) != len(labels):
-        return _fail("placeholder missing from the translated cue", source, translated,
-                     on_failure)
     if per_cue:
-        # Every placeholder must come back, in order, unchanged.
-        if labels != list(entries):
-            if strict:
-                return _fail("placeholder missing, renamed or reordered", source,
-                             translated, on_failure)
+        # A placeholder may legitimately repeat when the source repeats the same
+        # tag (``{\i1}Hello{\i1}``); the recorded ``uses`` count is what tells a
+        # legitimate repeat apart from a provider that duplicated a placeholder.
+        expected = {label: int(entry.get("uses", 1)) for label, entry in entries.items()}
+        if occurrences != expected:
+            if strict or len(labels) != len(entries):
+                return _fail("placeholder missing or duplicated in the translated cue",
+                             source, translated, on_failure)
             if not TOKEN_RE.fullmatch(labels[0]):
                 return _fail("placeholder no longer well-formed", source, translated,
                              on_failure)
             key_order = list(entries)  # positional mapping for renamed labels
+        # Every placeholder must come back, in order, unchanged; repeats keep the
+        # position of their first appearance.
+        elif list(dict.fromkeys(labels)) != list(entries):
+            if strict:
+                return _fail("placeholder missing, renamed or reordered", source,
+                             translated, on_failure)
+            key_order = list(entries)
         else:
             key_order = labels
     else:
@@ -2292,7 +2484,6 @@ def _mask_segments(segments, masker: _Masker, engine: "AssProtectionEngine"):
                 and action in {PROTECT_PLACEHOLDER, SKIP_NON_TRANSLATABLE}
                 and open_entry.get("action") in {PROTECT_PLACEHOLDER, SKIP_NON_TRANSLATABLE}):
             open_entry["parts"].append(segment.value)
-            open_entry["text"] = "".join(open_entry["parts"])
             open_entry["end"] = segment.end
             open_end = segment.end
             return
@@ -2324,6 +2515,12 @@ def _mask_segments(segments, masker: _Masker, engine: "AssProtectionEngine"):
                 out.append(segment.value)
                 continue
         emit(segment, segment.action or PROTECT_PLACEHOLDER)
+    # Join merged parts once: re-joining on every merge made long runs of
+    # adjacent tags quadratic.
+    for entry in masker.map.values():
+        parts = entry.get("parts")
+        if parts is not None:
+            entry["text"] = "".join(parts)
     runs.append("".join(current))
     return "".join(out), runs
 
