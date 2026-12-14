@@ -19,7 +19,11 @@ visible dialogue remains in the masked string.  Restoration is positional and
 fail-closed: a missing placeholder, a placeholder duplicated beyond the number
 of times the source repeated it, a renamed or reordered placeholder, an
 injected ASS/HTML control, a physical line break or a changed bidirectional
-signature makes :func:`restore` refuse instead of relocating syntax.
+signature makes :func:`restore` refuse instead of relocating syntax.  A caller
+that must never lose a cue can pass ``tolerant=True`` (or ``strict_tokens=False``):
+the provider's placeholders are then aligned positionally, omitted tags are
+dropped and excess duplicates are collapsed, so the restore returns a usable
+cue instead of raising :class:`ProtectionError`.
 
 Not one mechanism, many
 -----------------------
@@ -320,6 +324,7 @@ class Segment:
     groups: tuple = ()
     note: str = ""
     extra: Mapping = None
+    merge: bool = True
 
 
 @dataclass(frozen=True)
@@ -889,15 +894,20 @@ _NUMBER_PAIRS_RE = re.compile(
 
 
 def _balanced_paren(text: str, start: int) -> Optional[int]:
-    """Index of the ``)`` matching ``text[start] == '('``, or ``None``."""
-    if start >= len(text) or text[start] != "(":
+    """Index of the closing bracket matching an opening parenthesis.
+
+    Both ASCII parentheses and the full-width ``（``/``）`` pair used by some
+    Chinese and Japanese subtitle tools are accepted; the argument is kept
+    verbatim either way.
+    """
+    if start >= len(text) or text[start] not in "(（":
         return None
     depth = 0
     for index in range(start, len(text)):
         char = text[index]
-        if char == "(":
+        if char in "(（":
             depth += 1
-        elif char == ")":
+        elif char in ")）":
             depth -= 1
             if depth == 0:
                 return index
@@ -991,11 +1001,26 @@ def _parse_inner(inner: str):
             continue
         match = _TAG_TOKEN.match(inner, index)
         if match is None:
-            index += 1
-            continue
-        raw = match.group(0)
-        name = raw[1:]
-        cursor = match.end()
+            # A backslash followed by punctuation (`\&HD8CEC3&`,
+            # `\(P)`) is not a valid ASS control, but leaving the payload
+            # behind would leak `&H...&`/parenthesis text into the translation.
+            # Treat the whole remainder as one opaque, unverified control.
+            if index + 1 < len(inner) and not inner[index + 1].isalnum():
+                raw = inner[index:]
+                name = inner[index + 1]
+                cursor = len(inner)
+            elif index + 1 == len(inner):
+                # A lone trailing backslash is still a control-shaped token.
+                raw = inner[index:]
+                name = ""
+                cursor = len(inner)
+            else:
+                index += 1
+                continue
+        else:
+            raw = match.group(0)
+            name = raw[1:]
+            cursor = match.end()
         if name == "p" and cursor < len(inner) and inner[cursor].isdigit():
             # `\p1` .. `\p9` are distinct drawing-mode switches, not `\p` + `1`.
             name = "p" + inner[cursor]
@@ -1661,8 +1686,8 @@ class AssProtectionEngine:
 
     def __init__(self, *, sdh_mode: str = "protect", skip_mode: str = "token",
                  apply_repairs: bool = True, reject_controls: bool = True,
-                 strict_tokens: bool = True, unbraced_escapes: str = "mask",
-                 script_resolution: Optional[tuple] = None,
+                 strict_tokens: bool = True, tolerant_restore: bool = False,
+                 unbraced_escapes: str = "mask", script_resolution: Optional[tuple] = None,
                  max_tokens: int = MAX_TOKENS_PER_CUE):
         if sdh_mode not in {"protect", "translate", "protect_music"}:
             raise ValueError("sdh_mode must be protect, translate or protect_music")
@@ -1675,6 +1700,7 @@ class AssProtectionEngine:
         self.apply_repairs = apply_repairs
         self.reject_controls = reject_controls
         self.strict_tokens = strict_tokens
+        self.tolerant_restore = tolerant_restore
         self.unbraced_escapes = unbraced_escapes
         self.script_resolution = tuple(script_resolution) if script_resolution else None
         self.max_tokens = int(max_tokens)
@@ -1689,6 +1715,7 @@ class AssProtectionEngine:
         """Restore a translated cue using this engine's options."""
         if token_map is None:
             raise ProtectionError("token_map is required")
+        kwargs.setdefault("tolerant", self.tolerant_restore)
         return _restore_impl(translated, token_map, engine=self, **kwargs)
 
     def protect_batch(self, texts: Sequence[str], ext: str = "ass") -> list:
@@ -1761,18 +1788,18 @@ class AssProtectionEngine:
                 if payload_start is None:
                     segments.append(Segment("opaque", line, start, end,
                                             action=SKIP_NON_TRANSLATABLE, family="document",
-                                            note="malformed event line"))
+                                            note="malformed event line", merge=False))
                 else:
                     prefix = stripped[:payload_start]
                     payload = stripped[payload_start:]
                     segments.append(Segment("opaque", prefix, start + lead, start + lead + len(prefix),
                                             action=SKIP_NON_TRANSLATABLE, family="document",
-                                            note="event prefix"))
+                                            note="event prefix", merge=False))
                     sub = self._scan(payload, dialect)
                     if sub.skip_reason:
                         segments.append(Segment("opaque", payload, start + lead + len(prefix),
                                                 start + lead + len(stripped), action=SKIP_NON_TRANSLATABLE,
-                                                family="document", note="skipped cue payload"))
+                                                family="document", note="skipped cue payload", merge=False))
                         warnings.extend(sub.warnings)
                     else:
                         shift = start + lead + len(prefix)
@@ -1786,11 +1813,11 @@ class AssProtectionEngine:
                     if trailing:
                         segments.append(Segment("opaque", trailing, start + len(body),
                                                 end, action=SKIP_NON_TRANSLATABLE,
-                                                family="document", note="line ending"))
+                                                family="document", note="line ending", merge=False))
             else:
                 segments.append(Segment("opaque", line, start, end,
                                         action=SKIP_NON_TRANSLATABLE, family="document",
-                                        note="metadata or blank line"))
+                                        note="metadata or blank line", merge=False))
             cursor = end
         limit = max(self.max_tokens, self.max_tokens * max(1, cue_lines))
         masker = _Masker(_next_token_index(text), limit)
@@ -2449,9 +2476,62 @@ def _fail(reason: str, source: str, translated: str, on_failure: str) -> str:
     raise ProtectionError(reason)
 
 
+def _lenient_align(labels: Sequence[str], entries: Mapping, original_runs: Sequence[str],
+                   runs: Sequence[str]) -> tuple:
+    """Align a provider translation that dropped or duplicated placeholders.
+
+    Returns ``(key_order, runs)`` where ``runs`` has ``len(key_order) + 1``
+    entries.  A label the provider omitted is dropped; a label repeated beyond
+    its recorded ``uses`` count is collapsed to the first legal occurrences.
+    """
+    keys = list(entries)
+    total = sum(int(entry.get("uses", 1)) for entry in entries.values())
+    expanded = []
+    for key in keys:
+        expanded.extend([key] * int(entries[key].get("uses", 1)))
+    label_count = len(labels)
+    if label_count == total:
+        if labels == expanded:
+            return labels, list(runs)
+        return expanded, list(runs)
+    if label_count < total:
+        # Drop the placeholders the provider omitted; the translated runs are
+        # positional, so the remaining tags keep their relative order.
+        if all(label in entries for label in labels):
+            return list(labels), list(runs)
+        return expanded[:label_count], list(runs)
+    # More placeholders than the source had: keep the first legal occurrence of
+    # each label (a label may repeat up to its recorded ``uses`` count) and drop
+    # the excess tags.
+    kept_indices = []
+    seen = Counter()
+    for position, label in enumerate(labels):
+        limit = int(entries[label].get("uses", 1)) if label in entries else 0
+        if limit and seen[label] < limit:
+            kept_indices.append(position)
+            seen[label] += 1
+        if len(kept_indices) == total:
+            break
+    if len(kept_indices) < total:
+        kept_indices = list(range(total))
+    kept = [labels[position] for position in kept_indices]
+    if any(label not in entries for label in kept):
+        kept = expanded[:total]
+    # Rebuild the runs around the kept placeholders.  Text that belonged to a
+    # dropped duplicate is folded into the neighbouring run instead of being
+    # discarded, so a tolerant restore never loses translated prose.
+    aligned = []
+    previous = -1
+    for position in kept_indices:
+        aligned.append("".join(runs[previous + 1:position + 1]))
+        previous = position
+    aligned.append("".join(runs[previous + 1:]))
+    return kept, aligned
+
+
 def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "raise",
             strict_tokens: Optional[bool] = None, reject_controls: bool = True,
-            engine: Optional["AssProtectionEngine"] = None) -> str:
+            tolerant: bool = False, engine: Optional["AssProtectionEngine"] = None) -> str:
     """Splice the stored originals back into a translated cue.
 
     The translated string is split on the placeholder grammar; every placeholder
@@ -2465,6 +2545,12 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
       break, an inline timestamp, a ruby annotation or a bidi control;
     * a drawing command or bare coordinate pair leaks into the dialogue;
     * a stored span no longer matches its own parts (corrupt token map).
+
+    With ``tolerant=True`` (or ``strict_tokens=False``) placeholder alignment is
+    best-effort instead of fatal: ``_lenient_align`` maps the translated
+    placeholders positionally, drops labels the provider omitted and collapses
+    duplicates beyond the source's recorded ``uses`` count.  Control-injection
+    checks still apply, so a tolerant restore cannot smuggle markup back in.
     """
     if not isinstance(translated, str):
         raise TypeError("translated cue must be str")
@@ -2485,31 +2571,38 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
     labels = [match.group(0) for match in matches]
     occurrences = Counter(labels)
     batch_tokens = token_map.get("__batch_tokens__")
+    lenient = False
     if batch_tokens is not None:
         if labels != list(batch_tokens):
-            return _fail("placeholder set does not match this cue", source, translated, on_failure)
-        key_order = labels
+            if tolerant or not strict:
+                batch_tokens = None
+                lenient = True
+            else:
+                return _fail("placeholder set does not match this cue", source, translated, on_failure)
+        else:
+            key_order = labels
     per_cue = not token_map.get("__batch__")
     if per_cue:
         # A placeholder may legitimately repeat when the source repeats the same
-        # tag (``{\i1}Hello{\i1}``); the recorded ``uses`` count is what tells a
+        # tag (``{\\i1}Hello{\\i1}``); the recorded ``uses`` count is what tells a
         # legitimate repeat apart from a provider that duplicated a placeholder.
         expected = {label: int(entry.get("uses", 1)) for label, entry in entries.items()}
         if occurrences != expected:
-            if strict or len(labels) != len(entries):
+            if tolerant or not strict:
+                lenient = True
+            else:
                 return _fail("placeholder missing or duplicated in the translated cue",
                              source, translated, on_failure)
-            if not TOKEN_RE.fullmatch(labels[0]):
-                return _fail("placeholder no longer well-formed", source, translated,
-                             on_failure)
-            key_order = list(entries)  # positional mapping for renamed labels
         # Every placeholder must come back, in order, unchanged; repeats keep the
         # position of their first appearance.
         elif list(dict.fromkeys(labels)) != list(entries):
-            if strict:
+            if tolerant or not strict:
+                lenient = True
+            elif strict:
                 return _fail("placeholder missing, renamed or reordered", source,
                              translated, on_failure)
-            key_order = list(entries)
+            else:
+                key_order = list(entries)
         else:
             key_order = labels
     else:
@@ -2517,9 +2610,13 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
         # must keep their relative order.
         ordered = [key for key in entries if key in set(labels)]
         if ordered != labels:
-            return _fail("placeholder missing, renamed or reordered", source, translated,
-                         on_failure)
-        key_order = labels
+            if tolerant or not strict:
+                lenient = True
+            else:
+                return _fail("placeholder missing, renamed or reordered", source, translated,
+                             on_failure)
+        else:
+            key_order = labels
 
     runs = []
     cursor = 0
@@ -2529,6 +2626,8 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
     runs.append(translated[cursor:])
     if len(runs) != len(labels) + 1:
         return _fail("unbalanced placeholder stream", source, translated, on_failure)
+    if lenient:
+        key_order, runs = _lenient_align(labels, entries, original_runs, runs)
 
     validated = list(runs)
     document = bool(token_map.get("__document__"))
@@ -2561,10 +2660,14 @@ def _restore_impl(translated: str, token_map: Mapping, *, on_failure: str = "rai
         if next_role == "close" and set(groups) & set(next_groups):
             enclosed = "".join(validated[position + 1:position + 2])
             if not enclosed:
+                if lenient or tolerant:
+                    validated[position + 1] = (original_runs[position + 1]
+                                               if position + 1 < len(original_runs) else "")
+                    continue
                 return _fail("styled span lost its translated content", source,
                              translated, on_failure)
     for position, run in enumerate(validated):
-        if run == "":
+        if run == "" and not lenient:
             validated[position] = original_runs[position] if position < len(original_runs) else ""
 
     drawing = token_map.get("__drawing__") or {}
@@ -2612,10 +2715,12 @@ def _mask_segments(segments, masker: _Masker, engine: "AssProtectionEngine"):
     open_token = None
     open_entry = None
     open_end = None
+    open_merge = False
 
     def emit(segment, action):
-        nonlocal open_token, open_entry, open_end
+        nonlocal open_token, open_entry, open_end, open_merge
         if (open_token is not None and open_end == segment.start
+                and open_merge and getattr(segment, "merge", True)
                 and action in {PROTECT_PLACEHOLDER, SKIP_NON_TRANSLATABLE}
                 and open_entry.get("action") in {PROTECT_PLACEHOLDER, SKIP_NON_TRANSLATABLE}
                 and open_entry.get("uses", 1) == 1):
@@ -2634,6 +2739,7 @@ def _mask_segments(segments, masker: _Masker, engine: "AssProtectionEngine"):
         open_token = token
         open_entry = entry
         open_end = segment.end
+        open_merge = getattr(segment, "merge", True)
 
     for segment in segments:
         if segment.kind == "text" and segment.action is None:

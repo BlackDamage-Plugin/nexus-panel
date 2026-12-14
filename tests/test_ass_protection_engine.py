@@ -499,6 +499,60 @@ class RestoreIntegrityTests(unittest.TestCase):
                                    strict_tokens=False)
         self.assertEqual(restored, r"{\an8}Hello {\i1}world{\i0}")
 
+    def test_missing_placeholder_is_dropped_in_tolerant_mode(self):
+        translated = self.masked.replace("\u27eaNX_0002\u27eb", "")
+        restored = ENGINE.restore(translated, self.result.tokens, tolerant=True)
+        self.assertEqual(restored, r"{\an8}Hello world{\i0}")
+
+    def test_duplicated_placeholder_is_collapsed_in_tolerant_mode(self):
+        translated = self.masked.replace("\u27eaNX_0001\u27eb",
+                                         "\u27eaNX_0001\u27eb\u27eaNX_0001\u27eb")
+        restored = ENGINE.restore(translated, self.result.tokens, tolerant=True)
+        self.assertEqual(restored, r"{\an8}Hello {\i1}world{\i0}")
+
+    def test_renamed_placeholder_is_positional_in_tolerant_mode(self):
+        translated = self.masked.replace("\u27eaNX_0001\u27eb", "\u27eaNX_0099\u27eb")
+        restored = ENGINE.restore(translated, self.result.tokens, tolerant=True)
+        self.assertEqual(restored, r"{\an8}Hello {\i1}world{\i0}")
+
+    def test_missing_placeholder_is_still_rejected_by_default(self):
+        translated = self.masked.replace("\u27eaNX_0002\u27eb", "")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(translated, self.result.tokens)
+
+    def test_tolerant_mode_still_rejects_injected_controls(self):
+        translated = self.masked.replace("Hello", r"{\i1}Merhaba")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(translated, self.result.tokens, tolerant=True)
+
+    def test_engine_level_tolerant_restore(self):
+        engine = AssProtectionEngine(tolerant_restore=True)
+        translated = self.masked.replace("\u27eaNX_0002\u27eb", "")
+        restored = engine.restore(translated, self.result.tokens)
+        self.assertEqual(restored, r"{\an8}Hello world{\i0}")
+
+    def test_excess_duplicate_keeps_the_surrounding_prose(self):
+        result = analyse(r"{\an8}Merhaba")
+        translated = "\u27eaNX_0001\u27eb \u27eaNX_0001\u27eb"
+        restored = ENGINE.restore(translated, result.tokens, tolerant=True)
+        self.assertEqual(restored, r"{\an8} ")
+
+    def test_tolerant_mode_accepts_a_legitimate_repeat(self):
+        result = analyse(r"{\i1}Hello{\i1}world")
+        restored = ENGINE.restore(result.masked, result.tokens, tolerant=True)
+        self.assertEqual(restored, r"{\i1}Hello{\i1}world")
+
+    def test_tolerant_mode_restores_an_emptied_styled_span(self):
+        result = analyse(r"{\i1}Hello{\i0}")
+        restored = ENGINE.restore(result.masked.replace("Hello", ""),
+                                   result.tokens, tolerant=True)
+        self.assertEqual(restored, r"{\i1}Hello{\i0}")
+
+    def test_emptied_styled_span_is_still_rejected_in_strict_mode(self):
+        result = analyse(r"{\i1}Hello{\i0}")
+        with self.assertRaises(ProtectionError):
+            ENGINE.restore(result.masked.replace("Hello", ""), result.tokens)
+
     def test_injected_ass_control_is_rejected(self):
         translated = self.masked.replace("Hello", r"{\i1}Merhaba")
         with self.assertRaises(ProtectionError):
@@ -548,6 +602,13 @@ class BatchTests(unittest.TestCase):
         masked, token_map = results[0]
         with self.assertRaises(ProtectionError):
             restore(masked.replace("\u27eaNX_0001\u27eb", ""), token_map)
+
+    def test_batch_recovers_a_dropped_placeholder_in_tolerant_mode(self):
+        results = protect_batch([r"{\an8}One", r"{\an8}Two"])
+        masked, token_map = results[0]
+        restored = restore(masked.replace("\u27eaNX_0001\u27eb", ""),
+                           token_map, tolerant=True)
+        self.assertEqual(restored, "One")
 
 
 class DocumentTests(unittest.TestCase):
@@ -889,6 +950,79 @@ class MalformedBlockTests(unittest.TestCase):
             result = analyse(cue)
             self.assertEqual(result.masked, "\u27eaNX_0001\u27eb" + cue.split("}")[1])
             self.assertEqual(roundtrip(result), cue)
+
+    def test_punctuation_prefixed_control_is_opaque(self):
+        for cue in (r"{\&HD8CEC3&}", r"{\(P)}", r"{\.}"):
+            result = analyse(cue)
+            self.assertEqual(result.masked, "\u27eaNX_0001\u27eb")
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_fullwidth_and_arabic_parenthesis_arguments_are_atomic(self):
+        for cue in (r"{\fad（300,300）}", r"{\pos(546،272)}x",
+                    r"{\fad(300،000)}x", r"{\fad(0, 300)}x"):
+            result = analyse(cue)
+            self.assertEqual(result.masked, "\u27eaNX_0001\u27eb" + cue.split("}")[1])
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_unverified_numeric_controls_are_opaque(self):
+        for cue in (r"{\fcsy200}", r"{\J21}", r"{\80}", r"{\9}",
+                    r"{\fps20}", r"{\f00}", r"{\Banner;2;0;50}",
+                    r"{\dur,}", r"{\7}", r"{\My}", r"{\blurq}"):
+            result = analyse(cue)
+            self.assertEqual(result.masked, "\u27eaNX_0001\u27eb")
+            self.assertEqual(roundtrip(result), cue)
+
+
+class V4DeltaRegressionTests(unittest.TestCase):
+    """Representative first-seen V4 families must never leak a backslash."""
+
+    CASES = (
+        r"{\an8\fs24}Hello",
+        r"{\fcsy200}",
+        r"{\J21}",
+        r"{\3&H00F9D643)}",
+        r"{\80}",
+        r"{\9}",
+        r"{\Banner;2;0;50}",
+        r"{\Blur1}",
+        r"{\fps20}",
+        r"{\f00}",
+        r"{\(P)}",
+        r"{\&HD8CEC3&}",
+        r"{\NHojo Gou:}",
+        r"{\N—ん？}",
+        r"{\dur,}",
+        r"{\7}",
+        r"{\My}",
+        r"{\fscxinf}",
+        r"{\blurq}",
+        r"{\an8g}",
+        r"{\i1-san\i}",
+        r"{\pos(516.17578125,60.5)|}",
+        r"{\fad（300,300）}",
+        r"{\t(0,37 6)}x",
+        r"{\1c!Colores[math.random(0,255)]!}x",
+        r"{\frz!ranpos_h[j].r!}x",
+        r"{\1c&H0AFDE7&}x",
+        r"{\fs微软雅黑}",
+        r"{\3c&H(0055FF)}",
+        r"{\4c&H(606060)}",
+        r"{\1a&H(3F)}",
+        r"{\\}----------------------EDCN--",
+    )
+
+    def test_v4_patterns_do_not_leak_a_backslash(self):
+        for cue in self.CASES:
+            with self.subTest(cue=cue):
+                result = analyse(cue)
+                outside = []
+                for match in engine._TAG_TOKEN.finditer(result.masked):
+                    if any(token.start() <= match.start() < token.end()
+                           for token in engine.TOKEN_RE.finditer(result.masked)):
+                        continue
+                    outside.append(result.masked[match.start():match.start() + 12])
+                self.assertEqual(outside, [], result.masked)
+                self.assertEqual(roundtrip(result), cue)
 
 
 class DocumentModeTests(unittest.TestCase):
