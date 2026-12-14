@@ -1,0 +1,63 @@
+"""Regression tests proving subtitle_safety is wired to SubtitleProtectionRouter,
+dedups stacked clip/animation layers, and rescues per-character `{*...}` ASS gradients.
+"""
+from __future__ import annotations
+
+import unittest
+
+from subtitle_safety import protect_inline, translate_cues
+
+
+class RouterPipelineWiringTests(unittest.TestCase):
+    def test_per_character_ass_comment_gradient_is_rescued_and_translated(self):
+        line = (
+            r"{\fad(280,0)\fs70\fnFutura\b0\c&HFFFFFF&\blur0.85\frz1\pos(973,927)\yshad3.5}"
+            r"w{*\frz360.891}h{*\frz360.783}a{*\frz360.674}t "
+            r"{*\frz360.457}t{*\frz360.348}h{*\frz360.239}e "
+            r"{*\frz360.111}r{*\frz360.050}i{*\frz360.010}g{*\frz359.950}h{*\frz359.900}t "
+            r"answer is"
+        )
+        p = protect_inline(line, dialect="ass")
+        self.assertIsNone(p.reason)
+        self.assertEqual(p.chunks, ("what the right answer is",))
+
+        calls = []
+        def fake_translate(batch):
+            calls.append(list(batch))
+            return ["doğru cevabın ne olduğunu" for _ in batch]
+
+        out = translate_cues(fake_translate, [line], dialect="ass")
+        self.assertEqual(len(calls), 1)
+        self.assertIn(r"\fad(280,0)\fs70\fnFutura", out[0])
+        self.assertIn("doğru cevabın ne olduğunu", out[0])
+        self.assertNotIn("what the right answer is", out[0])
+
+    def test_36_layer_clip_gradient_dedups_to_single_api_call_and_broadcasts(self):
+        layers = [
+            rf"{{\clip(301,{249 + i*5},1616,{254 + i*5})\pos(960,318.6)\c&HE7FBF9&}}Time Beyond Time"
+            for i in range(36)
+        ]
+        calls = []
+        def fake_translate(batch):
+            calls.append(list(batch))
+            return ["Zamanın Ötesinde Zaman" for _ in batch]
+
+        out = translate_cues(fake_translate, layers, dialect="ass")
+        # All 36 layers collapsed into ONE single API chunk!
+        self.assertEqual(calls, [["Time Beyond Time"]])
+        self.assertEqual(len(out), 36)
+        for i, line in enumerate(out):
+            self.assertIn(rf"\clip(301,{249 + i*5},1616,{254 + i*5})", line)
+            self.assertTrue(line.endswith("Zamanın Ötesinde Zaman"))
+
+    def test_srt_spaced_broken_html_rescued_via_unified_router(self):
+        line = "Hello world </ i>"
+        def fake_translate(batch):
+            return [s.replace("Hello world", "Merhaba dünya") for s in batch]
+
+        out = translate_cues(fake_translate, [line], dialect="srt")
+        self.assertEqual(out[0], "Merhaba dünya </ i>")
+
+
+if __name__ == "__main__":
+    unittest.main()

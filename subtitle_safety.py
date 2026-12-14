@@ -11,11 +11,53 @@ these formats. Unsupported file formats must not be fed through it as plain text
 
 from dataclasses import dataclass
 import html
+import os
 import re
+import sys
 import unicodedata
 from typing import Optional, Sequence
 
 from provider_guard import ProviderHalt
+
+_ROUTER_INSTANCE = None
+_PER_CHAR_COMMENT_RE = re.compile(r'\{\*[^{}]*\}')
+
+
+def _get_protection_router():
+    """Lazy-load the unified 299K-verified SubtitleProtectionRouter + telemetry."""
+    global _ROUTER_INSTANCE
+    if _ROUTER_INSTANCE is None:
+        from subtitle_protection_router import SubtitleProtectionRouter
+        in_test = bool(os.environ.get("PYTEST_CURRENT_TEST")) or ("unittest" in sys.modules)
+        telemetry_on = (not in_test) and (os.environ.get("NEXUS_TELEMETRY", "1") != "0")
+        _ROUTER_INSTANCE = SubtitleProtectionRouter(
+            tolerant_ass_restore=True,
+            telemetry_enabled=telemetry_on,
+        )
+    return _ROUTER_INSTANCE
+
+
+def _dialect_to_ext(dialect: str) -> str:
+    d = (dialect or 'ass').strip().lower().lstrip('.')
+    if d in ('auto', ''):
+        return '.ass'
+    return f'.{d}'
+
+
+def _collapse_per_char_ass_comments(source: str) -> Optional[str]:
+    """Collapse libass-ignored `{*...}` per-letter comment markers so lyrics/signs can translate.
+
+    Fansubs often emit `{\\fad(280,0)...}w{*\\frz360.891}h{*\\frz360.783}a{*\\frz360.674}t`
+    where `{*...}` is an ASS comment ignored by libass/VSFilter. Removing those
+    comment markers preserves the real leading override block while exposing the
+    full sentence for single-shot translation & dedup broadcast.
+    """
+    if '{*' not in source:
+        return None
+    collapsed = _PER_CHAR_COMMENT_RE.sub('', source)
+    if collapsed == source:
+        return None
+    return collapsed
 
 
 _PLACEHOLDER = re.compile(r'__(?:[A-Za-z][A-Za-z0-9_]*|T\s*\d+)__|⟦SEP⟧|§§\d+§§|\[(?:SIGN|SONG|SPOILER|CONTEXT)\]')
@@ -351,13 +393,34 @@ def _protect_inline_impl(source: str, *, dialect: str = 'auto') -> ProtectedText
 
 
 def protect_inline(source: str, *, dialect: str = 'auto') -> ProtectedText:
-    """Apply format-aware protection and collect only token-shaped local candidates."""
+    """Apply format-aware protection, unified 299K-verified router telemetry, and local learning."""
     try:
         from subtitle_syntax_registry import record_candidate_markers
         record_candidate_markers(dialect, source)
     except Exception:
         pass  # Local learning must never block safe translation.
     result = _protect_inline_impl(source, dialect=dialect)
+
+    # Rescue ASS per-character `{*...}` comment gradients (e.g. w{*\frz360.891}h{*\frz...}at)
+    # by collapsing libass-ignored `{*...}` comment markers while keeping all real overrides.
+    if dialect in ('ass', 'ssa', 'auto') and '{*' in source:
+        has_multi_star = len(_PER_CHAR_COMMENT_RE.findall(source)) >= 2
+        if result.reason == 'per-character typesetting' or has_multi_star:
+            collapsed = _collapse_per_char_ass_comments(source)
+            if collapsed is not None:
+                rescued = _protect_inline_impl(collapsed, dialect=dialect)
+                if not rescued.reason and rescued.chunks:
+                    result = rescued
+
+    # Live unknown-syntax telemetry via SubtitleProtectionRouter (Cloudflare Worker -> GitHub Issue)
+    try:
+        router = _get_protection_router()
+        ext = _dialect_to_ext(dialect)
+        if not result.reason and result.chunks:
+            router.telemetry.inspect_and_report(' '.join(result.chunks), ext)
+    except Exception:
+        pass
+
     if result.reason:
         try:
             from subtitle_syntax_registry import record_observation
@@ -372,16 +435,33 @@ def translate_cues(translate_batch, sources: Sequence[str], *, dialect: str = 'a
                    max_chunks: int = 20, max_bytes: int = 1500) -> list[str]:
     """Translate subtitle cues through an opaque, locally verified boundary.
 
-    `translate_batch` may be any provider or test double. It sees only visible
-    fragments; count/type/content mistakes leave the affected cue unchanged.
+    Uses deduplication across identical visible chunks (e.g. 36-layer \\clip
+    gradients or 134-frame animated OP signs) so each unique phrase is translated
+    once and broadcast identically to every layer while preserving each layer's
+    exact styling/geometry tags. Also runs live unknown-syntax telemetry and
+    unified router protection for non-ASS formats.
     """
     sources = list(sources)
     protected = [protect_inline(text, dialect=dialect) for text in sources]
-    slots = [(idx, part, chunk) for idx, item in enumerate(protected)
-             if not item.reason and len(item.chunks) <= 24
-             for part, chunk in enumerate(item.chunks)]
-    answers: list[list[str | None]] = [[None] * len(item.chunks) for item in protected]
-    batch: list[tuple[int, int, str]] = []
+
+    # Deduplicate identical visible chunks across stacked layers / animated frames
+    unique_chunks: list[str] = []
+    chunk_to_uid: dict[str, int] = {}
+    slot_refs: list[tuple[int, int, int]] = []  # (cue_idx, part_idx, uid)
+
+    for idx, item in enumerate(protected):
+        if item.reason or len(item.chunks) > 24:
+            continue
+        for part, chunk in enumerate(item.chunks):
+            uid = chunk_to_uid.get(chunk)
+            if uid is None:
+                uid = len(unique_chunks)
+                chunk_to_uid[chunk] = uid
+                unique_chunks.append(chunk)
+            slot_refs.append((idx, part, uid))
+
+    unique_answers: list[str | None] = [None] * len(unique_chunks)
+    batch: list[tuple[int, str]] = []
     batch_bytes = 0
 
     def submit() -> None:
@@ -389,28 +469,57 @@ def translate_cues(translate_batch, sources: Sequence[str], *, dialect: str = 'a
         if not batch:
             return
         try:
-            reply = translate_batch([chunk for _, _, chunk in batch])
+            reply = translate_batch([chunk for _, chunk in batch])
         except ProviderHalt:
             raise  # Do not keep submitting chunks after an authorization/quota stop.
         except Exception:
             reply = None
         if isinstance(reply, list) and len(reply) == len(batch):
-            for (cue, part, _), result in zip(batch, reply):
-                answers[cue][part] = result
+            for (uid, _), result in zip(batch, reply):
+                unique_answers[uid] = result
         batch = []
         batch_bytes = 0
 
-    for slot in slots:
-        length = len(slot[2].encode('utf-8'))
+    for uid, chunk in enumerate(unique_chunks):
+        length = len(chunk.encode('utf-8'))
         if length > max_bytes:
             continue  # Preserve the cue rather than forward an unbounded line.
         if batch and (len(batch) >= max_chunks or batch_bytes + length > max_bytes):
             submit()
-        batch.append(slot)
+        batch.append((uid, chunk))
         batch_bytes += length
     submit()
-    return [item.rebuild(answers[idx], escape_vtt=(dialect == 'vtt'))
-            for idx, item in enumerate(protected)]
+
+    answers: list[list[str | None]] = [[None] * len(item.chunks) for item in protected]
+    for cue_idx, part_idx, uid in slot_refs:
+        answers[cue_idx][part_idx] = unique_answers[uid]
+
+    # Reconstruct every cue; if legacy protect_inline failed on a non-ASS cue
+    # (e.g. classed WebVTT <i.blue>, SAMI, MicroDVD, spaced HTML), also allow
+    # the 299K-verified SubtitleProtectionRouter to protect/translate/restore it.
+    rebuilt_out: list[str] = []
+    ext = _dialect_to_ext(dialect)
+    for idx, item in enumerate(protected):
+        if not item.reason:
+            rebuilt_out.append(item.rebuild(answers[idx], escape_vtt=(dialect == 'vtt')))
+            continue
+        if dialect not in ('ass', 'ssa', 'auto'):
+            try:
+                router = _get_protection_router()
+                masked, tok_map = router.protect(sources[idx], ext)
+                if masked and masked != sources[idx] and any(c.isalpha() for c in re.sub(r'⟪NX_\d+⟫', '', masked)):
+                    tr_list = translate_batch([masked])
+                    if isinstance(tr_list, list) and len(tr_list) == 1 and isinstance(tr_list[0], str) and tr_list[0].strip():
+                        restored = router.restore(tr_list[0], tok_map)
+                        if restored and '\n' not in restored and '\r' not in restored:
+                            rebuilt_out.append(restored)
+                            continue
+            except ProviderHalt:
+                raise
+            except Exception:
+                pass
+        rebuilt_out.append(sources[idx])
+    return rebuilt_out
 
 
 def control_spans(source: str) -> tuple[str, ...] | None:
