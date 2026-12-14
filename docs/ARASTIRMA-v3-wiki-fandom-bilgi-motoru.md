@@ -20,6 +20,8 @@ Mevcut `glossary/` paketi çalışır durumda ama **üç temel mühendislik aç�
 
 **Performans sözleşmesi:** Soğuk başlangıç ≤ 4–6 sn (paralel fazlarla ~3,5–5 sn hedef), franchise önbellekten okuma < 20 ms (bellek-içi < 1 ms), PyInstaller frozen Windows `.exe` (`%LOCALAPPDATA%\NEXUS`) uyumlu, 403/429/timeout'a dayanıklı, sıfır yeni ağır bağımlılık (yalnızca `requests`).
 
+**Ek kapsam (Bölüm 7 — PATF & Termbase):** Mevcut akışta 1.430 terim *tarama öncesi* 24 dev AI çağrısıyla (çağrı başına ~10-24 KB) çevriliyor; doğru sıra **"önce tara → sadece geçen ~15-40 yeni terimi ≤15'lik küçük partilerle (~4-6 KB) çevir → her 10 satırlık batch'e yalnızca o batch'in terimlerini enjekte et"** olmalı. Eşleştirme, iyelik (`Kirito's`), honorific (`-kun/-san/-sama`), çekim/çoğul (`Knights`, `Fairies`, `Swordsmen`) ve tireli/bitişik (`Full-Dive`/`FullDive`) farkında, O(n) ve R1-R7 yanlış pozitif kurallarıyla (`Art≠Party`, `Cat≠Category`, `Rath≠Wrath`, `Ice≠Alice`) yapılmalı.
+
 ---
 
 ## 1. Mevcut Durum Analizi (Kod Envanteri)
@@ -495,7 +497,244 @@ Mevcut `tests/test_extended_lore_sources.py` deseni (Mock `requests`, offline co
 
 ---
 
-## 9. Uygulama Planı (Onay Sonrası — Arena AI #2 İş Paketleri)
+## 9. BÖLÜM 7 — PATF & Termbase: "Önce Tara, Sonra Küçük Partilerle Çevir" + İnflection-Aware Eşleştirme
+
+> **Kapsam:** `glossary_prescanner.py` + `termbase/manager.py` + `termbase/paths.py` + `processor/pipeline/main.py` çağrı sırası. Bu bölüm, ek görev tanımındaki (a)-(d) doğru akışı, İngilizce ek/çekim/honorific farkında eşleştirmeyi ve yanlış pozitif koruma kurallarını tasarlar. **Üretim koduna dokunulmaz.**
+
+### 9.0 Mevcut akışta tespit edilen SIRA hatası (dosya + satır bazında)
+
+**Kanıt zinciri (bugünkü çağrı sırası — `processor/pipeline/main.py`):**
+
+| Adım | Konum | Ne yapıyor | Sorun |
+|---|---|---|---|
+| **ADIM 1** | `main.py:1222-1230` → `termbase/manager.py:pre_translate_terms` | **TÜM** Fandom/katalog terimlerini (örn. 1.430) EN→TR çeviriyor | ⛔ **Tarama ÖNCESİ** — bölümde hiç geçmeyen terimler de AI'ya gidiyor |
+| ADIM 2 | `main.py:1232-1242` → `fandom_glossary.get_prompt_terms` | Rapor için tam terim listesi (tekrar) | Aynı kaynak 2 kez çekiliyor |
+| **ADIM 4** | `main.py:1300-1323` → `glossary_prescanner.build_active_termbase` | PATF corpus taraması + filtre (~15-40 aktif terim) | ⛔ Doğru iş, **geç** yapılıyor — çeviri zaten bitti |
+| Batch içi | `main.py:1773-1778` → `termbase/manager.py:build_termbase_batch_injection` | Her 10 satırlık batch'e o batch'teki terimleri enjekte | Zayıf eşleştirme (7.2) |
+| Batch içi | `main.py:1784-1790` → `glossary_prescanner.build_active_injection` | Fandom aktif terim bloğu | Zayıf eşleştirme (7.2) |
+
+**`termbase/manager.py:pre_translate_terms` içindeki israf noktaları:**
+
+| Konum | Kod | Etki |
+|---|---|---|
+| `manager.py:269` (`if True:`) | Her zaman Fandom cache'inden **tüm** adayları toplar (5 kategori) | Doğru (kaynak erişimi) ama filtresiz |
+| `manager.py:322-330` | `new_terms_by_cat` = "termbase'de **olmayan**" terimler | ⛔ Eksik koşul: "altyazıda **geçen**" süzmesi yok → 1.430 terim "yeni" sayılıyor |
+| `manager.py:338-342` | `BATCH = 60` — 1.430 terim → **~24 AI çağrısı** | Her çağrı dev prompt üretiyor (aşağıda) |
+| `termbase/paths.py:443-562` (`_build_prompt`) | Sabit başlık ~2,6 KB (**satır 460-537**) + terim başına `# Context: abstract \| Aliases \| Categories` satırı (**satır 546-559**, abstract 200 karakter + alias + kategori listesi) | 60 terim × (terim + bağlam) + başlık → **tek çağrıda ~10-24 KB** → ~9.900 token → **15 sn TTFT, 500 hataları** (FIX58 notu `manager.py:589-593` aynı şişkinliği `get_termbase_tr_list`'te 24,5 KB olarak tespit etmişti; gerçek yara `pre_translate_terms` döngüsünde duruyor) |
+| `manager.py:360-366` | Çevrilmeyen terimleri `t = t` olarak kaydeder | Tasarruf değil — israf **önce** yaşanıyor |
+| `manager.py:532` | `build_termbase_batch_injection`: her terim için `re.search(r"(?<!\w)"+re.escape(t)+r"(?!\w)")` | Regex her çağrıda yeniden; çoğul/çekim kaçar (aşağıda empirik tablo) |
+| `manager.py:534` | `if len(matched) >= 10: break` | Kategori başına ilk 10 — dict sırası; **önemli terim dışarıda kalabilir** |
+
+**`glossary_prescanner.py` içindeki eşleştirme hataları:**
+
+| Konum | Kod | Sorun |
+|---|---|---|
+| `prescanner.py:35` (`_WORD_RE`) | Kelime sınıfı apostrof + tire **içerir** → `Kirito's` TEK token = `"kirito's"`; `Kirito-kun` = `"kirito-kun"` | Terim `Kirito` → `{"kirito"}` kümesi bunlarla **eşleşmez** |
+| `prescanner.py:209-212` (`_term_words`) | Terimi kelime kümesine böler | — |
+| `prescanner.py:236-243` (`filter_glossary_to_active`) | **OR-kelime** kuralı: terimin HERHANGİ bir kelimesi corpus'ta varsa tutulur | `Sword Skill` terimi, "Sword **Art** Online" + "skill check" yüzünden tutulur (false positive) |
+| `prescanner.py:226` (docstring) | "'asuna', 'asuna-senpai' vb. yakalanır" iddiası | ❌ **Yanlış** — empirik testte `asuna-san` → `"asuna-san"` tek token, `Asuna` terimi kaçar |
+| `prescanner.py:250-271` (`filter_for_batch`) | Aynı tokenizer + OR-kuralı | Aynı kaçırma/sızma |
+| `prescanner.py:326-334` | `build_active_termbase` içinde `get_prompt_terms` **yeniden** çağrılır | Pipeline ADIM 2 ile çift çekim |
+
+**Empirik kanıt (mevcut `glossary_prescanner` tokenizer + `manager.py:532` regex'i ile birebir test):**
+
+| Altyazıdaki gerçek form | Mevcut tokenizer (`_WORD_RE`) | `Kirito`/`Knight` vb. terim aktif mi? | `manager.py:532` batch regex |
+|---|---|---|---|
+| `Kirito's sword broke` | `"kirito's"` (apostrof içeride) | ❌ KAÇAR (`{"kirito"} ∩ {"kirito's"}` = ∅) | ✅ (`'` = `\w` değil) |
+| `RATH's agents` | `"rath's"` | ❌ KAÇAR | ✅ |
+| `Underworld’s border` (Unicode ’) | `"underworld"` (’ iç sınıfın dışında → kırpılır) | ✅ (şans eseri) | ✅ |
+| `Asuna-san`, `Kirito-kun`, `Alice-chan`, `Quinella-sama`, `Bercouli-dono` | `"asuna-san"`, `"kirito-kun"`, ... | ❌ **HEPSİ KAÇAR** | ✅ (`-` = `\w` değil) |
+| `The Integrity Knights attacked` | `{"integrity","knights"}` | ⚠️ `"integrity"` sayesinde şans eseri tutulur; `Knight` tek başına ❌ | ❌ (`knight(?!\w)` → `knights`'ta `s` = `\w`) |
+| `Fluctlights` / `Fairies` / `Swordsmen` | `"fluctlights"` / `"fairies"` / `"swordsmen"` | ❌ **KAÇAR** (`Fluctlight`/`Fairy`/`Swordsman` terimleri) | ❌ |
+| `Full-Dive technology` | `"full-dive"` tek token | ❌ `Full Dive` terimi `{"full","dive"}` → ∅ | ❌ (tire: `full dive` ≠ `full-dive`) |
+| `FullDive is absolute` | `"fulldive"` | ❌ KAÇAR | ❌ |
+| `A party was formed` | `{"party","was","formed"}` | terim `Art` için: ✅ güvenli (token `"art"` yok) | ✅ güvenli (`Art` ≠ `Party`) |
+| `Open the category page` | `{"category",...}` | ✅ güvenli (`Cat` ≠ `Category`) | ✅ güvenli |
+| `Wrath consumed him` | `{"wrath"}` | ✅ güvenli (`Rath` ≠ `Wrath`) | ✅ güvenli |
+| `Ice melted` / `Alice smiled` | `{"ice"}` / `{"alice"}` | ✅ güvenli (ayrı token'lar) | ✅ güvenli |
+| `Sword Skill` terimi + "Sword Art Online ... skill check" corpus'u | OR-kuralı: `{"sword","skill"} ∩ corpus` ≠ ∅ | ⚠️ **FALSE POSITIVE** — kalıp hiç geçmediği hâlde aktif sayılır (çeviri israfı) | — |
+
+**Sonuç:** Bugünkü eşleştirici hem **kaçırıyor** (iyelik, honorific, çoğul, tireli/bitişik varyant → karakter koruması ve terim enjeksiyonu kaybı) hem **sızdırıyor** (OR-kelime → gereksiz çeviri bütçesi) hem de **pahalı** (24 dev AI çağrısı). Aşağıdaki tasarım ikisini birden çözer.
+
+### 9.1 Yeni akış — "Önce Tara, Sadece Geçen Yeni Terimleri Küçük Partilerle Çevir"
+
+```
+(A) KORPUS TARAMASI — en başta (mevcut pre_scan_corpus, prescanner.py:134-204, ÖNE alınır)
+    corpus = pre_scan_corpus(all_target_files)
+    + ek: occurrence haritası {token/bigram: [satır indeksleri], capitalized?, count}
+
+(B) SÜZME — wiki/katalogdan gelen TÜM terimler → yalnızca altyazıda geçenler
+    active = match_terms(all_terms, corpus)        # morph engine (§9.2), ~15-40 terim
+    new_active = active − termbase[_base.json/_chars.json]   # yalnızca YENİ + EKSİK karşılık
+
+(C) KÜÇÜK PARTİLERLE ÇEVİRİ — kalıcı termbase
+    her partide ≤15 terim, ≤4-6 KB prompt (§9.3):
+      for chunk in chunks(new_active, 15):
+          response = api(_build_prompt_compact(chunk, metadata=truncate(120)))
+          _base.json / _chars.json'ı atomic güncelle
+    toplam: 40 terim → 3 çağrı × ~5 KB  (eskisi: 1430 terim → 24 çağrı × ~10-24 KB)
+
+(D) ÇEVİRİ SIRASINDA — her 10 satırlık diyalog batch'ine YALNIZCA o batch'teki terimler
+    build_termbase_batch_injection_v2(tb_data, batch_lines)   # morph eşleştirme, O(n)
+    build_active_injection_v2(active_terms, batch_lines)      # aynı motor
+```
+
+**Yeni çağrı sırası (`processor/pipeline/main.py` — değişiklik önerisi):**
+
+| Yeni adım | Konum (bugün) | Değişiklik |
+|---|---|---|
+| **0.** `corpus = pre_scan_corpus(_all_target_files)` | `main.py:1304-1315`'teki PATF bloğu **ADIM 1'e taşınır** | Tarama artık her şeyden önce |
+| **1.** `all_terms = get_prompt_terms(...)` (tek çağrı) | `main.py:1232-1242` | ADIM 2'deki ikinci `get_prompt_terms` çağrısı kalkar (PATF de aynı sonucu kullanır — `prescanner.py:326-334`'teki tekrar kaldırılır) |
+| **2.** `active = match_terms(all_terms, corpus)` | yeni (`filter_glossary_to_active` v2) | §9.2 motor |
+| **3.** `pre_translate_terms(..., active_terms=new_active)` | `main.py:1223-1230` | `pre_translate_terms` artık **corpus-filtreli** terim alır; `manager.py:322-342`'deki "tüm yeniler" yerine `new_active` |
+| **4.** batch içi enjeksiyon (değişmez akış) | `main.py:1773-1792` | v2 eşleştirici + 10'luk `break` yerine önem-puanlı sıralama |
+
+**`pre_translate_terms` imza değişikliği (geriye dönük uyumlu):**
+
+```python
+def pre_translate_terms(anime_title, ..., active_terms: dict | None = None) -> dict:
+    # active_terms verilirse: YALNIZCA bunları çevir (BATCH=15, kompakt prompt)
+    # active_terms None ise (eski çağrılar): corpus uyarısı + mevcut davranış + telemetry
+```
+
+### 9.2 Morfolojik eşleştirme motoru — O(n), yanlış pozitif korumalı
+
+#### 7.2.1 Motor seçenekleri
+
+| Seçenek | Karmaşıklık | Bellek | Karar |
+|---|---|---|---|
+| **A. Tokenizer + normalleştirilmiş kök/öbek sözlüğü** (hash lookup) | O(n) toplam, küçük sabit | ~5-8k giriş ≈ 2-4 MB | ✅ **V1 önerisi** — bağımlılık yok, test edilmesi kolay |
+| B. Aho-Corasick otomatı (yüzey formları üzerine) | O(n + eşleşme) | 50-80k form ≈ 10-15 MB | V2 opsiyonu — tek geçişte ham tarama; sınır doğrulaması yine gerekli |
+| C. Tek mega-regex alternation (~35k dal) | Derleme O(m), eşleşme yavaş | — | ❌ Reddedildi (Python `re` derlemesi saniyeler sürer) |
+
+İki seçenek de aynı **doğrulama kurallarına (R1-R7)** tabidir; arayüz ortaktır: `match_terms(terms, text) -> [Match(term, span, evidence)]`. V1 token-tabanlıdır; ham metinde tire/bitişik yakalama için terim tarafında varyant üretimi yapılır (§9.2.3).
+
+#### 7.2.2 Tokenizer (metin tarafı)
+
+1. ASS tagları/placeholder'lar soyulur (mevcut `_ASS_TAG_RE`, `_PLACEHOLDER_RE`, `_KARA_TAG_RE` korunur).
+2. Kelime koşuları bulunur; **iyelik klitikleri** ayrılır: `'s`, `'`, `’s`, `’` (ASCII + Unicode).
+3. Tireli bileşikler: hem bileşik anahtar (`full-dive` → `full dive`) hem parçalar (`full`, `dive`) üretilir.
+4. Son ek sökücü (kapalı liste, aşağıda) çalışır; **kendini doğrulayan** söküm: sökülen kök ancak ve ancak terim-form kümesindeyse kabul edilir (R3).
+
+**Kapalı ek listesi (whitelist) — başka hiçbir ek sökülmez:**
+
+| Sınıf | Ekler | Yön | Örnek |
+|---|---|---|---|
+| İyelik | `'s`, `'`, `’s`, `’` | sök | `Kirito's` → `Kirito` |
+| Honorific (Japonca takı, tire/boşluk/bitişik) | `kun, san, sama, chan, chama, dono, senpai, kouhai, sensei, tan, tachi, nii, nee, onee, onii, buchou, kaichou` | sök | `Asuna-san` → `Asuna`; `Kirito-tachi` → `Kirito` |
+| Çoğul | `+s`; `+es` (s/x/z/ch/sh sonrası); `y→ies` (**yalnızca çoğul yönü**); `f/fe→ves` (küçük liste: wolf, wife, life, knife); düzensiz: `man→men, woman→women, person→people, child→children, mouse→mice, tooth→teeth, foot→feet` | iki yön (üret + sök) | `Knights`↔`Knight`, `Fairies`↔`Fairy`, `Swordsmen`↔`Swordsman`, `Fluctlights`↔`Fluctlight` |
+| Fiilimsi/çekim | `+ed`/`+d` (e-final); `y→ied`; `+ing` (e-düşümü + ünsüz ikilemesi çözümleri: `running→run`); `+er`, `+est`, `+ly` | iki yön | `Wind Shears` gibi seyrek formlar |
+
+**Kendini doğrulayan söküm (R3'ün mekaniği):** `knights` → `s` sök → `knight` terim sözlüğünde → KABUL. `categories` → `ies→y` → `category` sözlükte (o terim varsa) → KABUL; `cat` **asla** üretilmez (`egory` ek değil). `party` → yalnız `y` tek başına whitelist'te **değil** → söküm yok → `part` diye bir kök **asla** oluşmaz. `wrath` → hiçbir whitelist eki `wrath`'ı `rath`'a indirgemez (`th` ek değil). `alice` → `ice` yok (`al` ek değil).
+
+#### 7.2.3 Terim tarafı form üretimi (sözlük inşası — glossary yüklemede bir kez)
+
+Terim `T` (k words):
+- **Birleşim varyantları** (k ≥ 2): boşluklu / tireli / bitişik → `Full Dive` → `full dive`, `full-dive`, `fulldive` (hepsi tek normalize anahtar: `full dive`).
+- **Casefold** + Unicode NFKD (mevcut `_norm` deseni).
+- **Düzensiz çoğul varyantları** (son kelimeye): `Swordsman` → `swordsmen` (kural: `man→men`).
+- Terim başına ~2-5 giriş; 1.430 terim → **~5-8k sözlük girişi** (seçenek B'de yüzey formlarıyla 50-80k'ya çıkar; V1'de söküm metin tarafında olduğu için küçük kalır).
+
+**Eşleştirme:** 1-3 kelimelik kayan pencere (unigram/bigram/trigram) → normalize anahtarla hash lookup. Toplam O(metin token sayısı). Her eşleşme `Match(term, span, evidence)` döner; `evidence`: `count`, `capitalized` (kaynakta büyük harfle başlıyor mu), `in_quotes`, `suffixes` (ne söküldü: `possessive`, `honorific`, `plural`).
+
+#### 7.2.4 Yanlış pozitif koruma kuralları (formal)
+
+| Kural | Tanım | Öldürdüğü tehlike |
+|---|---|---|
+| **R1 Kelime sınırı** | Eşleşme yalnızca token sınırlarında; komşu harf/rakam ile asla. | `Art` ≠ Pa**rty` (aslında ters yönde: `art` asla `party`'den türetilemez), `Cat` ≠ `Category`, `Rath` ≠ `Wrath`, `Ice` ≠ `Alice` |
+| **R2 Kapalı ek listesi** | Yalnızca §9.2.2 whitelist'indeki ekler sökülür/üretilir; stemming değil, **üretim+söküm**. | `category`→`cat` sahte indirgeme yok; `egory`/`ral`/`lad` gibi uydurma ekler yok |
+| **R3 Kendini doğrulayan kök** | Sökülen kök ancak bilinen terim/üretilmiş form ise kabul. | `party`→`part` sahte kökü yok |
+| **R4 Asgari kök uzunluğu ≥ 3** | (`RATH` 4 harf — sorun yok; tek-iki harfli terimler korunan-kısa-liste ile.) | gürültü |
+| **R5 Çok kelimeli bütünlük** | `Integrity Knight` yalnızca sıralı, aralarında tek boşluk/tire/hiçlik olan tam kalıp; `Knight`'ın tek başına eşmesi **ayrı** (ikincil) kanıttır, kalıp eşleşmesi sayılmaz. | parçalı sahte eşleşme |
+| **R6 Duyusal çakışma (sense collision)** | Casefold'u yaygın İngilizce kelime olan (`data/english_freq.bin` üst-20k) **tek kelimeli** terimler: kanıt eşiği `count ≥ 2` **veya** kaynakta büyük-harf-başlangıç; aksi hâlde eşleşme "düşük güvenli" işaretlenir (tercüme partisine girmez, sadece rapor). | `Ice` (beceri adı) ↔ günlük "ice"; `Art`, `Party`, `Boss` gibi çok anlamlılar |
+| **R7 Eşitlik durumu = tercih** | Tam birebir eşleşme (ek sökülmeden) her zaman tam güvenli; ek-sökümlü eşleşme `evidence.suffixes` notuyla işaretlenir (tercüme isteği buna göre gönderilir: `Knight`'ın çevirisi `Knights` için de geçerli — çoğul ek kalır). | aşırı/eksik çeviri |
+
+**Not:** R1-R3 birlikte görevdeki 4 örneği **matematiksel olarak** kapatır: `Art≠Party` (R1+R3: `party`'den `art` türetilmez), `Cat≠Category` (R2: `egory` ek değil), `Rath≠Wrath` (R1: `w` ön-eki), `Ice≠Alice` (R1: `Al` ön-eki). Honorific/iyelik/çekim kaçırma durumları ise §9.2.2 söküm listesiyle kapanır.
+
+#### 7.2.5 `build_termbase_batch_injection` v2 (batch içi, `manager.py:510-547`)
+
+- `manager.py:532`'deki per-terim `re.search` → **tek geçişte** `match_terms(batch_text, tb_terms)` (O(n)).
+- `manager.py:534`'teki `>= 10: break` → **önem puanlı** sıralama: (tam eşleşme > ek-sökümlü), (çok kelimeli > tek kelime), (sözlükte sıklık: dialogda kaç batch'te geçti — occurrence haritasından), sonra ilk `max_terms` (10) kesilir. Gerekli terim asla "ilk 10'a girmedi" diye kaybolmaz.
+- Çıktı formatı (`Terim → Çeviri` satırları, `max_chars=900`) korunur; yalnızca seçicilik değişir.
+
+#### 7.2.6 Performans bütçesi
+
+| İş | Bugünkü | Yeni |
+|---|---|---|
+| AI çağrısı (1.430 terim → ~40 aktif) | 24 çağrı × 10-24 KB | **2-4 çağrı × 4-6 KB** |
+| Batch enjeksiyon eşleştirme | 1.373 terim × regex × her batch | 1 ham tarama O(n) + hash lookup (µsn mertebesi) |
+| Form sözlüğü inşası | — | ~5-8k giriş, 1 kez (termbase cache'i ile birlikte saklanır) |
+| Bellek | — | +2-4 MB (V1) |
+
+### 9.3 Küçük parti çeviri bütçesi (≤15 terim, ~4-6 KB)
+
+`_build_prompt_compact` (mevcut `_build_prompt`'un kısaltılmış hali — `paths.py:443`'teki kategori rehberi **özetlenir**, sabit başlık ~2,6 KB → ~1,2 KB):
+- Parti: **≤15 terim**.
+- Terim satırı: `Terim = ?` + en fazla 1 bağlam satırı, `abstract` **120 karaktere** kırpılır (`extended_lore_sources._context_part` deseni), alias en fazla 3, kategori tek kelime.
+- Hesap: 15 × (~140 char) + 1,2 KB başlık ≈ **~3,3-4,5 KB** (~1-1,5K token) → TTFT 15 sn riski biter, 500 hataları düşer.
+- Çevrilmeyen/özel isim çıktıları (`Terim = Terim`) `_parse`'ta (mevcut `manager.py:15-45`) zaten ele alınıyor; harcanan token'ın tamamı artık **gerçekten kullanılan** terimlere gider.
+
+### 9.4 Test senaryoları (offline; §8.3'e ek — `tests/test_morph_matcher.py`, `tests/test_patf_order.py`)
+
+**T1 — Morfolojik eşleşme (birebir görev örnekleri):**
+
+| # | Girdi (altyazı) | Terim | Beklenen | Kural |
+|---|---|---|---|---|
+| T1.1 | `Kirito's sword broke` | `Kirito` | ✅ (`possessive`) | §9.2.2 |
+| T1.2 | `RATH's agents are here` | `RATH` | ✅ (`possessive`) | §9.2.2 |
+| T1.3 | `Underworld’s border` | `Underworld` | ✅ (Unicode `’`) | §9.2.2 |
+| T1.4 | `Knights of the Blood` / `The Knights' order` | `Knight` / `Knights` | ✅ çoğul + iyelik (`Knights'`) | §9.2.2 |
+| T1.5 | `Kirito-kun`, `Asuna-san`, `Alice-chan`, `Quinella-sama`, `Bercouli-dono`, `Kirito-senpai`, `Asuna-nee`, `Kirito-tachi` | ilgili adlar | ✅ (honorific sökümü) | §9.2.2 |
+| T1.6 | `Fluctlights are fragile` | `Fluctlight` | ✅ | çoğul |
+| T1.7 | `The Fairies gathered` | `Fairy` | ✅ (`ies→y`) | çoğul |
+| T1.8 | `He met the Swordsmen` | `Swordsman` | ✅ (`men→man`) | düzensiz |
+| T1.9 | `The Integrity Knights attacked` | `Integrity Knight` | ✅ (kalıp + çoğul) | R5+çoğul |
+| T1.10 | `Full-Dive technology`, `FullDive is absolute` | `Full Dive` | ✅ iki form da | birleşim varyantı |
+| T1.11 | `They Full-Dived in` (seyrek) | `Full Dive` | ⚠️ düşük güvenli (ek-sökümlü) | R7 |
+
+**T2 — Yanlış pozitif koruma (sıfır tolerans):**
+
+| # | Girdi | Terim | Beklenen | Kural |
+|---|---|---|---|---|
+| T2.1 | `A party was formed` | `Art` | ❌ (asla) | R1+R3 |
+| T2.2 | `Open the category page` | `Cat` | ❌ | R2 |
+| T2.3 | `Wrath consumed him` | `Rath` | ❌ | R1 |
+| T2.4 | `Ice melted` (küçük harf, 1 kez) | `Alice` | ❌ | R1 |
+| T2.5 | `Ice melted` (küçük harf, 1 kez) | `Ice` (beceri adı) | ⚠️ düşük güvenli | R6 |
+| T2.6 | `The party needs a knight` | `Party` (terminoloji) | ✅ tam güvenli (2. kez `Party` büyük harfle) | R6 istisnası |
+| T2.7 | `Categorically wrong` | `Category` | ❌ (`categorically` sökülemez) | R2+R3 |
+| T2.8 | `Alices are here` (uydurma çoğul) | `Alice` | ❌ (`alice`+`s` kuralı olsa da `Alices` → `alice` **sözlükte** → ⚠️ ama R6/R7 ile işaretli) | R3+R7 |
+
+**T3 — OR-kelime sahte pozitifi (regresyon):**
+
+| # | Girdi | Terim | Beklenen |
+|---|---|---|---|
+| T3.1 | Corpus: `Sword Art Online is a game. A skill check.` | `Sword Skill` | ❌ aktif DEĞİL (kalıp hiç geçmedi — mevcut sistem ✅ işaretliyordu) |
+| T3.2 | Corpus: `He used a sword skill just now.` | `Sword Skill` | ✅ aktif (kalıp geçti) |
+
+**T4 — Akış sırası (`tests/test_patf_order.py`, mock AI):**
+
+| # | Senaryo | Beklenen |
+|---|---|---|
+| T4.1 | 1.430 terimlik sahte glossary + 32 terim geçen sahte altyazı | AI'ya giden toplam terim = **32** (veya termbase'de olmayanları), çağrı sayısı ≤ 3 |
+| T4.2 | Prompt boyutu her çağrıda ≤ 6 KB assert | — |
+| T4.3 | Termbase'de 20/32 terim zaten çevrili | AI'ya giden = 12 |
+| T4.4 | Batch #5'te `Knights of the Blood` geçen 10 satır | enjeksiyonda `Knight → Şövalye` var, `Fireball → Ateş Topu` YOK |
+| T4.5 | `pre_translate_terms(active_terms=None)` (eski çağrı) | geriye dönük davranış + telemetry kaydı |
+
+**T5 — Performans smoke:** 1.430 terimlik form sözlüğü + 200 KB sahte altyazı → `match_terms` < 200 ms (masaüstü), bellek artışı < 8 MB.
+
+### 9.5 Bölüm 7 özeti — net hedefler
+
+1. **Sıra:** tarama → süzme → küçük parti çeviri → batch enjeksiyon (mevcut: çeviri → tarama).
+2. **İsraf:** 1.430 terim/24 dev çağrı → **~15-40 terim/2-4 kompakt çağrı**; TTFT 500'leri biter.
+3. **Eşleşme:** iyelik (`'s`/`’s`), honorific (`-kun/-san/-sama/-dono/-senpai/-chan/-nee/-tachi`), İngilizce çekim (`-s/-es/-ies/-ed/-ing/-er/-est/-ly`, `man→men`, `y→ies`), çok kelimeli + tireli/bitişik varyantlar → **sıfır kaçırma**.
+4. **Güvenlik:** R1-R7 ile `Art≠Party`, `Cat≠Category`, `Rath≠Wrath`, `Ice≠Alice` → **sıfır yanlış pozitif**; OR-kelime sahte aktiflemesi kalkar.
+5. **Maliyet:** O(n) tek geçiş, bağımlılık yok, ~2-4 MB bellek; Aho-Corasick V2 opsiyonu olarak aynı arayüzde saklı.
+
+---
+
+## 10. Uygulama Planı (Onay Sonrası — Arena AI #2 İş Paketleri)
 
 **Ön koşul:** Arena AI #1 `VerifiedMediaIdentity` şeması donar (§2.2). Paralel geliştirme için arayüz bu raporda kilitli.
 
@@ -510,12 +749,16 @@ Mevcut `tests/test_extended_lore_sources.py` deseni (Mock `requests`, offline co
 | **P7** | UX: checkbox paneli, rozetler, `use_fandom_glossary` default False, glossary_page | 1 gün |
 | **P8** | Test paketi (§8.3) + golden fixture'lar + perf smoke | 1,5 gün |
 | **P9** | `extended_lore_sources` mw_client birleştirme + çoklu wiki sıralaması (§7.3) | 0,5 gün |
+| **P10** | PATF sıra düzeltmesi: pipeline ADIM 0'a corpus taraması, `pre_translate_terms(active_terms=...)` imzası, çift `get_prompt_terms` çağrısının kaldırılması (§9.1) | 1 gün |
+| **P11** | Morfolojik eşleştirme motoru (`glossary/morph_match.py`): tokenizer + ek whitelist + form sözlüğü + R1-R7; `filter_glossary_to_active`/`filter_for_batch`/`build_termbase_batch_injection` v2 (§9.2) | 1,5 gün |
+| **P12** | Küçük parti çeviri: `BATCH=60`→`15`, `_build_prompt_compact` (başlık ~1,2 KB, abstract 120 char), importance-sıralı batch enjeksiyonu (§9.2.5, §9.3) | 0,5 gün |
+| **P13** | Bölüm 7 testleri: `test_morph_matcher.py` (T1-T3), `test_patf_order.py` (T4-T5) (§9.4) | 1 gün |
 
-Toplam ≈ 9 gün; P1-P3 ve P8'in ilk yarısı paralel akabilir.
+Toplam ≈ 12 gün; P1-P3, P10-P11 ve P8/P13'ün bir kısmı paralel akabilir.
 
 ---
 
-## 10. Riskler ve Karar Noktaları
+## 11. Riskler ve Karar Noktaları
 
 | # | Risk | Azaltma |
 |---|---|---|
