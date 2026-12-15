@@ -35,7 +35,7 @@ def build_settings():
                 ui.html('<div class="nx-page-title">Ayarlar</div>')
                 ui.html('<div class="nx-page-sub">Dört sekmede yönetin; değişiklikler anında kaydedilir.</div>')
 
-        with ui.tabs().classes("nx-settings-tabs") as tabs:
+        with ui.tabs().classes("nx-tabs nx-settings-tabs") as tabs:
             general_tab = ui.tab("Genel & Çeviri", icon="translate")
             ass_tab = ui.tab("ASS, Vektör & Şarkı", icon="movie_edit")
             wiki_tab = ui.tab("Sözlük & Wiki", icon="menu_book")
@@ -151,7 +151,7 @@ def build_settings():
                 current = get_prefs(); current.pop("api_endpoint", None); save_prefs(current)
             api_inp.on("change", save_api_endpoint)
             api_ok, api_ex = api_counts()
-            ui.html(f'<div class="nx-inline-badges"><span class="nx-badge is-ok">{api_ok} etkin anahtar</span><span class="nx-badge is-err">{api_ex} tükenmiş</span></div>')
+            ui.html(f'<div class="nx-badge-row"><span class="nx-badge is-ok">{api_ok} etkin anahtar</span><span class="nx-badge is-err">{api_ex} tükenmiş</span></div>')
             new_key = ui.input(placeholder="Yeni API anahtarı ekle").props("outlined dense type=password").classes("nx-pref-input")
             with ui.element("div").classes("nx-pref-actions"):
                 def add_key():
@@ -292,13 +292,15 @@ def _load_prompt_template():
 
 # ── Yardımcı fonksiyonlar ─────────────────────────────────────────────────────
 def _qa_stat(icon, label, value, color):
-    with ui.element("div").style(
-        f"background:{C['CARD']};border:1px solid {C['BORDER']};border-radius:12px;"
-        "padding:16px;text-align:center"
-    ):
-        ui.html(f'<div style="font-size:24px">{icon}</div>')
-        ui.html(f'<div style="font-size:20px;font-weight:800;color:{color};margin-top:4px">{value}</div>')
-        ui.html(f'<div style="font-size:11px;color:{C["SUB"]};margin-top:2px">{label}</div>')
+    tone = {
+        C.get("CYAN"): "is-info", C.get("GREEN"): "is-ok",
+        C.get("YELLOW"): "is-warn", C.get("RED"): "is-err",
+        C.get("PURPLE2"): "is-info",
+    }.get(color, "is-info")
+    with ui.element("div").classes("nx-qa-stat"):
+        ui.html(f'<div class="nx-qa-stat-icon">{icon}</div>')
+        ui.html(f'<div class="nx-qa-stat-value {tone}">{value}</div>')
+        ui.html(f'<div class="nx-qa-stat-label">{label}</div>')
 
 
 
@@ -307,14 +309,10 @@ def _vfx_toggle(label, hint, initial, js_code):
     import re as _re_vfx
     _key = "vfx_" + _re_vfx.sub(r'[^a-z0-9]+', '_', label.lower()).strip('_')
     is_on = [bool(get_prefs().get(_key, initial))]
-    with ui.element("div").style(
-        f"border-radius:10px;padding:10px 14px;"
-        f"background:{C['PANEL']};border:1px solid {C['BORDER']};"
-        f"display:flex;align-items:center;gap:10px;cursor:pointer"
-    ):
-        with ui.element("div").style("flex:1"):
-            ui.html(f'<div style="font-size:12px;font-weight:600;color:{C["TEXT"]}">{label}</div>')
-            ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:2px">{hint}</div>')
+    with ui.element("div").classes("nx-vfx-toggle"):
+        with ui.element("div").classes("nx-vfx-copy"):
+            ui.html(f'<div class="nx-vfx-label">{label}</div>')
+            ui.html(f'<div class="nx-vfx-hint">{hint}</div>')
         btn = ui.element("button").classes(f"toggle-switch {'on' if is_on[0] else ''}")
 
     def _vfx_apply(on, js=js_code):
@@ -354,12 +352,9 @@ def _settings_toggle(key: str, label: str, hint: str, initial: bool, prefs: dict
 
 def _num_field(label: str, value):
     """Settings sayfası sayı alanı."""
-    with ui.element("div").style("display:flex;flex-direction:column;gap:4px"):
-        ui.html(f'<div style="font-size:10px;font-weight:700;color:{C["MUTED"]}">{label}</div>')
-        inp = ui.number(value=value).style(
-            f"width:100%;background:{C['PANEL']};color:{C['TEXT']};"
-            f"border:1px solid {C['BORDER']};border-radius:9px;padding:8px 12px"
-        )
+    with ui.element("div").classes("nx-field-group"):
+        ui.html(f'<div class="nx-field-label">{label}</div>')
+        inp = ui.number(value=value).classes("nx-num-input")
     return inp
 
 

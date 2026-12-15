@@ -50,11 +50,10 @@ def build_theme_page():
                 ui.html('<div class="nx-page-sub">Renk paleti, görsel efektler ve ses sistemi.</div>')
 
         # ── Tema kartları ──
-        with ui.element("div").classes("card nx-card"):
-            ui.html(f'<div class="card-title">🎨 RENK PALETİ — {len(THEME_DEFS)} TEMA</div>')
-            with ui.element("div").style(
-                "display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:4px"
-            ):
+        with ui.element("section").classes("nx-card"):
+            ui.html(f'<div class="nx-card-title">🎨 RENK PALETİ — {len(THEME_DEFS)} TEMA</div>')
+            ui.html('<div class="nx-card-desc">Bir temaya tıklayarak tüm arayüz renklerini anında değiştirin.</div>')
+            with ui.element("div").classes("nx-theme-grid"):
                 for tid, td in THEME_DEFS.items():
                     is_t = (tid == cur)
 
@@ -111,12 +110,13 @@ def build_theme_page():
                     border_style = td["border"] if is_t else "rgba(255,255,255,0.08)"
                     shadow_style = f"0 0 20px {td['badge']}, 0 4px 20px rgba(0,0,0,0.3)" if is_t else "0 4px 12px rgba(0,0,0,0.2)"
 
+                    # Renk önizleme kartı — tema renkleri dinamik olduğu için .style() korunur
                     with ui.element("div").style(
                         f"border-radius:14px;overflow:hidden;cursor:pointer;"
                         f"border:2px solid {border_style};"
                         f"box-shadow:{shadow_style};"
                         f"transition:all 0.3s cubic-bezier(.4,0,.2,1)"
-                    ).props(f'id="theme-card-{tid}"').classes("theme-card-wrapper").on("click", set_theme):
+                    ).props(f'id="theme-card-{tid}"').classes("nx-theme-card theme-card-wrapper").on("click", set_theme):
                         # Gradient banner + checkmark
                         ui.html(
                             f'<div style="height:64px;background:linear-gradient(135deg,{td["g1"]},{td["g2"]});'
@@ -143,9 +143,9 @@ def build_theme_page():
                         )
 
         # ── Görsel Efektler ──
-        with ui.element("div").classes("card nx-card"):
-            ui.html(f'<div class="card-title">✨ GÖRSEL EFEKTLER</div>')
-            with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:12px"):
+        with ui.element("section").classes("nx-card"):
+            ui.html('<div class="nx-card-title">✨ GÖRSEL EFEKTLER</div>')
+            with ui.element("div").classes("nx-setting-grid"):
                 _vfx_toggle("Aurora Arka Plan",      "Animasyonlu neon arka plan efekti", True, "document.body.classList.toggle('no-aurora', !v)")
                 _vfx_toggle("Scan-line Overlay",     "İnce CRT tarama çizgileri",         True, "document.body.classList.toggle('no-scanline', !v)")
                 _vfx_toggle("Glassmorphism",         "Kartlarda cam efekti + blur",        True, "document.body.classList.toggle('no-glass', !v)")
@@ -154,15 +154,12 @@ def build_theme_page():
                 _vfx_toggle("Neon Glow",             "Aktif elemanlarda parlama efekti",  True, "document.body.classList.toggle('no-neon', !v)")
 
         # ── Ses Sistemi ──
-        with ui.element("div").classes("card nx-card card-cyan"):
-            ui.html(f'<div class="card-title" style="color:{C["CYAN"]}">🔊 SES SİSTEMİ</div>')
+        with ui.element("section").classes("nx-card is-cyan"):
+            ui.html('<div class="nx-card-title">🔊 SES SİSTEMİ</div>')
             snd_on = _sound["on"]
 
-            with ui.element("div").style(
-                f"border-radius:12px;padding:14px 18px;margin-bottom:14px;"
-                f"background:{'rgba(16,185,129,0.12)' if snd_on else 'rgba(239,68,68,0.08)'};"
-                f"border:1px solid {'rgba(16,185,129,0.35)' if snd_on else 'rgba(239,68,68,0.25)'};"
-                f"display:flex;align-items:center;justify-content:space-between;cursor:pointer"
+            with ui.element("div").classes(
+                f"nx-toggle-row mb {'is-ok' if snd_on else 'is-err'}"
             ).on("click", lambda: (
                 _sound.update({"on": not _sound["on"]}),
                 ui.run_javascript("if(window.NexusSound) NexusSound.toggle();"),
@@ -171,24 +168,17 @@ def build_theme_page():
                 _sidebar.refresh(),
                 _content.refresh() if _content is not None else None,
             )):
-                with ui.element("div"):
+                with ui.element("div").classes("nx-toggle-copy"):
                     ui.html(
-                        f'<div style="font-size:15px;font-weight:700;color:{"#10b981" if snd_on else "#ef4444"}">'
+                        f'<div class="{"nx-sound-title-on" if snd_on else "nx-sound-title-off"}">'
                         f'{"🔊 Ses Sistemi Açık" if snd_on else "🔇 Ses Sistemi Kapalı"}</div>'
-                        f'<div style="font-size:11px;color:{C["MUTED"]};margin-top:3px">'
-                        f'Web Audio API &mdash; harici dosya gerekmez</div>'
+                        f'<div class="nx-toggle-hint">Web Audio API &mdash; harici dosya gerekmez</div>'
                     )
                 ui.html(
-                    f'<div style="width:52px;height:28px;border-radius:99px;'
-                    f'background:{"#10b981" if snd_on else "rgba(255,255,255,0.1)"};'
-                    f'position:relative;transition:all 0.3s;flex-shrink:0">'
-                    f'<div style="position:absolute;top:4px;'
-                    f'{"right:4px" if snd_on else "left:4px"};width:20px;height:20px;'
-                    f'border-radius:50%;background:white;transition:all 0.3s;'
-                    f'box-shadow:0 2px 6px rgba(0,0,0,0.3)"></div></div>'
+                    f'<div class="nx-switch-track{" is-on" if snd_on else ""}">'
+                    f'<div class="nx-switch-knob"></div></div>'
                 )
 
-            ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.5px;color:{C["MUTED"]};margin-bottom:10px">SES EFEKTLERİNİ TEST ET</div>')
             _SOUNDS = [
                 ("click",          "🖱️ Tık",           "Nav & buton tıklaması"),
                 ("pageTransition", "🌊 Sayfa Geçişi",  "Swoosh efekti"),
@@ -201,35 +191,37 @@ def build_theme_page():
                 ("save",           "💾 Kaydet",         "Ayar kaydetme"),
                 ("fetch",          "📡 Veri Çek",       "API çekme"),
             ]
-            with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:8px"):
-                for sid, slabel, sdesc in _SOUNDS:
-                    with ui.element("div").style(
-                        f"border-radius:10px;padding:10px 12px;"
-                        f"background:{C['PANEL']};border:1px solid {C['BORDER']};"
-                        f"display:flex;align-items:center;justify-content:space-between;gap:8px"
-                    ):
-                        with ui.element("div"):
-                            ui.html(f'<div style="font-size:12px;font-weight:600;color:{C["TEXT"]}">{slabel}</div>')
-                            ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:2px">{sdesc}</div>')
-                        def test_sound(s=sid):
-                            ui.run_javascript(f"if(window.NexusSound) NexusSound.{s}();")
-                        nbtn("▶", click=test_sound, variant="icon", size="sm")
+            def _sound_test_panel():
+                ui.html('<div class="nx-section-title">SES EFEKTLERİNİ TEST ET</div>')
+                with ui.element("div").classes("nx-sound-grid"):
+                    for sid, slabel, sdesc in _SOUNDS:
+                        with ui.element("div").classes("nx-sound-item"):
+                            with ui.element("div"):
+                                ui.html(f'<div class="nx-setting-label">{slabel}</div>')
+                                ui.html(f'<div class="nx-setting-hint">{sdesc}</div>')
+                            def test_sound(s=sid):
+                                ui.run_javascript(f"if(window.NexusSound) NexusSound.{s}();")
+                            nbtn("▶", click=test_sound, variant="icon", size="sm")
+
+            _expand = getattr(ui, "expansion", None)
+            if callable(_expand):
+                with _expand("Ses efektlerini test et", icon="tune").classes("nx-advanced-options"):
+                    _sound_test_panel()
+            else:
+                _sound_test_panel()
 
         # ── Bilgi ──
-        with ui.element("div").classes("card nx-card").style("padding:16px"):
-            ui.html(f"""
-            <div style="display:flex;align-items:start;gap:14px">
-              <div style="font-size:28px">ℹ️</div>
-              <div>
-                <div style="font-size:13px;font-weight:700;color:{C["TEXT"]};margin-bottom:6px">
-                  Web Audio API Ses Sistemi
-                </div>
-                <div style="font-size:12px;color:{C["SUB"]};line-height:1.7">
-                  Tüm sesler <strong style="color:{C["CYAN"]}">Web Audio API</strong> ile üretilir — harici dosya gerekmez, tamamen offline çalışır.<br>
-                  Tema &amp; arka plan tercihlerin <strong style="color:{C["PURPLE2"]}">user_preferences.json</strong> dosyasına kaydedilir.
-                </div>
-              </div>
-            </div>""")
+        with ui.element("section").classes("nx-card nx-theme-info"):
+            ui.html(
+                '<div class="nx-info-row">'
+                '<div class="nx-info-icon">ℹ️</div>'
+                '<div>'
+                '<div class="nx-info-title">Web Audio API Ses Sistemi</div>'
+                '<div class="nx-info-body">'
+                'Tüm sesler <strong>Web Audio API</strong> ile üretilir — harici dosya gerekmez, tamamen offline çalışır.<br>'
+                'Tema &amp; arka plan tercihlerin <strong class="is-alt">user_preferences.json</strong> dosyasına kaydedilir.'
+                '</div></div></div>'
+            )
 
         # ── Özel Arka Plan ──────────────────────────────────────────────────────
         _build_bg_section()
@@ -245,35 +237,25 @@ def _build_bg_section():
     bg_blur    = prefs.get("bg_blur",       0)
     bg_dark    = prefs.get("bg_dark",       0.55)
 
-    with ui.element("div").classes("card nx-card card-purple"):
-        ui.html(f'<div class="card-title">🖼️ ÖZEL ARKA PLAN RESMİ</div>')
+    with ui.element("section").classes("nx-card is-purple"):
+        ui.html('<div class="nx-card-title">🖼️ ÖZEL ARKA PLAN RESMİ</div>')
+        ui.html('<div class="nx-card-desc">Kendi arka plan resminizi seçin; bulanıklık ve karartmayı ayarlayın.</div>')
 
         # Önizleme çubuğu
-        preview_bar = ui.element("div").style(
-            f"height:80px;border-radius:10px;margin-bottom:16px;"
-            f"background:{'url(????) center/cover' if bg_path else 'color-mix(in srgb,var(--accent1) 5%,transparent)'};"
-            f"border:1px solid {C['BORDER']};display:flex;align-items:center;justify-content:center;"
-            f"overflow:hidden;position:relative;"
-        )
+        preview_bar = ui.element("div").classes("nx-bg-preview")
         with preview_bar:
             ui.html(
-                f'<div id="bg-preview-bar" style="position:absolute;inset:0;'
-                f'background:{"center/cover no-repeat" if not bg_path else "transparent"};'
-                f'display:flex;align-items:center;justify-content:center">'
-                f'<span style="font-size:12px;color:{C["MUTED"]};z-index:1">'
+                f'<div id="bg-preview-bar" class="nx-bg-preview-layer{"" if bg_path else " has-image"}">'
+                f'<span class="nx-bg-preview-text">'
                 f'{"📷 " + bg_path.split(chr(92))[-1] if bg_path else "Henüz resim seçilmedi"}'
                 f'</span></div>'
             )
 
         # Dosya yolu + butonlar
-        with ui.element("div").style("display:flex;gap:8px;margin-bottom:14px;align-items:center"):
+        with ui.element("div").classes("nx-file-pick-row"):
             path_inp = ui.input(
                 placeholder="Resim yolu: C:\\Users\\...\\wallpaper.jpg"
-            ).style(
-                f"flex:1;background:{C['PANEL']};border:1px solid {C['BORDER']};"
-                f"border-radius:9px;padding:9px 12px;color:{C['TEXT']};font-size:12px;"
-                f"font-family:Consolas,monospace"
-            )
+            ).classes("nx-path-input nx-path-input-grow")
             path_inp.value = bg_path
 
             def browse_file():
@@ -299,15 +281,13 @@ def _build_bg_section():
             nbtn("📁 GÖZAT", click=browse_file, size="sm")
 
         # ── Toggle ──
-        with ui.element("div").style(
-            f"border-radius:10px;padding:10px 14px;margin-bottom:12px;"
-            f"background:{'color-mix(in srgb,var(--accent1) 12%,transparent)' if bg_enabled else 'rgba(255,255,255,0.03)'};"
-            f"border:1px solid {'color-mix(in srgb,var(--accent1) 35%,transparent)' if bg_enabled else C['BORDER']};"
-            f"display:flex;align-items:center;justify-content:space-between"
+        with ui.element("div").classes(
+            f"nx-toggle-row mb {'is-on' if bg_enabled else ''}"
         ) as toggle_row:
             ui.html(
-                f'<div><div style="font-size:13px;font-weight:600;color:{C["TEXT"]}">Arka Planı Etkinleştir</div>'
-                f'<div style="font-size:11px;color:{C["MUTED"]};margin-top:2px">Seçili resmi uygula</div></div>'
+                '<div class="nx-toggle-copy">'
+                '<div class="nx-toggle-title">Arka Planı Etkinleştir</div>'
+                '<div class="nx-toggle-hint">Seçili resmi uygula</div></div>'
             )
             enabled_state = [bg_enabled]
             toggle_btn = ui.element("button").classes(f"toggle-switch {'on' if bg_enabled else ''}")
@@ -316,25 +296,15 @@ def _build_bg_section():
                 es[0] = not es[0]
                 if es[0]:
                     ts.classes(add="on")
-                    row.style(
-                        f"border-radius:10px;padding:10px 14px;margin-bottom:12px;"
-                        f"background:color-mix(in srgb,var(--accent1) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent1) 35%,transparent);"
-                        f"display:flex;align-items:center;justify-content:space-between"
-                    )
+                    row.classes(add="is-on")
                 else:
                     ts.classes(remove="on")
-                    row.style(
-                        f"border-radius:10px;padding:10px 14px;margin-bottom:12px;"
-                        f"background:rgba(255,255,255,0.03);border:1px solid {C['BORDER']};"
-                        f"display:flex;align-items:center;justify-content:space-between"
-                    )
+                    row.classes(remove="is-on")
             toggle_btn.on("click", toggle_enabled)
 
         # ── Blur Slider ──
-        ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.5px;color:{C["MUTED"]};margin-bottom:6px">BLUR MİKTARI <span id="blur-val-label">{int(bg_blur)}px</span></div>')
-        blur_slider = ui.slider(min=0, max=30, step=1, value=int(bg_blur)).style(
-            "width:100%;margin-bottom:14px"
-        )
+        ui.html(f'<div class="nx-slider-caption">BLUR MİKTARI <span id="blur-val-label">{int(bg_blur)}px</span></div>')
+        blur_slider = ui.slider(min=0, max=30, step=1, value=int(bg_blur)).classes("nx-slider-wide")
         blur_slider.on("update:model-value", lambda e: ui.run_javascript(
             "var v=" + str(e.args) + ";var layer=document.getElementById('bg-image-layer');"
             "if(layer&&layer.style.display!=='none'){layer.style.filter='blur('+v+'px)';layer.style.margin='-'+(v*2)+'px';}"
@@ -343,10 +313,8 @@ def _build_bg_section():
 
         # ── Karartma Slider ──
         dark_pct = int(bg_dark * 100)
-        ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.5px;color:{C["MUTED"]};margin-bottom:6px">KARARTMA <span id="dark-val-label">{dark_pct}%</span></div>')
-        dark_slider = ui.slider(min=0, max=90, step=5, value=dark_pct).style(
-            "width:100%;margin-bottom:18px"
-        )
+        ui.html(f'<div class="nx-slider-caption">KARARTMA <span id="dark-val-label">{dark_pct}%</span></div>')
+        dark_slider = ui.slider(min=0, max=90, step=5, value=dark_pct).classes("nx-slider-wide last")
         dark_slider.on("update:model-value", lambda e: ui.run_javascript(
             "var v=" + str(e.args) + ";var overlay=document.getElementById('bg-dark-overlay');"
             "if(overlay)overlay.style.background='rgba(0,0,0,'+(v/100)+')'; "
@@ -354,7 +322,7 @@ def _build_bg_section():
         ))
 
         # ── Uygula / Temizle ──
-        with ui.element("div").style("display:flex;gap:10px"):
+        with ui.element("div").classes("nx-btn-row"):
             def apply_bg():
                 path = path_inp.value.strip()
                 if not path:
@@ -396,8 +364,9 @@ def _build_bg_section():
                 ui.run_javascript("applyBgSettings(null, 0, 0, false);")
                 ui.notify("Arka plan kaldırıldı", type="info")
 
-            nbtn("✅ UYGULA & KAYDET", click=apply_bg, full=True, style="flex:1")
-            nbtn("🗑️ TEMİZLE",          click=clear_bg, variant="danger")
+            apply_btn = nbtn("✅ UYGULA & KAYDET", click=apply_bg)
+            apply_btn.classes("nx-btn-grow")
+            nbtn("🗑️ TEMİZLE", click=clear_bg, variant="danger")
 
 
 
