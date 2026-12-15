@@ -1,6 +1,8 @@
 """Standard-library tests for the isolated protection/restore API."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
 import unittest
 
 from universal_subtitle_protection import (
@@ -616,6 +618,264 @@ class UniversalSubtitleProtectionTests(unittest.TestCase):
                 self.assertEqual(masked, source)
                 self.assertEqual(dict(token_map), {})
                 self.assertEqual(ENGINE.restore(masked, token_map), source)
+
+    def test_v6_srt_damaged_ass_variants_are_opaque_but_caption_stays_visible(self):
+        examples = (
+            (r"{\pos(172,110}", "ass-position-or-clip-geometry"),
+            (r"{\pos(172,110,3,4)}", "ass-position-or-clip-geometry"),
+            (r"{\fr(13)}", "ass-visual-style-or-axis-effect"),
+            (r"{\pbo}", "ass-drawing-baseline-offset"),
+            (r"{\fe}", "ass-font-encoding"),
+            (r"{\gray}", "ass-vendor-or-unknown-override-quarantine"),
+            (r"{\umm}", "ass-vendor-or-unknown-override-quarantine"),
+            (r"{\5c&}", "ass-visual-style-or-axis-effect"),
+            (r"{\H000000FF&}", "ass-color-alias-or-damaged-color"),
+            (r"{\H000000F&}", "ass-color-alias-or-damaged-color"),
+            (r"{\3C&H00C5D2 & \fnArabic typing\b1\4C&H00C5D2 &}", None),
+            (r"{\cHC6BCA5\3cHC6BCA5\4cHC6BCA5}", None),
+            (r"{\c&amp; H00FCF0 &amp;}", None),
+            (r"{\ an8 \ fs20 \ c &amp; H00FCF0 &amp;}", None),
+            (r"{\cH&054FAF&}", None),
+            (r"{\1c&Gd1c1&}", None),
+            (r"{\08}", None),
+            (r"{\À6}", None),
+            (r"{\பற்று (500,500)}", None),
+            (r"{\பற்று(500,500)}", None),
+            (r"{\fnArabic typing}", "ass-font-metrics-and-line-width"),
+            (r"{\fn微软雅黑}", "ass-font-metrics-and-line-width"),
+            (r"{\t(0,0,\\c&H000001&\t(500,4000,\c&H4D4E4F&))}", None),
+            (r'{\<font color="#ffff00">&\3c&FF&}', None),
+            (r"{¥an8}", "ass-alignment-placement"),
+            (r"{¥pos(370,25)}", "ass-position-or-clip-geometry"),
+            (r"{/an8/fs14}", "ass-alignment-placement"),
+            (r"{t+1}", "ass-time-varying-transform"),
+            (r"{shad5\bord3Hc&H920301&3c&H920301&4c&\blur7}", None),
+        )
+        for syntax, mechanic in examples:
+            with self.subTest(syntax=syntax):
+                source = syntax + "Hello there"
+                masked, token_map = ENGINE.protect(source, ".srt")
+                self.assertNotIn(syntax, masked)
+                self.assertIn("Hello there", masked)
+                if mechanic:
+                    self.assertIn(mechanic, token_map.mechanics.values())
+                self.assertEqual(ENGINE.restore(masked.replace("Hello there", "Merhaba"), token_map),
+                                 syntax + "Merhaba")
+
+    def test_v6_srt_residuals_math_and_markup_keep_adjacent_prose(self):
+        source = (r"r\sum\ s\mund \question text \podejte text $\sum$ "
+                  r"\an8Kako <.>Što...?!</.> <7i> <strong>bold</strong> "
+                  r"<c.fgc-7.bgc-65.border>voice</c> &ldquor;")
+        masked, tokens = ENGINE.protect(source, ".srt")
+        for dialogue in ("r", "sum", "mund", "question text", "podejte text", "Kako", "Što...?!",
+                         "bold", "voice"):
+            self.assertIn(dialogue, masked)
+        for syntax in (r"\an8", "<.>", "</.>", "<7i>", "<strong>", "</strong>",
+                       "<c.fgc-7.bgc-65.border>", "</c>", "&ldquor;"):
+            self.assertNotIn(syntax, masked)
+        self.assertIn(r"\sum", tokens.values())
+        self.assertIn("srt-math-macro-literal", tokens.mechanics.values())
+        self.assertIn("srt-embedded-webvtt-color-class", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), source)
+
+        for text in ("<A Whilshire Boulevard.>", "<Alette>", "<happy birthday>"):
+            with self.subTest(text=text):
+                masked, tokens = ENGINE.protect(text, ".srt")
+                self.assertIn(text[1:-1], masked)
+                self.assertEqual(ENGINE.restore(masked, tokens), text)
+        masked, tokens = ENGINE.protect("<Next Episode> <AUDIO FILE>", ".srt")
+        self.assertIn("Episode", masked)
+        self.assertNotIn("<Next", masked)
+        self.assertNotIn("<AUDIO FILE>", masked)
+        self.assertIn("srt-sdh-editorial-cue-tag", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), "<Next Episode> <AUDIO FILE>")
+        masked, tokens = ENGINE.protect("<b color>caption</b> <c:#ff0000>colored</c>", ".srt")
+        for syntax in ("<b color>", "</b>", "<c:#ff0000>", "</c>"):
+            self.assertNotIn(syntax, masked)
+        self.assertIn("caption", masked)
+        self.assertIn("colored", masked)
+        self.assertEqual(ENGINE.restore(masked, tokens), "<b color>caption</b> <c:#ff0000>colored</c>")
+        masked, tokens = ENGINE.protect(r"\walking and \podejte text", ".srt")
+        self.assertIn("walking", masked)
+        self.assertNotIn(r"\walking", masked)
+        self.assertIn(r"\podejte text", masked)
+        self.assertEqual(ENGINE.restore(masked, tokens), r"\walking and \podejte text")
+        for text in ("{Icelandic}", "{d_k}", "{சுஷீலா}", "{Shqiprim Selimi}", "{ DevTools }"):
+            with self.subTest(text=text):
+                masked, tokens = ENGINE.protect(text, ".srt")
+                self.assertIn(text[1:-1], masked)
+                self.assertEqual(ENGINE.restore(masked, tokens), text)
+
+    def test_v6_srt_numeric_and_function_suffixes_are_quarantined(self):
+        for syntax in (r"\c&ffff0&)", r"\frx10)", r"\blur1)", r"\fsp10)", r"\fs20]", r"\pos(1,2))"):
+            with self.subTest(syntax=syntax):
+                masked, tokens = ENGINE.protect(syntax + " Hello", ".srt")
+                self.assertNotIn(syntax, masked)
+                self.assertIn(syntax, tokens.values())
+                self.assertIn("Hello", masked)
+                self.assertEqual(ENGINE.restore(masked, tokens), syntax + " Hello")
+
+    def test_v6_sub_controls_and_damaged_curly_keep_alphabetic_dialogue(self):
+        controls = (r"{\an8}", "{H:204}", "{y}", "{x:i}", "{-204}", "{ 251}", "{121   75}", "|")
+        source = "".join(controls) + "Readable words"
+        masked, tokens = ENGINE.protect(source, ".sub")
+        for syntax in controls:
+            self.assertNotIn(syntax, masked)
+        self.assertIn("Readable words", masked)
+        self.assertIn("microdvd-default-line-frame-reference", tokens.mechanics.values())
+        self.assertIn("microdvd-damaged-frame-control", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), source)
+        masked, tokens = ENGINE.protect(r"\an8Readable words", ".sub")
+        self.assertIn(r"\an8", tokens.values())
+        self.assertIn("Readable words", masked)
+        self.assertEqual(ENGINE.restore(masked, tokens), r"\an8Readable words")
+
+        for body, prose in (("54a t2465", "a t"), ("0z s30", "z s"), ("jateljede", "jateljede"),
+                            ("obrazajStra mi lp te Fev", "obrazajStra mi lp te Fev"),
+                            ("143že!aVprašanje apad ", "že!aVprašanje apad"),
+                            ("1182114|samo- Napad ", "samo- Napad")):
+            with self.subTest(body=body):
+                source = "{" + body + "}"
+                masked, tokens = ENGINE.protect(source, ".sub")
+                self.assertIn(prose, masked)
+                self.assertNotIn("{", masked)
+                self.assertNotIn("}", masked)
+                if "1182114" in body:
+                    self.assertNotIn("1182114", masked)
+                    self.assertNotIn("|", masked)
+                self.assertEqual(ENGINE.restore(masked, tokens), source)
+        for source in ("{Y:biRUHE!}", "{gasps}", "{the end}"):
+            with self.subTest(source=source):
+                self.assertEqual(ENGINE.protect(source, ".sub")[0], source)
+        source = r"Po \avolite, Hju|\eto"
+        masked, tokens = ENGINE.protect(source, ".sub")
+        self.assertIn("avolite", masked)
+        self.assertIn("eto", masked)
+        self.assertNotIn(r"\avolite", masked)
+        self.assertNotIn(r"\eto", masked)
+        self.assertEqual(ENGINE.restore(masked, tokens), source)
+
+    def test_v6_vtt_markup_escapes_controls_and_curly_prose(self):
+        source = ("WEBVTT\n\n00:01.000 --> 00:02.000 line:% position:bogus%\n"
+                  r"<m><c.fgc-7.bgc-65>Visible</c></m>\h &#123; %-u [style] [delay] "
+                  r"\{year} {LONG PAUSE} {زنان}")
+        masked, tokens = ENGINE.protect(source, ".vtt")
+        for syntax in ("WEBVTT", "line:%", "position:bogus%", "<m>", "</m>", "<c.fgc-7.bgc-65>",
+                       "</c>", r"\h", "&#123;", "%-u", "[style]", "[delay]", r"\{"):
+            self.assertNotIn(syntax, masked)
+        for dialogue in ("Visible", "year", "LONG PAUSE", "زنان"):
+            self.assertIn(dialogue, masked)
+        for mechanic in ("webvtt-extension-markup", "webvtt-cue-class-span", "webvtt-escaped-curly-delimiter",
+                         "ass-nonbreaking-space", "translation-placeholder-variable"):
+            self.assertIn(mechanic, tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), source)
+
+        bare = "<m>bare cue</m>"
+        masked, tokens = ENGINE.protect(bare, ".vtt")
+        self.assertIn("bare cue", masked)
+        self.assertEqual(ENGINE.restore(masked, tokens), bare)
+
+    def test_v6_xml_documentation_fields_and_ttml_namespaces(self):
+        syntax = (r"\1a&amp;Haa&amp;", r"\i&lt;1/0&gt;", r"\fr[&lt;x/y/z&gt;]&lt;degrees&gt;",
+                  r"\&lt;1/2/3/4&gt;a&amp;H&lt;aa&gt;&amp;", r"\b1", r"\n")
+        source = ("<modifiers><modifier><category name='render'><text>Visible caption</text>"
+                  "<caption>Example: " + " ".join(syntax) + "</caption>"
+                  "<description>words remain</description><tips>{dangling explanation</tips>"
+                  "<caretoffset>12</caretoffset><imageindex>3</imageindex></category></modifier></modifiers>")
+        masked, tokens = ENGINE.protect(source, ".xml")
+        for fragment in syntax:
+            self.assertNotIn(fragment, masked)
+        for dialogue in ("Visible caption", "Example:", "words remain", "dangling explanation", "12", "3"):
+            self.assertIn(dialogue, masked)
+        for mechanic in ("xml-subtitle-modifier-field", "xml-subtitle-text-field", "xml-subtitle-metadata-field",
+                         "xml-subtitle-caret-or-image-field", "xml-documentation-dangling-delimiter"):
+            self.assertIn(mechanic, tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), source)
+
+        ttml = ('<tt:tt xmlns:tt="urn:test"><tt:head><ttp:profile use="test"/><set tts:display="auto"/>'
+                '</tt:head><tt:body><p begin="1s">Visible</p><x:foo>custom</x:foo></tt:body></tt:tt>')
+        masked, tokens = ENGINE.protect(ttml, ".xml")
+        for fragment in ("<tt:tt", "<tt:head>", "<ttp:profile", "<set", "<p ", "<x:foo>"):
+            self.assertNotIn(fragment, masked)
+        for dialogue in ("Visible", "custom"):
+            self.assertIn(dialogue, masked)
+        self.assertIn("ttml-animation-set", tokens.mechanics.values())
+        self.assertIn("xml-foreign-namespace-element", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), ttml)
+
+    def test_v6_lrc_timing_and_sami_controls_stay_format_scoped(self):
+        source = ("[tool:editor] [language:en]\n[123:45.67]<01:02.345>Lyrics\n"
+                  "[123:45:06.789]Next line")
+        for extension in (".lrc", ".elrc"):
+            with self.subTest(extension=extension):
+                masked, tokens = ENGINE.protect(source, extension)
+                for syntax in ("[tool:editor]", "[language:en]", "[123:45.67]", "<01:02.345>",
+                               "[123:45:06.789]"):
+                    self.assertNotIn(syntax, masked)
+                self.assertIn("Lyrics", masked)
+                self.assertIn("Next line", masked)
+                self.assertIn("lrc-metadata-tag", tokens.mechanics.values())
+                self.assertIn("lrc-lyric-time-anchor", tokens.mechanics.values())
+                self.assertEqual(ENGINE.restore(masked, tokens), source)
+
+        source = '<SYNC Start=1000><P Class=ENCC><font-size:22pt;>Caption</P></SYNC>'
+        masked, tokens = ENGINE.protect(source, ".smi")
+        for syntax in ("<SYNC Start=1000>", "<P Class=ENCC>", "<font-size:22pt;>", "</P>", "</SYNC>"):
+            self.assertNotIn(syntax, masked)
+        self.assertIn("Caption", masked)
+        self.assertIn("sami-font-size-renderer-directive", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), source)
+
+    def test_v6_all_listed_ass_and_ssa_effect_values_are_opaque(self):
+        fixture = Path(__file__).resolve().parent / "data" / "v6_part1_effects.json"
+        values = json.loads(fixture.read_text(encoding="utf-8"))
+        self.assertEqual({ext: len(effects) for ext, effects in values.items()}, {".ass": 250, ".ssa": 7})
+        for extension, effects in values.items():
+            for event in ("Dialogue", "Comment"):
+                source = ("[Events]\n"
+                          "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+                for index, effect in enumerate(effects):
+                    source += (f"{event}: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,{effect},"
+                               f"Caption_{index}\n")
+                with self.subTest(extension=extension, event=event):
+                    masked, tokens = ENGINE.protect(source, extension)
+                    self.assertTrue(set(effects).issubset(tokens.values()))
+                    if event == "Dialogue":
+                        for index in range(len(effects)):
+                            self.assertIn(f"Caption_{index}", masked)
+                    else:
+                        self.assertNotIn("Caption_", masked)
+                    for effect in effects:
+                        token = next(key for key, value in tokens.items() if value == effect)
+                        if effect.lower().startswith(("banner;", "scroll up;", "scroll down;")):
+                            self.assertEqual(tokens.mechanics[token], "ass-banner-scroll-effect")
+                        else:
+                            self.assertEqual(tokens.mechanics[token], "ass-event-effect-field")
+                        self.assertIn("ass-effect-field-is-opaque-player-or-tool-metadata",
+                                      tokens.mechanic_details[token])
+                    self.assertEqual(ENGINE.restore(masked, tokens), source)
+
+    def test_v6_ass_drawing_scale_and_effect_field_at_index_zero(self):
+        source = ("[Events]\nFormat: Effect, Start, End, Text\n"
+                  "Dialogue: Banner;120,0:00:01.00,0:00:02.00,"
+                  r"{\p(1)}m 0 0 l 100 0 100 100{\p(0)}Visible")
+        masked, tokens = ENGINE.protect(source, ".ass")
+        self.assertNotIn("m 0 0", masked)
+        self.assertNotIn("Banner;120", masked)
+        self.assertIn("Visible", masked)
+        self.assertIn("ass-vector-drawing-payload", tokens.mechanics.values())
+        self.assertIn("ass-banner-scroll-effect", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), source)
+
+        vector = "m 64 14 b 66 10 67 5 66 1 b 59 0 50 1 42 5"
+        source = vector + "\nVisible caption\nm 64 14 b 66 10 67 5 66 1 dialogue"
+        masked, tokens = ENGINE.protect(source, ".srt")
+        self.assertIn(vector, tokens.values())
+        self.assertNotIn(vector, masked)
+        self.assertIn("Visible caption", masked)
+        self.assertIn("m 64 14 b 66 10 67 5 66 1 dialogue", masked)
+        self.assertIn("ass-vector-drawing-payload", tokens.mechanics.values())
+        self.assertEqual(ENGINE.restore(masked, tokens), source)
 
     def test_unknown_extensions_are_rejected(self):
         with self.assertRaises(SubtitleProtectionError):
