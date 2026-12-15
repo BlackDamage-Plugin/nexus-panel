@@ -97,7 +97,7 @@ def build_translate():
         # ── 1. KAYNAK DOSYA ──────────────────────────────────────────────────────
         _cyan = C["CYAN"]; _cyan2 = C["CYAN2"]; _border = C["BORDER"]
         with ui.element("div").classes("card card-cyan").style("padding:14px 18px"):
-            ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.5px;color:{_cyan};margin-bottom:10px">📁 KAYNAK DOSYA / KLASÖR</div>')
+            ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.5px;color:{_cyan};margin-bottom:10px">1. ADIM — DOSYA / KLASÖR &amp; MEDYA KİMLİĞİ</div>')
             with ui.element("div").style("display:flex;gap:8px;align-items:center"):
                 path_inp = ui.input(
                     placeholder="Dosya veya klasör yolu... (veya buraya yazın)",
@@ -139,11 +139,45 @@ def build_translate():
                         ui.notify(f"{len(p)} dosya seçildi", type="positive")
                 nbtn("📁 KLASÖR", click=pick_folder_t)
                 nbtn("📄 DOSYA / VIDEO", click=pick_file_t, variant="ghost")
+            import html as _identity_html
+            identity_preview = ui.element("div")
+
+            def _render_media_identity(meta=None, episode_data=None, media_type=None):
+                meta = meta if isinstance(meta, dict) else {}
+                episode_data = episode_data if isinstance(episode_data, dict) else {}
+                _media_title = (meta.get("title") or prefs.get("media_title") or
+                                state.get("selected_series") or "Otomatik tespit bekleniyor")
+                _media_type = (media_type or meta.get("type") or prefs.get("media_type") or
+                               prefs.get("manual_media_type") or "auto")
+                _media_season = (episode_data.get("season") or meta.get("season") or
+                                 prefs.get("season") or "—")
+                _media_episode = (episode_data.get("episode") or meta.get("episode") or
+                                  prefs.get("episode") or "—")
+                _wiki_evidence = (meta.get("wiki_evidence") or meta.get("wiki_source") or
+                                  meta.get("wiki") or meta.get("source") or
+                                  prefs.get("wiki_source") or prefs.get("media_source") or
+                                  prefs.get("wiki_evidence") or "Henüz doğrulanmadı")
+                identity_preview.clear()
+                with identity_preview:
+                    ui.html(
+                        f'<div class="nx-media-preview">'
+                        f'<div class="nx-media-preview-title">Medya kimliği önizlemesi</div>'
+                        f'<div class="nx-media-title">{_identity_html.escape(str(_media_title))}</div>'
+                        f'<div class="nx-media-badges">'
+                        f'<span class="nx-meta-badge">Tür: {_identity_html.escape(str(_media_type))}</span>'
+                        f'<span class="nx-meta-badge">Sezon: {_identity_html.escape(str(_media_season))}</span>'
+                        f'<span class="nx-meta-badge">Bölüm: {_identity_html.escape(str(_media_episode))}</span>'
+                        f'<span class="nx-meta-badge nx-meta-badge-evidence">Wiki kanıtı: {_identity_html.escape(str(_wiki_evidence))}</span>'
+                        f'</div></div>'
+                    )
+
+            _render_media_identity()
 
         # ── 2. AYARLAR (2-sütun) ─────────────────────────────────────────────────
         _purple = C["PURPLE"]; _green = C["GREEN"]; _yellow = C["YELLOW"]
         _panel = C["PANEL"]; _muted = C["MUTED"]
 
+        ui.html('<div class="nx-flow-heading"><span class="nx-step-number">2</span><div><div class="nx-step-title">Model, Dil &amp; Hızlı Çeviri</div><div class="nx-step-subtitle">Sağlayıcıyı, kaynak/hedef dili ve çalışma profilini seçin.</div></div></div>')
         # ── API SAĞLAYICI SEÇİMİ ─────────────────────────────────────────────────
         _purple = C["PURPLE"]; _green = C["GREEN"]; _yellow = C["YELLOW"]
         _panel = C["PANEL"]; _muted = C["MUTED"]
@@ -1156,14 +1190,16 @@ def build_translate():
                 )
         prog_lbl = _LblProxy()
 
-        # ── 6. AKSIYON BUTONLARI ─────────────────────────────────────────────────
-        with ui.element("div").style("display:grid;grid-template-columns:1fr auto auto auto auto;gap:8px;align-items:center"):
-            start_btn = nbtn("▶  ÇEVİRİYİ BAŞLAT", size="lg", style="width:100%")
-            preview_btn = nbtn("🔎 Bağlamı Önizle", variant="ghost", size="lg")
-            stop_btn  = nbtn("■  Durdur",      variant="ghost",   size="lg")
-            qa_btn    = nbtn("✅  QA Kontrol",  variant="success", size="lg")
-            reset_btn = nbtn("🔄", variant="danger", size="sm",
-                             style="width:40px;height:40px;padding:0;border-radius:50%;flex-shrink:0")
+        # ── 2. ADIM — AKSIYON BUTONLARI ──────────────────────────────────────────
+        with ui.element("div").classes("card nx-translate-actions"):
+            ui.html('<div class="nx-action-caption">Model ve dil seçiminiz hazırsa çeviriyi başlatın; gerekirse güvenle durdurun.</div>')
+            with ui.element("div").style("display:grid;grid-template-columns:1fr auto auto auto auto;gap:8px;align-items:center"):
+                start_btn = nbtn("▶  ÇEVİRİYİ BAŞLAT", size="lg", style="width:100%")
+                preview_btn = nbtn("🔎 Bağlamı Önizle", variant="ghost", size="lg")
+                stop_btn  = nbtn("■  Durdur",      variant="ghost",   size="lg")
+                qa_btn    = nbtn("✅  QA Kontrol",  variant="success", size="lg")
+                reset_btn = nbtn("🔄", variant="danger", size="sm",
+                                 style="width:40px;height:40px;padding:0;border-radius:50%;flex-shrink:0")
 
         # ── Bağlam override durumu ──────────────────────────────────────────────
         try:
@@ -1189,10 +1225,11 @@ def build_translate():
             )
         ui.timer(2.0, _refresh_ov_status)
 
-        # ── 7. CANLI LOG ──────────────────────────────────────────────────────────
+        # ── 3. ADIM — CANLI İLERLEME & İŞÇİ TERMİNALİ ────────────────────────────
+        ui.html('<div class="nx-flow-heading"><span class="nx-step-number">3</span><div><div class="nx-step-title">Canlı İlerleme &amp; İşçi Terminali</div><div class="nx-step-subtitle">Tanılama filtresi korunur; terminal son 5.000 satırı gösterir.</div></div></div>')
         import html as _html_mod, json as _json_mod
         _existing = state.get("terminal_lines") or state.get("log_lines", [])
-        _init_text = "\n".join(_existing[-2000:]) if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]"
+        _init_text = "\n".join(_existing[-5000:]) if _existing else "[ Sistem hazir -- dosya secip ceviriyi baslatabilirsiniz ]"
         _init_html = _html_mod.escape(_init_text)
 
         ui.html(
@@ -1680,6 +1717,7 @@ def build_translate():
                 # ── Dosya/Tespit özeti ──
                 info_box = ui.element("div").style(f"background:{C['PANEL']};border:1px solid {C['BORDER']};border-radius:10px;padding:12px 14px;margin-bottom:12px")
                 def _render_info():
+                    _render_media_identity(S["meta"], S["ep"], S["media_type"])
                     info_box.clear()
                     with info_box:
                         meta = S["meta"]; ep = S["ep"]; mt = S["media_type"]; tp = S["target"]

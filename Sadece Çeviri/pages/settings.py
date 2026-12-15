@@ -13,304 +13,297 @@ from ng_config import (
 from pages.helpers import get_prefs, state, nbtn
 from nexus_diagnostics import record
 
+SETTINGS_TOGGLE_KEYS = (
+    "natural_dialogue", "only_english", "nsfw_mode", "force_translate",
+    "protect_positioning", "collapse_animation_frames", "romaji_block",
+    "use_style_suffix_detection", "use_song_lyrics_pass", "translate_song_lyrics",
+    "content_detect", "use_fandom_glossary", "use_episode_context",
+    "hentai_glossary", "qa_rescue_pass", "qa_rescue_signs", "rescue_pass",
+    "generate_html_report", "validate_cps_cpl", "check_timing_overlaps",
+    "write_language_header", "fail_safe_translation", "force_no_style",
+    "cps_shorten", "clean_sub", "ui_sound",
+)
+
+
 def build_settings():
     prefs = get_prefs()
-    tcfg  = load_trans_cfg()
+    tcfg = load_trans_cfg()
 
     with ui.element("div").classes("page-header"):
         ui.html('<div class="ph-title">⚙️ Ayarlar</div>')
-        ui.html('<div class="ph-sub">Tercihler, API, çeviri ve algılama motoru</div>')
+        ui.html('<div class="ph-sub">Dört bölümde düzenli çeviri, ASS, sözlük ve sistem tercihleri</div>')
 
-    with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:0 28px 20px;overflow-y:auto;max-height:calc(100vh - 180px)"):
+    def persist_pref(key, value):
+        current = get_prefs()
+        current[key] = value
+        if key == "romaji_block":
+            current["skip_romaji_mode"] = bool(value)
+        save_prefs(current)
 
-        # ── Sol Sütun ──────────────────────────────────────────
-        with ui.element("div").style("display:flex;flex-direction:column;gap:16px"):
+    def pref_number(label, key, default, *, minimum=None, maximum=None, step=None, integer=True, hint=""):
+        with ui.element("div").classes("nx-pref-field"):
+            ui.label(label).classes("nx-pref-label")
+            number = ui.number(
+                value=prefs.get(key, default), min=minimum, max=maximum, step=step,
+            ).props("outlined dense").classes("nx-pref-input")
+            if hint:
+                ui.label(hint).classes("nx-pref-hint")
+            def save_number(event, _key=key, _widget=number, _integer=integer):
+                raw = getattr(event, "value", None)
+                if raw is None:
+                    raw = _widget.value
+                if raw is None:
+                    return
+                try:
+                    value = int(float(raw)) if _integer else float(raw)
+                except (TypeError, ValueError):
+                    return
+                persist_pref(_key, value)
+                if _key == "max_retries":
+                    cfg = load_trans_cfg()
+                    cfg["max_retries"] = value
+                    save_trans_cfg(cfg)
+                elif _key == "batch_size":
+                    cfg = load_trans_cfg()
+                    cfg["batch_size"] = value
+                    save_trans_cfg(cfg)
+            number.on("change", save_number)
+        return number
 
-            # ── Pipeline & API Ayarları ──
-            with ui.element("div").classes("card card-cyan"):
-                from ng_config import save_prefs as _sp8; from pages.helpers import get_prefs as _lp2
-                _adv = _lp2()
-                ui.html(f'<div class="card-title" style="color:{C["CYAN"]}">⚙️ PİPELİNE &amp; API AYARLARI</div>')
+    def section_title(number, title, subtitle):
+        with ui.element("div").classes("nx-step-heading"):
+            ui.html(f'<span class="nx-step-number">{number}</span>')
+            with ui.element("div"):
+                ui.html(f'<div class="nx-step-title">{title}</div>')
+                ui.html(f'<div class="nx-step-subtitle">{subtitle}</div>')
 
-                with ui.element("div").style("display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;margin-bottom:14px"):
+    with ui.element("div").classes("nx-settings-grid"):
+        # 1 — Çeviri ve dil kuralları
+        with ui.element("section").classes("card nx-pref-card"):
+            section_title("1", "Çeviri &amp; Dil Kuralları", "Diyalog tonu, dil filtresi ve satır davranışı")
+            for key, label, hint in (
+                ("natural_dialogue", "Doğal diyalog", "Daha akıcı ve Türkçede doğal cümleler üretir."),
+                ("only_english", "Yalnızca İngilizce satırlar", "İngilizce olmayan kaynak satırlarını çeviri dışında bırakır."),
+                ("nsfw_mode", "Yetişkin içerik modu", "Yetişkin içerik ve argo terminolojisini korur."),
+                ("force_translate", "Önbelleği yok say", "Daha önce çevrilmiş satırları yeniden çevirir."),
+            ):
+                _settings_toggle(key, label, hint, prefs.get(key, False), prefs)
+            ui.label("Satır birleştirme yaklaşımı").classes("nx-pref-label")
+            line_merge = ui.select(
+                options=["default", "aggressive", "conservative", "none"],
+                value=prefs.get("line_merge_mode", "default"),
+            ).props("outlined dense").classes("nx-pref-input")
+            line_merge.on_value_change(lambda event: persist_pref("line_merge_mode", event.value))
 
-                    # font_size_mode
-                    with ui.element("div").style("display:flex;flex-direction:column;gap:4px"):
-                        _c_cyan = C["CYAN"]; _c_muted = C["MUTED"]
-                        ui.html(f'<span style="font-size:10px;font-weight:700;color:{_c_cyan}">🔤 FONT BOYUTU MODU</span>')
-                        _fsm_opts = ["preserve", "normalize", "custom"]
-                        fsm_sel = ui.select(options=_fsm_opts, value=_adv.get("font_size_mode","preserve"), label="").style("min-width:150px")
-                        ui.label('Kayıpsız ASS/SSA çevirisinde preserve zorunludur; normalize/custom reddedilir.').style('font-size:10px;color:#e8b65d;max-width:240px')
-                        _cfs_visible = [_adv.get("font_size_mode","preserve") == "custom"]
-                        cfs_wrap = ui.element("div").style(f"display:{'flex' if _cfs_visible[0] else 'none'};flex-direction:column;gap:2px;margin-top:4px")
-                        with cfs_wrap:
-                            ui.html(f'<span style="font-size:10px;color:{_c_muted}">Özel boyut:</span>')
-                            cfs_inp = ui.number(value=_adv.get("custom_font_size", 80), min=40, max=200, step=5).style("width:100px")
-                            def on_cfs(e, w=cfs_wrap):
-                                from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
-                                p = _l(); p["custom_font_size"] = int(e.args or cfs_inp.value); _s(p)
-                            cfs_inp.on("change", on_cfs)
-                        def on_fsm(e, cw=cfs_wrap, vis=_cfs_visible):
-                            from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
-                            # e.args: str | dict | list — hepsini güvenle işle
-                            _raw = e.args
-                            if isinstance(_raw, str):
-                                v = _raw
-                            elif isinstance(_raw, dict):
-                                v = _raw.get('value') or _raw.get('label') or fsm_sel.value
-                            elif isinstance(_raw, list) and _raw:
-                                v = _raw[0] if isinstance(_raw[0], str) else fsm_sel.value
-                            else:
-                                v = fsm_sel.value
-                            if not v:
-                                return
-                            p = _l(); p["font_size_mode"] = v; _s(p)
-                            is_custom = (v == "custom")
-                            vis[0] = is_custom
-                            cw.style(f"display:{'flex' if is_custom else 'none'};flex-direction:column;gap:2px;margin-top:4px")
-                        fsm_sel.on("update:model-value", on_fsm)
+        # 2 — ASS, vektör ve şarkı motorları
+        with ui.element("section").classes("card nx-pref-card"):
+            section_title("2", "ASS/Vektör &amp; Şarkı Motorları", "Biçimlendirme, işaretler ve şarkı sözleri")
+            # Bu UI sürümünde clean_complex_effects için ng_config varsayılanı veya
+            # çalışan bir prefs tüketicisi yok; sahte bir prefs anahtarı yazmıyoruz.
+            ui.html('<div class="nx-settings-note"><b>Efekt &amp; vektör temizliği</b><br>Güvenli ASS sanitizasyonu varsayılan işleyiştedir; bu sürümde ayrı aç/kapat tercihi tanımlı değil.</div>')
+            for key, label, hint in (
+                ("use_song_lyrics_pass", "Şarkı sözü geçişi", "Şarkı satırları için ayrı şiirsel çeviri geçişini kullanır."),
+                ("translate_song_lyrics", "Şarkı sözlerini çevir", "Şarkı sözü satırlarının hedef dile çevrilmesine izin verir."),
+                ("protect_positioning", "ASS konumlarını koru", "\\pos/\\move gibi ASS yerleşim denetimlerini korur."),
+                ("collapse_animation_frames", "Animasyon karelerini birleştir", "Ardışık eş animasyon karelerini tek çeviri adayı yapar."),
+                ("romaji_block", "Romaji satırlarını atla", "Romaji/hece satırlarının normal diyalog gibi çevrilmesini önler."),
+                ("use_style_suffix_detection", "Stil suffix algılama", "EN/JP/KARA stil etiketlerini içerik sınıflandırmasında kullanır."),
+            ):
+                _settings_toggle(key, label, hint, prefs.get(key, True), prefs)
+            _settings_toggle("force_no_style", "Stil ipuçlarını yok say", "Stil yerine yalnızca satır içeriğini değerlendirir.", prefs.get("force_no_style", False), prefs)
 
-                    # max_line_length
-                    with ui.element("div").style("display:flex;flex-direction:column;gap:4px;min-width:180px"):
-                        with ui.element("div").style("display:flex;justify-content:space-between;margin-bottom:2px"):
-                            ui.html(f'<span style="font-size:10px;font-weight:700;color:{C["GREEN"]}">📏 MAX SATIR UZUNLUĞU</span>')
-                            mll_lbl = ui.label(str(_adv.get("max_line_length", 65))).style(f"font-size:12px;font-weight:800;color:{C['GREEN']}")
-                        mll_sl = ui.slider(min=40, max=150, step=5, value=_adv.get("max_line_length", 65)).style("width:180px")
-                        def on_mll(e):
-                            from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
-                            v = int(e.args); mll_lbl.set_text(str(v))
-                            p = _l(); p["max_line_length"] = v; _s(p)
-                        mll_sl.on("update:model-value", on_mll)
+        # 3 — Terim tabanı, wiki ve bölüm bağlamı
+        with ui.element("section").classes("card nx-pref-card"):
+            section_title("3", "Sözlük, Wiki &amp; Bölüm Bağlamı", "Medya türü ve tutarlı adlandırma")
+            content_type = ui.select(
+                options={"auto": "Otomatik", "anime": "Anime", "series": "Dizi", "movie": "Film"},
+                value=prefs.get("content_type", "auto"), label="İçerik türü",
+            ).props("outlined dense").classes("nx-pref-input")
+            content_type.on_value_change(lambda event: persist_pref("content_type", event.value))
+            for key, label, hint in (
+                ("content_detect", "İçerik türünü algıla", "Dosya ve medya bağlamından tür tespiti yapar."),
+                ("use_fandom_glossary", "Wiki/Fandom sözlüğü", "Wiki kaynaklı karakter ve terim eşleştirmelerini kullanır."),
+                ("use_episode_context", "Bölüm bağlamı", "Bölümler arasında onaylı terminoloji bağlamını taşır."),
+                ("hentai_glossary", "Yetişkin içerik sözlüğü", "Yetişkin içerik terim tabanını etkinleştirir."),
+            ):
+                _settings_toggle(key, label, hint, prefs.get(key, False), prefs)
 
-                # API Endpoint
-                with ui.element("div").style("margin-bottom:12px"):
-                    ui.html(f'<div style="font-size:10px;font-weight:700;color:{C["PURPLE"]};margin-bottom:6px">🌐 API ENDPOINT</div>')
-                    api_inp = ui.input(
-                        placeholder="https://openrouter.ai/api/v1  (boş = varsayılan OpenRouter)",
-                        value=tcfg.get("api_url", "")   # FIX1: tek mağaza = translator_config.api_url
-                    ).style(
-                        f"width:100%;background:{C['PANEL']};border:1px solid {C['BORDER']};"
-                        "border-radius:9px;padding:8px 12px;color:#e2e8f0;"
-                        "font-family:Consolas,monospace;font-size:11px"
-                    )
-                    def on_api_endpoint(e):
-                        from pages.helpers import get_prefs as _l
-                        v = (e.value or api_inp.value or "").strip()
-                        tcfg["api_url"] = v          # FIX1: load_config bunu apply eder (AG hariç)
-                        save_trans_cfg(tcfg)
-                        p = _l(); p.pop("api_endpoint", None)   # ölü anahtarı temizle
-                        save_prefs(p)
-                    api_inp.on("change", on_api_endpoint)
+        # 4 — Hız, batch, arayüz ve kalite
+        with ui.element("section").classes("card nx-pref-card nx-pref-card-wide"):
+            section_title("4", "Hız, Batch, Arayüz &amp; Kalite/Rapor", "İstek temposu, güvenlik, çıktı ve görünüm")
+            with ui.element("div").classes("nx-pref-numbers"):
+                pref_number("Byte batch sınırı", "max_byte_batch", 1500, minimum=500, maximum=6000, step=500,
+                            hint="Daha büyük değer daha dolu AI paketleri oluşturur.")
+                pref_number("Batch arası gecikme (sn)", "batch_delay_seconds", 3, minimum=0, maximum=15, step=0.5, integer=False)
+                pref_number("Dosyalar arası gecikme (sn)", "delay_sn", 0, minimum=0, maximum=120, step=1)
+                pref_number("Hesap istek limiti / dk", "account_rpm_limit", 20, minimum=1, maximum=200, step=1)
+                pref_number("Maksimum tekrar", "max_retries", 6, minimum=1, maximum=15, step=1)
+                pref_number("Diyalog batch satır sayısı", "batch_size", 10, minimum=1, maximum=100, step=1)
+                pref_number("Maksimum satır uzunluğu", "max_line_length", 65, minimum=40, maximum=150, step=5)
+                pref_number("Özel yazı boyutu", "custom_font_size", 80, minimum=40, maximum=200, step=5)
+            delay_between_calls = ui.number(value=tcfg.get("delay_between_calls", 0), min=0, max=60, step=0.5).props("outlined dense").classes("nx-pref-input")
+            ui.label("API çağrıları arası gecikme (saniye)").classes("nx-pref-hint")
+            def save_api_delay(event):
+                raw = event.value if getattr(event, "value", None) is not None else delay_between_calls.value
+                try:
+                    cfg = load_trans_cfg()
+                    cfg["delay_between_calls"] = float(raw or 0)
+                    save_trans_cfg(cfg)
+                except (TypeError, ValueError):
+                    return
+            delay_between_calls.on("change", save_api_delay)
+            ui.label("Yazı boyutu davranışı").classes("nx-pref-label")
+            font_mode = ui.select(
+                options=["preserve", "normalize", "custom"],
+                value=prefs.get("font_size_mode", "preserve"),
+            ).props("outlined dense").classes("nx-pref-input")
+            font_mode.on_value_change(lambda event: persist_pref("font_size_mode", event.value))
+            for key, label, hint, default in (
+                ("qa_rescue_pass", "QA kurtarma", "Son QA taramasında güvenli, eksik çevirileri kurtarır.", True),
+                ("qa_rescue_signs", "İşaret satırlarını kurtar", "QA kurtarmasının güvenli işaret satırlarında çalışmasına izin verir.", True),
+                ("rescue_pass", "Satır-içi kurtarma", "Başarısız kalan uygun satırlar için kurtarma geçişi yapar.", True),
+                ("generate_html_report", "HTML kalite raporu", "Çeviri tamamlanınca kalite raporu üretir.", True),
+                ("validate_cps_cpl", "CPS/CPL doğrulaması", "Okuma hızı ve satır uzunluğunu doğrular.", True),
+                ("check_timing_overlaps", "Zamanlama çakışmalarını denetle", "Üst üste binen altyazı zamanlarını raporlar.", True),
+                ("write_language_header", "ASS dil başlığı yaz", "Çıktı dosyasına hedef dil bilgisini ekler.", True),
+                ("fail_safe_translation", "Fail-safe yayın koruması", "Hiç satır çevrilemezse mevcut çıktının üzerine yazmayı engeller.", False),
+                ("cps_shorten", "CPS kısaltma", "Aşırı hızlı okunacak satırları kısaltma adayı yapar.", False),
+                ("clean_sub", "Altyazı temizliği", "Çeviri öncesi etkinleştirilmiş altyazı temizleme adımlarını çalıştırır.", True),
+            ):
+                _settings_toggle(key, label, hint, prefs.get(key, default), prefs)
 
-                # Kalite kontrol togglelar
-                ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1px;color:{C["MUTED"]};margin-bottom:8px">✅ KALİTE KONTROLLERİ</div>')
-                _qa_items = [
-                    ("write_language_header",    "📝 Dil Başlığı (ASS)",    True),
-                    ("check_timing_overlaps",    "⏱ Zamanlama Kontrolü",    True),
-                    ("validate_cps_cpl",         "📊 CPS/CPL Doğrulama",    True),
-                    ("collapse_animation_frames","🎬 Animasyon Birleştir",  True),
-                ]
-                _act2 = "display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;cursor:pointer;transition:all 0.2s;font-size:11px;font-weight:600;background:color-mix(in srgb,var(--accent1) 20%,transparent);border:1px solid color-mix(in srgb,var(--accent1) 55%,transparent);color:var(--accent1)"
-                _ina2 = f"display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;cursor:pointer;transition:all 0.2s;font-size:11px;font-weight:600;background:{C['PANEL']};border:1px solid {C['BORDER']};color:{C['MUTED']}"
-                with ui.element("div").style("display:flex;flex-wrap:wrap;gap:8px"):
-                    for _qk, _ql, _qd in _qa_items:
-                        _qv = [_adv.get(_qk, _qd)]
-                        def _make_qa(k, v, lbl, a=_act2, i=_ina2):
-                            _c_mu = C["MUTED"]
-                            _da = '<span style="width:6px;height:6px;border-radius:50%;background:var(--accent1);flex-shrink:0"></span>'
-                            _di = f'<span style="width:6px;height:6px;border-radius:50%;background:{_c_mu};flex-shrink:0"></span>'
-                            _c = ui.html(f'<div style="{a if v[0] else i}">{_da if v[0] else _di}{lbl}</div>')
-                            def _tog(c=_c, k=k, v=v, a=a, i=i, da=_da, di=_di, l=lbl):
-                                from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
-                                v[0] = not v[0]; p = _l(); p[k] = v[0]; _s(p)
-                                c.set_content(f'<div style="{a if v[0] else i}">{da if v[0] else di}{l}</div>')
-                            _c.on("click", _tog)
-                        _make_qa(_qk, _qv, _ql)
+            ui.label("Arayüz tercihleri").classes("nx-pref-label")
+            ui_sound = ui.switch("Bildirim sesleri", value=prefs.get("ui_sound", True))
+            ui_sound.on_value_change(lambda event: _save_ui_sound(event.value))
+            try:
+                import sys as _sys
+                _app_mod = _sys.modules.get("ng_app")
+                _theme_defs = getattr(_app_mod, "THEME_DEFS", {})
+            except Exception:
+                _app_mod, _theme_defs = None, {}
+            if not _theme_defs:
+                _theme_defs = {"nexus": {"name": "Nexus"}, "sakura": {"name": "Sakura"},
+                               "cyber": {"name": "Cyber"}, "midnight": {"name": "Midnight"},
+                               "ember": {"name": "Ember"}, "arctic": {"name": "Arctic"},
+                               "neontokyo": {"name": "Neon Tokyo"}, "goldrush": {"name": "Gold Rush"},
+                               "bloodmoon": {"name": "Blood Moon"}}
+            theme_select = ui.select(
+                options={key: value["name"] for key, value in _theme_defs.items()},
+                value=prefs.get("ui_theme", "nexus"), label="Renk teması",
+            ).props("outlined dense").classes("nx-pref-input")
+            def save_theme(event):
+                theme_id = event.value
+                if not theme_id:
+                    return
+                persist_pref("ui_theme", theme_id)
+                if _app_mod and hasattr(_app_mod, "apply_theme_js"):
+                    _app_mod._theme["current"] = theme_id
+                    ui.run_javascript(_app_mod.apply_theme_js(theme_id))
+                    if getattr(_app_mod, "_sidebar", None) is not None:
+                        _app_mod._sidebar.refresh()
+            theme_select.on_value_change(save_theme)
 
-            # Çeviri toggleları
-            with ui.element("div").classes("card"):
-                ui.html('<div class="card-title">ÇEVİRİ AYARLARI</div>')
-                toggles_left = [
-                    ("use_fandom_glossary",   "Fandom Sözlük",       "Wiki'den çekilen terimleri kullan"),
-                    ("generate_html_report",  "HTML Rapor",          "Çeviri sonrası kalite raporu üret"),
-                    ("use_episode_context",   "Bölüm Bağlamı",       "Bölümler arası terminoloji tutarlılığı"),
-                    ("force_translate",       "Zorla Çevir",         "Cache'i yoksay, her seferinde çevir"),
-                    ("natural_dialogue",      "Doğal Diyalog",       "Daha akıcı Türkçe çeviri"),
-                    ("only_english",          "Sadece İngilizce",    "Yalnızca İngilizce satırları çevir"),
-                    ("nsfw_mode",             "NSFW Modu",           "Sansürsüz & jargon çevirisi"),
-                    ("protect_positioning",   "Konum Koruması",      "ASS positioning tag'larını koru"),
-                    ("clean_complex_effects", "Efekt & Vektör Temizliği", "Karmaşık ASS efekt katmanlarını ve çevrilemeyen vektörleri temizle"),
-                    ("use_song_lyrics_pass",  "Şarkı Sözü Çevirisi", "OP/ED/Insert şarkı sözlerini ayrı lirik geçişte çevir"),
-                ]
-                saved_toggles_left = {}
-                for key, label, hint in toggles_left:
-                    v = prefs.get(key, False)
-                    saved_toggles_left[key] = _settings_toggle(key, label, hint, v, prefs)
-
-            # Algılama motoru toggleları
-            with ui.element("div").classes("card"):
-                ui.html(f'<div class="card-title" style="color:{C["YELLOW"]}">🎛 ALGILAMA MOTORU</div>')
-
-                # ── İçerik Türü Seçimi ──────────────────────────────────────────
-                # Bu seçim: hangi API'ların sorgulanacağını ve hangi offline DB'lerin
-                # indirileceğini belirler (anime→AniDB+manami, film→TMDB Film, dizi→TVMaze)
-                with ui.element("div").style(
-                    f"border-radius:10px;padding:12px 14px;margin-bottom:12px;"
-                    f"background:color-mix(in srgb,{C['YELLOW']} 8%,transparent);"
-                    f"border:1px solid color-mix(in srgb,{C['YELLOW']} 30%,transparent)"
-                ):
-                    ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.5px;color:{C["YELLOW"]};margin-bottom:8px">🎌 İÇERİK TÜRÜ</div>')
-                    _ct_opts = {
-                        "auto":   "🤖 Otomatik (Önerilen)",
-                        "anime":  "🎌 Anime",
-                        "series": "📺 Batı Dizisi",
-                        "movie":  "🎬 Film",
-                    }
-                    _cur_ct = prefs.get("content_type", "auto")
-                    with ui.element("div").style("display:flex;gap:8px;flex-wrap:wrap"):
-                        _ct_btns = {}
-                        _act_ct  = f"padding:6px 14px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:none;background:color-mix(in srgb,{C['YELLOW']} 80%,transparent);color:#000"
-                        _ina_ct  = f"padding:6px 14px;border-radius:99px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid {C['BORDER']};background:{C['PANEL']};color:{C['MUTED']}"
-                        for _k, _lbl in _ct_opts.items():
-                            _b = ui.html(f'<span style="{_act_ct if _k == _cur_ct else _ina_ct}">{_lbl}</span>')
-                            _ct_btns[_k] = _b
-                        def _on_ct(k, btns=_ct_btns, a=_act_ct, i=_ina_ct):
-                            from ng_config import save_prefs as _sp; from pages.helpers import get_prefs as _lp
-                            p = _lp(); p["content_type"] = k; _sp(p)
-                            for _bk, _bv in btns.items():
-                                _bv.set_content(f'<span style="{a if _bk==k else i}">{_ct_opts[_bk]}</span>')
-                            ui.notify(f"İçerik türü: {_ct_opts[k]}", type="positive")
-                        for _k in _ct_opts:
-                            _ct_btns[_k].on("click", lambda e, k=_k: _on_ct(k))
-                    ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:6px">🤖 Otomatik: Dosya adından AI ile tespit edilir &nbsp;|&nbsp; Manuel: Elle zorla seçim</div>')
-                # ────────────────────────────────────────────────────────────────
-
-                det_toggles = [
-                    ("use_style_suffix_detection", "Stil Suffix Algılama", "EN/JP/KARA etiketlerine bak"),
-                    ("romaji_block",               "Romaji Bloğu",         "Japonca hece satırlarını atla"),
-                    ("use_song_lyrics_pass",        "Şarkı Sözü Geçişi",   "Ayrı şiirsel prompt kullan"),
-                    ("force_no_style",              "Stili Yoksay",         "Sadece içerik analizi kullan"),
-                    ("content_detect",              "İçerik Dedektörü",    "content_detector.py motorunu aktif et"),
-                    ("cps_shorten",                 "CPS Kısaltma",         "Hızlı satırları AI ile kısalt"),
-                ]
-                for key, label, hint in det_toggles:
-                    v = prefs.get(key, True)
-                    _settings_toggle(key, label, hint, v, prefs)
-                ui.label('Kayıpsız ASS/SSA çevirisinde zamanlı karaoke heceleri birleştirilmez; aynen korunur.').style(
-                    f'font-size:11px;color:{C["MUTED"]};margin-top:8px')
-
-        # ── Sağ Sütun ─────────────────────────────────────────
-        with ui.element("div").style("display:flex;flex-direction:column;gap:16px"):
-
-            # API Key yönetimi
-            with ui.element("div").classes("card"):
-                ui.html(f'<div class="card-title" style="color:{C["CYAN"]}">🔑 API KEY YÖNETİMİ</div>')
+            # Mevcut API endpoint, API anahtarı ve prompt işlevleri korunur.
+            with ui.expansion("API bağlantısı ve sistem promptu", icon="tune").classes("nx-settings-extra"):
+                ui.label("Özel API endpoint").classes("nx-pref-label")
+                api_inp = ui.input(
+                    placeholder="https://openrouter.ai/api/v1 (boş = varsayılan)",
+                    value=tcfg.get("api_url", ""),
+                ).props("outlined dense").classes("nx-pref-input")
+                def save_api_endpoint(event):
+                    cfg = load_trans_cfg()
+                    cfg["api_url"] = (event.value or api_inp.value or "").strip()
+                    save_trans_cfg(cfg)
+                    current = get_prefs()
+                    current.pop("api_endpoint", None)
+                    save_prefs(current)
+                api_inp.on("change", save_api_endpoint)
                 api_ok, api_ex = api_counts()
-                with ui.element("div").style("display:flex;gap:10px;margin-bottom:14px"):
-                    ui.html(f'<span class="chip chip-green">✅ {api_ok} Aktif</span>')
-                    ui.html(f'<span class="chip chip-red">❌ {api_ex} Tükenmiş</span>')
-
-                new_key = ui.input(placeholder="Yeni API anahtarı yapıştır...").style(
-                    f"width:100%;background:{C['PANEL']};color:{C['TEXT']};"
-                    f"border:1px solid {C['BORDER']};border-radius:9px;padding:8px 12px;margin-bottom:10px"
-                )
-                with ui.element("div").style("display:flex;gap:8px"):
+                ui.html(f'<div class="nx-inline-badges"><span class="chip chip-green">✅ {api_ok} Aktif</span><span class="chip chip-red">❌ {api_ex} Tükenmiş</span></div>')
+                new_key = ui.input(placeholder="Yeni API anahtarı ekle").props("outlined dense type=password").classes("nx-pref-input")
+                with ui.element("div").classes("nx-pref-actions"):
                     def add_key():
-                        k = new_key.value.strip()
-                        if not k: ui.notify("Anahtar boş!", type="warning"); return
-                        with open(API_FILE,"a",encoding="utf-8") as f:
-                            f.write(f"\n{k}")
+                        key = (new_key.value or "").strip()
+                        if not key:
+                            ui.notify("Anahtar boş.", type="warning")
+                            return
+                        with open(API_FILE, "a", encoding="utf-8") as key_file:
+                            key_file.write(f"\n{key}")
                         new_key.set_value("")
-                        ui.notify("Anahtar eklendi ✅", type="positive")
-
+                        ui.notify("API anahtarı eklendi.", type="positive")
                     def reset_exhausted():
                         try:
-                            ex = []
+                            exhausted = []
                             if os.path.exists(EX_FILE):
-                                with open(EX_FILE,"r",encoding="utf-8") as f:
-                                    ex = [l.strip() for l in f if l.strip()]
-                            if ex:
-                                with open(API_FILE,"a",encoding="utf-8") as f:
-                                    for k in ex: f.write(f"\n{k}")
-                                open(EX_FILE,"w").close()
-                                ui.notify(f"{len(ex)} anahtar geri yüklendi ✅", type="positive")
+                                with open(EX_FILE, "r", encoding="utf-8") as exhausted_file:
+                                    exhausted = [line.strip() for line in exhausted_file if line.strip()]
+                            if exhausted:
+                                with open(API_FILE, "a", encoding="utf-8") as key_file:
+                                    for key in exhausted:
+                                        key_file.write(f"\n{key}")
+                                with open(EX_FILE, "w", encoding="utf-8"):
+                                    pass
+                                ui.notify(f"{len(exhausted)} anahtar geri yüklendi.", type="positive")
                             else:
-                                ui.notify("Tükenmiş anahtar yok", type="info")
-                        except Exception as e:
-                            record("worker_error", level="WARNING", stage="ui", exc=e)
+                                ui.notify("Tükenmiş anahtar yok.", type="info")
+                        except Exception as error:
+                            record("worker_error", level="WARNING", stage="ui", exc=error)
                             ui.notify("Anahtar işlemi başarısız (ayrıntılar gizli).", type="negative")
-
-                    nbtn("➕ Ekle",                  click=add_key,         size="sm")
-                    nbtn("🔄 Tükenmişleri Sıfırla", click=reset_exhausted, size="sm", variant="ghost")
-
-            # Sistem prompt
-            with ui.element("div").classes("card"):
-                ui.html('<div class="card-title">💬 SİSTEM PROMPT</div>')
-                _tpl_now = _load_prompt_template()
+                    nbtn("➕ Ekle", click=add_key, size="sm")
+                    nbtn("🔄 Tükenmişleri sıfırla", click=reset_exhausted, size="sm", variant="ghost")
+                ui.label("Sistem promptu").classes("nx-pref-label")
+                prompt_now = _load_prompt_template()
                 prompt_ta = ui.textarea(
-                    value=(_tpl_now.get("system_prompt") or "").strip() or tcfg.get("system_prompt","")
-                ).style(
-                    f"width:100%;background:{C['PANEL']};color:{C['TEXT']};"
-                    f"border:1px solid {C['BORDER']};border-radius:9px;padding:10px 12px;"
-                    "font-size:12px;font-family:'JetBrains Mono',monospace;min-height:120px"
-                )
+                    value=(prompt_now.get("system_prompt") or "").strip() or tcfg.get("system_prompt", "")
+                ).props("outlined autogrow").classes("nx-pref-input")
 
-            # Çeviri parametreleri
-            with ui.element("div").classes("card"):
-                ui.html('<div class="card-title">🔧 ÇEVİRİ PARAMETRELERİ</div>')
-                with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:10px"):
-                    delay_inp  = _num_field("API Gecikmesi (sn)", tcfg.get("delay_between_calls",0))
-                    retries_inp= _num_field("Max Tekrar",         tcfg.get("max_retries",6))
-                    batch_inp  = _num_field("Batch Boyutu",       tcfg.get("batch_size",10))
-                    linelen_inp= _num_field("Max Satır Uzunluğu", prefs.get("max_line_length",65))
-
-            # Kaydet butonu
             def save_all():
-                from ng_config import save_prefs as _sp_sa; from pages.helpers import get_prefs as _lp_sa
-                _p = _lp_sa()  # taze oku — diğer widget'ların anlık kayıtlarıyla çakışma olmasın
-                # Pipeline ayarları
-                _fsm = fsm_sel.value
-                if _fsm:
-                    _p["font_size_mode"] = _fsm
-                if _fsm == "custom" and cfs_inp.value:
-                    try:
-                        _p["custom_font_size"] = int(cfs_inp.value)
-                    except Exception:
-                        pass
-                _p["max_line_length"] = int(linelen_inp.value or 65)
-                _api_ep = api_inp.value.strip()
-                tcfg["api_url"] = _api_ep            # FIX1: tek mağaza
-                if "api_endpoint" in _p:
-                    del _p["api_endpoint"]
-                _sp_sa(_p)
-                # Çeviri cfg
-                tcfg["delay_between_calls"] = float(delay_inp.value or 0)
-                tcfg["max_retries"]         = int(retries_inp.value or 6)
-                tcfg["batch_size"]          = int(batch_inp.value or 10)
-                # FIX3: canlı kaynak prompt_template.json — loader onu tcfg'nin üzerine yazar
+                current = get_prefs()
+                current["font_size_mode"] = font_mode.value or "preserve"
+                current["custom_font_size"] = int(current.get("custom_font_size", 80) or 80)
+                save_prefs(current)
+                cfg = load_trans_cfg()
+                cfg["api_url"] = (api_inp.value or "").strip()
+                cfg["delay_between_calls"] = float(delay_between_calls.value or 0)
+                cfg["max_retries"] = int(current.get("max_retries", 6) or 6)
+                cfg["batch_size"] = int(current.get("batch_size", 10) or 10)
+                cfg["system_prompt"] = prompt_ta.value or ""
+                save_trans_cfg(cfg)
                 try:
-                    _tp = _prompt_template_path()
-                    try:
-                        with open(_tp, "r", encoding="utf-8") as f:
-                            _tdata = json.load(f)
-                        if not isinstance(_tdata, dict):
-                            _tdata = {}
-                    except Exception:
-                        _tdata = {"_comment": "Otomatik oluşturuldu (settings.py)"}
-                    _tdata["system_prompt"] = prompt_ta.value
-                    with open(_tp, "w", encoding="utf-8") as f:
-                        json.dump(_tdata, f, ensure_ascii=False, indent=2)
+                    with open(_prompt_template_path(), "r", encoding="utf-8") as prompt_file:
+                        prompt_data = json.load(prompt_file)
+                    if not isinstance(prompt_data, dict):
+                        prompt_data = {}
                 except Exception:
-                    pass
-                tcfg["system_prompt"]       = prompt_ta.value   # fallback (template yoksa)
-                save_trans_cfg(tcfg)
+                    prompt_data = {"_comment": "Otomatik oluşturuldu (settings.py)"}
+                prompt_data["system_prompt"] = prompt_ta.value or ""
+                try:
+                    with open(_prompt_template_path(), "w", encoding="utf-8") as prompt_file:
+                        json.dump(prompt_data, prompt_file, ensure_ascii=False, indent=2)
+                except Exception as error:
+                    record("worker_error", level="WARNING", stage="ui", exc=error)
                 ui.notify("Ayarlar kaydedildi ✅", type="positive")
                 try:
                     ui.run_javascript("if(window.NexusSound) NexusSound.save();")
                 except Exception:
                     pass
+            nbtn("💾 Tüm Ayarları Kaydet", click=save_all, size="lg", full=True)
 
-            nbtn("💾  Tüm Ayarları Kaydet", click=save_all, size="lg", full=True)
+
+def _save_ui_sound(value):
+    prefs = get_prefs()
+    prefs["ui_sound"] = bool(value)
+    save_prefs(prefs)
+    try:
+        import sys as _sys
+        app_module = _sys.modules.get("ng_app")
+        if app_module is not None:
+            app_module._sound["on"] = bool(value)
+        ui.run_javascript("if(window.NexusSound) NexusSound.toggle();")
+        if app_module is not None and getattr(app_module, "_sidebar", None) is not None:
+            app_module._sidebar.refresh()
+    except Exception:
+        pass
 
 
 # ── Prompt template (FIX3: canlı kaynak) ──────────────────────────────────────

@@ -262,21 +262,31 @@ THEME_DEFS = {
     "bloodmoon": {"icon":"🌑","name":"Blood Moon", "sub":"Gothic · Kızıl & Karanlık", "g1":"#dc143c","g2":"#8b0000","g3":"#1a0005","badge":"rgba(220,20,60,0.35)",  "border":"#dc143c"},
 }
 
-NAV = [
-    ("dashboard",     "🏠", "Dashboard"),
-    ("translate",     "🔄", "Translate"),
-    ("glossary",      "📚", "Glossary"),
-    ("accounts",      "👥", "Hesaplar"),
-    ("datasources",   "🌐", "Veri Kaynakları"),
-    ("reports",       "📄", "Raporlar & QA"),
-    ("apikeys",       "🔑", "API Anahtarları"),
-    ("theme",         "🎨", "Tema & Ses"),
-    ("settings",      "⚙️", "Settings"),
-    ("notifications", "🔔", "Bildirimler"),
-    ("diagnostics",   "🩺", "Tanılama Günlüğü"),
-    ("subtitle_syntax", "🛡️", "Altyazı Kodları"),
-    ("about",         "ℹ️", "Uygulama Hakkında"),
-]
+NAV_GROUPS = (
+    ("ÇEVİRİ", (
+        ("dashboard", "🏠", "Dashboard"),
+        ("translate", "🔄", "Çeviri"),
+    )),
+    ("BİLGİ & KALİTE", (
+        ("glossary", "📚", "Sözlük"),
+        ("reports", "📄", "Raporlar & Günlükler"),
+        ("subtitle_syntax", "🛡️", "Altyazı Kodları"),
+    )),
+    ("BAĞLANTILAR", (
+        ("apikeys", "🔑", "API / Proxy"),
+        ("accounts", "👥", "Hesaplar"),
+        ("datasources", "🌐", "Veri Kaynakları"),
+    )),
+    ("SİSTEM", (
+        ("settings", "⚙️", "Ayarlar"),
+        ("notifications", "🔔", "Bildirimler"),
+        ("diagnostics", "🩺", "Tanılama"),
+        ("theme", "🎨", "Tema & Ses"),
+        ("about", "ℹ️", "Hakkında"),
+    )),
+)
+# Retained as a flat route list for integrations and route-contract tests.
+NAV = [item for _group, items in NAV_GROUPS for item in items]
 
 PAGE_BUILDERS = {
     "dashboard":     build_dashboard,
@@ -863,34 +873,35 @@ def _sidebar():
 
         # ── Navigasyon ──
         with ui.element("div").classes("nav-section"):
-            ui.html('<div class="nav-section-label">NAV&#304;GASYON</div>')
-            for key, icon, name in NAV:
-                is_active = (key == cur)
-                extra = ""
-                if key == "glossary" and len(g):
-                    extra = f'<span class="nav-pill">{len(g)}</span>'
-                def on_nav(k=key):
-                    old = _page["key"]
-                    _page["key"] = k
-                    # Sidebar refresh YOK — sadece JS ile aktif class guncelle
-                    ui.run_javascript(
-                        "document.querySelectorAll('.nav-btn').forEach(function(b){ b.classList.remove('active'); });"
-                        f"var _nb=document.getElementById('nav-btn-{k}'); if(_nb) _nb.classList.add('active');"
-                    )
-                    # Glossary dışına geçince A-Z strip'i gizle
-                    if k != "glossary":
-                        ui.run_javascript("if(window.nxClearAlphaNav) nxClearAlphaNav();")
-                    _content.refresh()
-                    if k != old:
-                        _play("pageTransition")
-                btn = ui.element("button").classes(
-                    f"nav-btn {'active' if is_active else ''}"
-                ).props(f'id="nav-btn-{key}"').on("click", on_nav)
-                with btn:
-                    ui.html(f'<span class="nav-icon">{icon}</span>')
-                    ui.html(f'<span class="nx-nav-text" style="flex:1">{name}</span>')
-                    if extra:
-                        ui.html(extra)
+            for group_label, group_items in NAV_GROUPS:
+                ui.html(f'<div class="nav-group-title">{group_label}</div>')
+                for key, icon, name in group_items:
+                    is_active = (key == cur)
+                    extra = ""
+                    if key == "glossary" and len(g):
+                        extra = f'<span class="nav-pill">{len(g)}</span>'
+                    def on_nav(k=key):
+                        old = _page["key"]
+                        _page["key"] = k
+                        # Sidebar refresh YOK — sadece JS ile aktif class guncelle
+                        ui.run_javascript(
+                            "document.querySelectorAll('.nav-btn').forEach(function(b){ b.classList.remove('active'); });"
+                            f"var _nb=document.getElementById('nav-btn-{k}'); if(_nb) _nb.classList.add('active');"
+                        )
+                        # Glossary dışına geçince A-Z strip'i gizle
+                        if k != "glossary":
+                            ui.run_javascript("if(window.nxClearAlphaNav) nxClearAlphaNav();")
+                        _content.refresh()
+                        if k != old:
+                            _play("pageTransition")
+                    btn = ui.element("button").classes(
+                        f"nav-btn {'active' if is_active else ''}"
+                    ).props(f'id="nav-btn-{key}"').on("click", on_nav)
+                    with btn:
+                        ui.html(f'<span class="nav-icon">{icon}</span>')
+                        ui.html(f'<span class="nx-nav-text" style="flex:1">{name}</span>')
+                        if extra:
+                            ui.html(extra)
 
         # Kücük sabit bosluk
         ui.element("div").style("min-height:10px;max-height:10px")
