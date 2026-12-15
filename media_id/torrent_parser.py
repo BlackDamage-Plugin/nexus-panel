@@ -134,7 +134,7 @@ KNOWN_FANSUB_GROUPS = frozenset({
     "hkg x2", "dmhy", "reinforce", "moozzi2", "vcb s", "airota",
 })
 KNOWN_SCENE_GROUPS = frozenset({
-    "epsilon", "megusta", "wdym", "ntb", "rarbg", "yts", "sparks", "wiki", "group",
+    "epsilon", "megusta", "wdym", "ntb", "rarbg", "yts", "yts am", "yts lt", "sparks", "wiki", "group",
 })
 GENERIC_FOLDER_NAMES = frozenset({
     "downloads", "download", "indirilenler", "desktop", "masaüstü", "masaustu", "videos",
@@ -374,6 +374,10 @@ def _bracket_kind(content: str) -> str:
         return "empty"
     if re.fullmatch(r"[A-Fa-f0-9]{8}", content):
         return "hash"
+    if re.fullmatch(r"\d{5,}", content):
+        return "technical"  # Long numeric bracket IDs are release residue, not episodes.
+    if _norm(content) in KNOWN_FANSUB_GROUPS | KNOWN_SCENE_GROUPS:
+        return "group"
     if _metadata_tokens(content)[2]:
         return "technical"
     if _BRACKET_EPISODE.fullmatch(content):
@@ -449,6 +453,19 @@ def _bracket_pass(stem: str) -> tuple[str, list[str], list[str], list[str], list
         if (first_title and not preceding_title and (len(matches) > 1 or not _outside_title(stem[match.end():]))
                 and not _metadata_tokens(content)[0]):
             text = text[:match.start()] + " " + text[match.start() + 1:match.end() - 1] + " " + text[match.end():]
+    # A malformed final bracket is common in scraped subtitle/torrent names:
+    # e.g. "Title_[en" or "Title_[YTS.AM". Only discard the suffix when it
+    # looks like a release/language atom; an unfinished title phrase is kept.
+    dangling = re.search(r"\[([^\[\]]*)$", stem)
+    if dangling:
+        residue = dangling.group(1).strip().casefold().replace("_", " ").replace(".", " ")
+        atoms = residue.split()
+        language_prefixes = {code[:2] for code in _LANGUAGE_CODES if len(code) >= 2}
+        is_language_fragment = bool(atoms) and len(atoms[0]) <= 4 and (atoms[0] in language_prefixes or atoms[0] == "ic")
+        is_group_fragment = bool(atoms) and any(group.replace(" ", "").startswith(atoms[0]) for group in KNOWN_FANSUB_GROUPS | KNOWN_SCENE_GROUPS)
+        is_release_fragment = bool(re.fullmatch(r"(?:[0-9a-f]{4,}|1080p?|720p?|2160p?|hevc|x26[45]|bdrip|web[- ]?dl)", residue))
+        if is_language_fragment or is_group_fragment or is_release_fragment:
+            text = _mask(text, dangling.start(), len(text))
     return text, groups, release, aliases, languages
 
 

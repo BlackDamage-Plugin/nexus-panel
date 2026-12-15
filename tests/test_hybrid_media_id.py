@@ -188,6 +188,31 @@ class ParserMatrixTests(unittest.TestCase):
         search.assert_not_called()
         fake_ai.assert_not_called()
 
+    def test_1m_audit_bracket_residue_and_complete_fansub_titles(self):
+        cases = [
+            ("Gandhi_2000_[54829]_x264.mkv", "Gandhi"),
+            ("The.Matrix_[12345].mkv", "The Matrix"),
+            ("A.Movie_[987654].mkv", "A Movie"),
+            ("Series.Name_[54829]_1080p.mkv", "Series Name"),
+            ("Title_[en.mkv", "Title"),
+            ("Title_[tr.mkv", "Title"),
+            ("Title_[sc.mkv", "Title"),
+            ("Title_[ic.mkv", "Title"),
+            ("Title_[en_forced.mkv", "Title"),
+            ("Title_[sc_jpn.mkv", "Title"),
+            ("Title_[YTS.AM.mkv", "Title"),
+            ("Title_[SubsPlease.mkv", "Title"),
+            ("Title_[YTS.AM].mkv", "Title"),
+            ("Title_[SubsPlease].mkv", "Title"),
+            ("Title_[E9D36F13].mkv", "Title"),
+            ("[FLsnow][Kujira_no_Kora_wa_Sajou_ni_Utau][01].ass", "Kujira no Kora wa Sajou ni Utau"),
+            ("Title_[01].ass", "Title"),
+            ("Title_[Ice].mkv", "Title [Ice]"),
+        ]
+        for raw, expected_title in cases:
+            with self.subTest(raw=raw):
+                self.assertEqual(parser.parse_media_query(raw).clean_title, expected_title)
+
     def test_multiple_language_and_group_suffixes_and_title_fragments(self):
         for suffix in ("sc", "tc", "cht", "chs", "sc&ja", "ger", "es", "sq", "caso", "caso.sc", "sc&ja.ger"):
             with self.subTest(suffix=suffix):
