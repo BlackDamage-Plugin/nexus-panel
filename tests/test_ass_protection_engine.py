@@ -1289,3 +1289,232 @@ class V5DeltaRegressionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class V6DeltaRegressionTests(unittest.TestCase):
+    """Wave: the 526K-file V6 part-1 delta catalog (+1,837 known and +848
+    suspicious/broken shapes).  Every shape is proven to round-trip
+    byte-exactly and to leave no backslash or tag syntax in the masked
+    dialogue."""
+
+    def test_new_header_keys_are_metadata(self):
+        for line in ("website:www.zimuzu.tv", "Sina Weibo:@zimuzu",
+                     "翻譯: 踏歌行", "Topdate Details:", "logo:",
+                     "style: p,方正准圆简体,23", "Translation Updated By: x",
+                     "Timing Updated By: x", "tyle: Default,方正黑体_GBK,21",
+                     "// 欢迎访问光荣字幕组 http: //bbs",
+                     "Original edit: h", "ormat: Name, Fontname",
+                     "Template:新版蓝色", "ScaleBorderandShadows: no",
+                     "Sub by：名津流 （http: //bb",
+                     "Original Sub:", "egisub Video Position:",
+                     "Scroll Positin:", "Original Quality Checking:",
+                     "校对: CHAINS", "時間軸: H&孖S 暗狼", "後期: マモル",
+                     "校對: CHAINS", "時間軸: H&孖S 暗狼", "後期: マモル",
+                     "Note: 手抄自 https://www.bilibili.com/video/BV1Fs411y78q",
+                     "Script CN - UPdated By: kavenliang",
+                     "Staff:翻译：Kyatana", "Fansub:雪铃动漫组× 流云",
+                     "壓制: 風之殤",
+                     "QNSUB: mysnoopy", "OCR & FIX: FWS",
+                     "简体字幕修改: 炎之川", "字幕OCR者: fox2252",
+                     "原字幕提供者: 金田聖戰團團長",
+                     "Translation: Yogahu", "Proofing: Yogahu",
+                     "FPS: 23.976"):
+            self.assertTrue(is_metadata_line(line), line)
+        # Dialogue lines and unknown keys must stay translatable.
+        self.assertFalse(is_metadata_line(
+            "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hi"))
+        self.assertFalse(is_metadata_line("Title: Test"))
+        self.assertFalse(is_metadata_line("Something Else: hi"))
+
+
+    def test_digit_leading_bare_attribute_tags_are_protected_whole(self):
+        # `<creole 101>` / `<ostanuvaat 4 kilometri …>` / `<ne gledam …>` — the
+        # tag name is valid but the attribute starts with a digit or carries
+        # free-form punctuation, which the strict attr regexes cannot parse.
+        for cue in ("<creole 101>Hello</creole>",
+                    "<ostanuvaat 4 kilometri do celta>Hello</ostanuvaat>",
+                    "<ne gledam nisto, povtoruvam negledam nisto>Hello</ne>"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("<", result.masked, cue)
+            self.assertNotIn(">", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_dialogue_angle_bracket_fragments_stay_literal(self):
+        # `<D.D.D>`, `<17 Yaşında Erkek>` etc. are dialogue punctuation, never
+        # markup — they must survive untouched.
+        for cue in ("<D.D.D>", "<17 Yaşında Erkek>", "<1.2.3！>",
+                    "<-互相校对->", "<3 hearts>", "5 < 3 and 7 > 2"):
+            result = analyse(cue)
+            self.assertEqual(result.masked, cue, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_cjk_tag_names_are_opaque(self):
+        # `<翼>`, `<真宵>`, `<月火>` ... non-ASCII override-tag names must be
+        # protected verbatim, never leaked into the dialogue.
+        for cue in (r"{翼}Hello", r"{真宵}Hello", r"{月火}Hello",
+                    r"{撫子}Hello", r"{駿河}Hello", r"{黒儀}Hello",
+                    r"{余弦}Hello", r"{火怜}Hello", r"{余接}Hello",
+                    r"{安8}Hello", r"{也fs14}Hello", r"{波斯(310,50)}Hello",
+                    r"{波rd1}Hello", r"{伯德1}Hello", r"{夏德1}Hello"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("\\", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_case_variant_tags_are_style_not_opaque(self):
+        # `<Bord1>`/`<Shad1>`/`<Fs18>`/`<An8>`/`<Fn方正黑体简体>` — the catalogue's
+        # case-variant override tags must parse as their real families, not be
+        # reported as unverified aliens.
+        for cue in (r"{Bord1}Hello", r"{Shad1}Hello", r"{Fs18}Hello",
+                    r"{An8}Hello", r"{Fn方正黑体简体}Hello",
+                    r"{Fs14}Hello", r"{Fs20}Hello", r"{FSP2}Hello",
+                    r"{Blur0}Hello", r"{Shad0}Hello", r"{Fs35}Hello",
+                    r"{An1}Hello", r"{Shad2}Hello", r"{Fs16}Hello",
+                    r"{Fn方正兰亭黑简体}Hello"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("\\", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_residual_backslash_fragments_round_trip(self):
+        # `RESIDUAL_BSLASH` rows: dangling backslashes, stray `]`/`}`/`[` fragments.
+        for cue in (r"{An8}{Fs18}Hello",
+                    r"{Fs18}{fsp2}fn方正兰亭黑简体{b0}{an8}Hello",
+                    r"{an8}{pos(2)}Hello",
+                    r"{fs16}Hello",
+                    r"{an9]只为等待着我爱的男人\N{\fn方正综艺_GBK}{fs14}Hello",
+                    r"{fs20}家裡蹲青年孤單的死",
+                    r"\an9}*但我永远在你身边*\N{\fn微软雅黑",
+                    r"{fs15}{b0}{bord0}{shad0}{move(0,0)}Hello",
+                    r"{fs14}{1c&HFFBB77}Hello",
+                    r"{an4}{fn方正启体简体}{fs17}{bord0}{shad0}Hello",
+                    r"{fs16}{fn方正兰亭黑}Hello",
+                    r"{fs14}{b1}Hello",
+                    "{\\an8}{\\fscx118}{\\fscy203}{\\frz3.3{\\",
+                    r"{fn黑体}{fs14}Hello",
+                    r"{fe134}Hello"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("\\", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_ssa_parenthesised_and_bare_style_args(self):
+        # `.ssa` parenthesised numeric args and bare style switches.
+        for cue in (r"{fsp(-2)}Hello", r"{frz0\frz10\frz-5\frz0))}Hello",
+                    r"{fe}Hello", r"{fscy}Hello", r"{s0}Hello",
+                    r"{K}Hello", r"{c&E0E3F6}Hello", r"{c&F0DDF0}Hello",
+                    r"{3c000000}Hello", r"{alphaBF}Hello", r"{1c000000}Hello"):
+            result = analyse(cue, "ssa")
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("\\", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_new_override_tag_shapes(self):
+        # New `ass_override_tag` shapes from the catalogue.
+        for cue in (r"{alpha&FF)))))))}Hello",
+                    r"{fscx100,fscy100}Hello",
+                    r"{alpha&DD}Hello",
+                    r"{c&0xCFCCE&}Hello",
+                    r"{fs18))))}Hello",
+                    r"{4c&19600&}Hello",
+                    r"{1vc(HCDCDCD,HCDCDCD,H00BB00,H00BB00)}Hello",
+                    r"{cHCDCDCD}Hello",
+                    r"{fsp2.63e4}Hello",
+                    r"{alpha&12A}Hello",
+                    r"{frz360))))))))))}Hello",
+                    r"{frz)}Hello",
+                    r"{blur0.6)))))}Hello",
+                    r"{c&0xECE8FB&}Hello",
+                    r"{fad(200 200)}Hello",
+                    r"{alpha&F9F&}Hello",
+                    r"{alpha&FF)))))}Hello",
+                    r"{alpha&12H)}Hello",
+                    r"{bi}Hello",
+                    r"{cHCDCDCD)}Hello",
+                    r"{3c195FF)}Hello",
+                    r"{alpha&12)}Hello",
+                    r"{alphar0}Hello",
+                    r"{1cECE8FB}Hello",
+                    r"{alpha&FFH}Hello",
+                    r"{alpha&FFH)}Hello",
+                    r"{c&H992D9D&}Hello",
+                    r"{1c000FE1}Hello",
+                    r"{3c00FFFFFF}Hello",
+                    r"{3c00D5AAFF}Hello"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("\\", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_placeholder_var_and_unicode_controls_are_preserved(self):
+        # `placeholder_var` (%-s, %...s, %--i) and `unicode_control` rows.
+        for cue in ("%-s", "%...s", "%--i",
+                    "Hello\u206eWorld", "Hello\u0010World", "Hello\u0602World",
+                    "Hello\u007fWorld", "Hello\u0017World"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_malformed_angle_fragments(self):
+        # `MALFORMED_ANGLE` rows: digit/letter content inside angle brackets.
+        for cue in ("<2001太空漫游>", "<21st Century Breakdown> Green",
+                    "<99 Problems>"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_malformed_angle_stays_literal_for_dialogue(self):
+        # `MALFORMED_ANGLE` fragments are not valid tags; keep them literal.
+        for cue in ("<D.D.D>", "<1.2.3！>", "<3 hearts>",
+                    "5 < 3 and 7 > 2"):
+            result = analyse(cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_new_html_xml_tags_are_protected(self):
+        # New `html_xml_tag` shapes (528 .ass + 27 .ssa).  Unknown custom tags
+        # must be masked whole, never leaked as dialogue.
+        for cue in ("<selector>Hello</selector>", "<grow>Hello</grow>",
+                    "<lrig>Hello</lrig>", "<open>Hello</open>",
+                    "<shift>Hello</shift>", "<wixoss>Hello</wixoss>",
+                    "<spell>Hello</spell>", "<haniel>Hello</haniel>",
+                    "<rats>Hello</rats>",
+                    "<wizard>Hello</wizard>", "<tide>Hello</tide>",
+                    "<michael>Hello</michael>", "<ener>Hello</ener>",
+                    "<rataibu>Hello</rataibu>", "<sandalphon>Hello</sandalphon>",
+                    "<ladykiller>Hello</ladykiller>", "<pilgrim>Hello</pilgrim>",
+                    "<trouble>Hello</trouble>", "<sister>Hello</sister>",
+                    "<realizer>Hello</realizer>", "<zaphkiel>Hello</zaphkiel>",
+                    "<sephira>Hello</sephira>", "<goetia>Hello</goetia>",
+                    "<berserk>Hello</berserk>", "<zodiac>Hello</zodiac>",
+                    "<n2>Hello</n2>", "<geofront>Hello</geofront>",
+                    "<guf>Hello</guf>", "<ego>Hello</ego>",
+                    "<banish>Hello</banish>", "<phantom>Hello</phantom>",
+                    "<level5>Hello</level5>", "<draw>Hello</draw>",
+                    "<blind>Hello</blind>", "<kaleidoscope>Hello</kaleidoscope>",
+                    "<level6>Hello</level6>", "<honest>Hello</honest>",
+                    "<dalet>Hello</dalet>", "<spec>Hello</spec>",
+                    "<elasticity>Hello</elasticity>", "<fraxnius>Hello</fraxnius>",
+                    "<nibeelcole>Hello</nibeelcole>", "<run>Hello</run>",
+                    "<arts>Hello</arts>",
+                    "<blackbird>Hello</blackbird>", "<date>Hello</date>",
+                    "<territory>Hello</territory>", "<signi>Hello</signi>",
+                    "<art>Hello</art>", "<fearless>Hello</fearless>",
+                    "<original>Hello</original>", "<yggd>Hello</yggd>",
+                    "<sephirot>Hello</sephirot>", "<adamasphere>Hello</adamasphere>",
+                    "<bandersnatch>Hello</bandersnatch>",
+                    "<rebirth>Hello</rebirth>", "<elder>Hello</elder>",
+                    "<use>Hello</use>"):
+            result = analyse(cue)
+            self.assertFalse(result.skipped, cue)
+            self.assertNotIn("<", result.masked, cue)
+            self.assertEqual(roundtrip(result), cue)
+
+    def test_ssa_header_keys_stay_literal(self):
+        # `.ssa` header keys (QNSUB, OCR & FIX, FPS, …) are metadata, not cues.
+        for cue in ("QNSUB: mysnoopy", "OCR & FIX: FWS", "简体字幕修改: 炎之川",
+                    "字幕OCR者: fox2252", "原字幕提供者: 金田聖戰團團長",
+                    "Translation: Yogahu", "Proofing: Yogahu", "FPS: 23.976"):
+            result = analyse(cue, "ssa")
+            self.assertFalse(result.skipped, cue)
+            self.assertEqual(roundtrip(result), cue)

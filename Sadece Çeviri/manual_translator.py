@@ -205,6 +205,7 @@ def load_prefs():
         'line_merge_mode': 'default',
         'natural_dialogue': True,
         'protect_positioning': True,
+        'clean_complex_effects': True,
         'font_size_mode': 'preserve',  # Lossless ASS/SSA publication requires this.
         'custom_font_size': 80,
         'simple_mode': True,

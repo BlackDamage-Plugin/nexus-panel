@@ -12,9 +12,9 @@ Problemden:
 Çözüm:
     1. ``prepare_whole_sentence`` — satırın BAŞINDAKİ genel stil bloğunu
        (``{\\pos\\fad\\an8...}``) ``leading_prefix`` olarak ayırır (AI'ya asla
-       gönderilmez); kalan tüm satır içi tag bloklarını ve ``\\N`` gibi baskı
-       karakterlerini kompakt ``⟪NX_0001⟫`` yer tutucularıyla maskeler. Maskeli
-       metin TEK BÜTÜN CÜMLE olarak AI'ya gider.
+       gönderilmez); kalan tüm dengeli/iç içe/fazla süslü parantez spans'lerini,
+       satır içi tag bloklarını ve ``\\N`` gibi baskı karakterlerini kompakt
+       ``⟪NX_0001⟫`` yer tutucularıyla maskeler. Ham ``{``/``}`` AI'ya sızmaz.
 
     2. ``restore_whole_sentence`` — çevrilmiş maskeli metinden tüm yer
        tutucuları orijinal ASS söz dizimiyle birebir geri oturtur. Eksik ya da
@@ -51,14 +51,15 @@ PLACEHOLDER_RE = re.compile(r"⟪NX_([0-9]{4,})⟫")
 #: Bozuk / bilinmeyen yer tutucu kalıntısı, tek taraflı ayraçlar dâhil.
 _GARBAGE_RE = re.compile(r"⟪[^⟫\r\n]{0,40}⟫|⟪NX_[0-9]{0,12}|(?<!\w)NX_[0-9]{1,12}|[⟪⟫]", re.I)
 
-#: Bir ASS tag bloğu {\\...} ya da tek başına baskı komutu \\N, \\n, \\h.
-_TOKEN_RE = re.compile(r"\{[^{}]*\}|\\[Nnh]")
+#: Tek başına baskı komutu \\N, \\n veya \\h. Süslü parantez blokları
+#: iç içe olabildiği için regex yerine aşağıdaki dengeli tarayıcıyla ayrılır.
+_BREAK_TOKEN_RE = re.compile(r"\\[Nnh]")
 
-#: Cümle başında (boşlukla) ilk tag bloğu.
+#: Cümle başında (boşlukla) ilk basit tag bloğu. İç içe yorumlar bu prefix'e
+#: alınmaz; gövde tarayıcısında tek opak token olarak korunur.
 _LEADING_BLOCK_RE = re.compile(r"\s*\{[^{}]*\}")
 
-#: Ham etiket sızıntısı: maskeleme sonrası metinde asla bulunmaması gerekenler.
-_RAW_TAG_RE = re.compile(r"\{[^{}]*\}|\\[Nnh]")
+#: Ham brace sızıntısı, _brace_token_spans ile; break komutları yukarıdaki regex ile bulunur.
 
 
 # ---------------------------------------------------------------------------
@@ -98,14 +99,72 @@ def _normalize_line(cue_text: str) -> str:
     return text
 
 
+def _brace_token_spans(text: str):
+    """Yield balanced, nested, or stray brace spans without normalizing bytes.
+
+    A matched outer pair owns all nested pairs as one indivisible token. An
+    unmatched opening brace consumes through end-of-line, while an unmatched
+    closing brace is its own token. This both hides literal braces from the
+    translator and makes exact restoration possible.
+    """
+    i = 0
+    while i < len(text):
+        if text[i] == "{":
+            start = i
+            depth = 0
+            while i < len(text):
+                if text[i] == "{":
+                    depth += 1
+                elif text[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        i += 1
+                        break
+                i += 1
+            yield start, i
+        elif text[i] == "}":
+            yield i, i + 1
+            i += 1
+        else:
+            i += 1
+
+
+def _iter_body_tokens(text: str):
+    """Yield each opaque brace construct and ASS hard-break token in order."""
+    i = 0
+    while i < len(text):
+        if text[i] in "{}":
+            start = i
+            if text[i] == "}":
+                i += 1
+            else:
+                depth = 0
+                while i < len(text):
+                    if text[i] == "{":
+                        depth += 1
+                    elif text[i] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            i += 1
+                            break
+                    i += 1
+            yield start, i, text[start:i]
+        elif text[i] == "\\" and i + 1 < len(text) and text[i + 1] in "Nnh":
+            yield i, i + 2, text[i:i + 2]
+            i += 2
+        else:
+            i += 1
+
+
 def prepare_whole_sentence(cue_text: str) -> PreparedSentence:
     """ASS satırını AI'ya gönderime hazırlar.
 
     * Baştaki genel stil bloğu ``{\\pos\\fad\\an8...}`` ``leading_prefix`` olarak
       ayrılır; AI'ya hiç gönderilmez.
-    * Kalan tüm ``{\\...}`` blokları ve ``\\N``/``\\n``/``\\h`` baskı komutları
-      cümle bölünmeden ``⟪NX_0001⟫``, ``⟪NX_0002⟫`` ... yer tutucularıyla
-      maskelenir; cümle TEK BÜTÜN string olarak kalır.
+    * Kalan tüm dengeli/iç içe/fazla ``{``/``}`` blokları ve
+      ``\\N``/``\\n``/``\\h`` baskı komutları cümle bölünmeden
+      ``⟪NX_0001⟫``, ``⟪NX_0002⟫`` ... yer tutucularıyla maskelenir; ham
+      süslü parantez AI'ya gönderilmez.
     """
     text = _normalize_line(cue_text)
 
@@ -122,13 +181,13 @@ def prepare_whole_sentence(cue_text: str) -> PreparedSentence:
     placeholders: list = []
     cursor = 0
     counter = 0
-    for m in _TOKEN_RE.finditer(body):
-        parts.append(body[cursor:m.start()])
+    for start, end, token in _iter_body_tokens(body):
+        parts.append(body[cursor:start])
         counter += 1
         ph = _PLACEHOLDER_FMT % counter
-        placeholders.append((ph, m.group(0)))
+        placeholders.append((ph, token))
         parts.append(ph)
-        cursor = m.end()
+        cursor = end
     parts.append(body[cursor:])
 
     return PreparedSentence(
@@ -144,12 +203,28 @@ def prepare_whole_sentence(cue_text: str) -> PreparedSentence:
 # ---------------------------------------------------------------------------
 
 def _sanitize_raw_tags(text: str, strict: bool) -> str:
-    """Çeviride sızıntı yapmış ham ASS etiketlerini temizler (ya da strict'te hata verir)."""
-    if not _RAW_TAG_RE.search(text):
+    """Strip or reject all raw braces and hard-break tags from AI output.
+
+    The scanner removes nested blocks as a whole rather than deleting only an
+    inner ``{...}`` and leaking its surrounding braces into the restored cue.
+    """
+    spans = list(_brace_token_spans(text))
+    spans.extend((match.start(), match.end()) for match in _BREAK_TOKEN_RE.finditer(text))
+    if not spans:
         return text
     if strict:
-        raise ValueError("çeviride ham ASS etiketi sızıntısı var")
-    return _RAW_TAG_RE.sub("", text)
+        raise ValueError("çeviride ham ASS etiketi veya süslü parantez sızıntısı var")
+
+    spans.sort()
+    out: list[str] = []
+    cursor = 0
+    for start, end in spans:
+        if start < cursor:
+            continue
+        out.append(text[cursor:start])
+        cursor = end
+    out.append(text[cursor:])
+    return "".join(out)
 
 
 def _handle_placeholders(text: str, prepared: PreparedSentence, strict: bool):

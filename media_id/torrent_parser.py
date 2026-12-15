@@ -134,7 +134,7 @@ KNOWN_FANSUB_GROUPS = frozenset({
     "hkg x2", "dmhy", "reinforce", "moozzi2", "vcb s", "airota",
 })
 KNOWN_SCENE_GROUPS = frozenset({
-    "epsilon", "megusta", "wdym", "ntb", "rarbg", "yts", "sparks", "wiki", "group",
+    "epsilon", "megusta", "wdym", "ntb", "rarbg", "yts", "yts am", "yts lt", "sparks", "wiki", "group",
 })
 GENERIC_FOLDER_NAMES = frozenset({
     "downloads", "download", "indirilenler", "desktop", "masaüstü", "masaustu", "videos",
@@ -182,7 +182,7 @@ _TECH_PATTERNS = (
     ("codec", _atom(r"H[ ._-]?26[45]|HEVC|x[ ._-]?26[45]|XviD|AVC|AV1|VP9|MPEG[ ._-]?[24]|(?:8|10|12|16)[ ._-]?bit|Hi10P|YUV(?:420|422|444)P(?:8|10|12)?")),
     ("resolution", _atom(r"\d{3,4}[x×]\d{3,4}|(?:4320|2160|1440|1080|720|576|540|480|360)[pi]|4K|8K|UHD")),
     ("hdr", _atom(r"HDR10\+?|HDR|Dolby[ ._-]*Vision|DV|SDR")),
-    ("source", _atom(r"WEB[ ._-]*DL|WEB[ ._-]*Rip|Blu[ ._-]*Ray|BDRip|BRRip|HDRip|REMUX|HDTV|DVDRip|DVD|AMZN|NF|DSNP|ATVP|HULU|B[ ._-]*Global|CR")),
+    ("source", _atom(r"WEB[ ._-]*DL|WEB[ ._-]*Rip|Blu[ ._-]*Ray|BDRemux|BDRip|BRRip|HDRip|REMUX|HDTV|DVDRip|DVD|AMZN|NF|DSNP|ATVP|HULU|B[ ._-]*Global|CR")),
     ("track", _atom(r"track[ ._-]*\d+(?:[ ._-]*(?:eng|en|jpn|ja|ger|de|spa|es|fre|fr|por|pt|rus|ru|tur|tr|chs|cht|sc|tc|sq|alb))?")),
     ("language", _atom(r"CHT_CHS_JPN|CHT|CHS|JPN|ENG|MULTI[ ._-]*SUBS?|DUAL[ ._-]*AUDIO|MULTI[ ._-]*AUDIO|DUBBED|DUB|SUBBED")),
     ("edition", _atom(r"EXTENDED|UNRATED|UNCENSORED|REMASTERED|IMAX|DIRECTOR'?S[ ._-]*CUT|PROPER|REPACK\d*")),
@@ -374,6 +374,10 @@ def _bracket_kind(content: str) -> str:
         return "empty"
     if re.fullmatch(r"[A-Fa-f0-9]{8}", content):
         return "hash"
+    if re.fullmatch(r"\d{5,}", content):
+        return "technical"  # Long numeric bracket IDs are release residue, not episodes.
+    if _norm(content) in KNOWN_FANSUB_GROUPS | KNOWN_SCENE_GROUPS:
+        return "group"
     if _metadata_tokens(content)[2]:
         return "technical"
     if _BRACKET_EPISODE.fullmatch(content):
@@ -449,6 +453,19 @@ def _bracket_pass(stem: str) -> tuple[str, list[str], list[str], list[str], list
         if (first_title and not preceding_title and (len(matches) > 1 or not _outside_title(stem[match.end():]))
                 and not _metadata_tokens(content)[0]):
             text = text[:match.start()] + " " + text[match.start() + 1:match.end() - 1] + " " + text[match.end():]
+    # A malformed final bracket is common in scraped subtitle/torrent names:
+    # e.g. "Title_[en" or "Title_[YTS.AM". Only discard the suffix when it
+    # looks like a release/language atom; an unfinished title phrase is kept.
+    dangling = re.search(r"\[([^\[\]]*)$", stem)
+    if dangling:
+        residue = dangling.group(1).strip().casefold().replace("_", " ").replace(".", " ")
+        atoms = residue.split()
+        language_prefixes = {code[:2] for code in _LANGUAGE_CODES if len(code) >= 2}
+        is_language_fragment = bool(atoms) and len(atoms[0]) <= 4 and (atoms[0] in language_prefixes or atoms[0] == "ic")
+        is_group_fragment = bool(atoms) and any(group.replace(" ", "").startswith(atoms[0]) for group in KNOWN_FANSUB_GROUPS | KNOWN_SCENE_GROUPS)
+        is_release_fragment = bool(re.fullmatch(r"(?:[0-9a-f]{4,}|1080p?|720p?|2160p?|hevc|x26[45]|bdrip|web[- ]?dl)", residue))
+        if is_language_fragment or is_group_fragment or is_release_fragment:
+            text = _mask(text, dangling.start(), len(text))
     return text, groups, release, aliases, languages
 
 
@@ -641,6 +658,12 @@ def _parse_explicit_episode(text: str) -> tuple[str, int | None, int | None, int
         kind = "range" if end is not None else "local"
         ep_span = (m.start(), m.end())
         return _mask(text, m.start(), m.end()), season, part, episode, absolute, end, kind, end_season, ep_span
+    # Japanese/Chinese explicit episode marker: 第04話 / 第12集
+    m_jp = re.search(r"第\s*(\d{1,4})\s*[話话集回]", text)
+    if m_jp:
+        episode = int(m_jp.group(1))
+        ep_span = (m_jp.start(), m_jp.end())
+        return _mask(text, m_jp.start(), m_jp.end()), season, part, episode, absolute, end, "local", end_season, ep_span
     # S2P2 12 / Season 2 Part 2 E12
     m = re.search(r"(?<!\w)(?:S(?:eason)?[ ._-]*(\d{1,2})[ ._-]*P(?:art)?[ ._-]*(\d{1,2}))(?:[ ._-]*(?:E(?:P(?:ISODE)?)?[ ._-]*)?(\d{1,4}))?(?!\d)", text, re.I)
     if m:

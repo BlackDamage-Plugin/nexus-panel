@@ -1,90 +1,98 @@
-"""
-pages/dashboard.py
-==================
-Dashboard sayfası.
-"""
-import os, json, asyncio, subprocess, threading, html
-from datetime import datetime
-from nicegui import ui, app
-from ng_config import (
-    C, SCRIPT_TRANSLATOR, SCRIPT_QA, SCRIPT_GLOSSARY,
-    GLOSSARY_FILE, PREFS_FILE, PARENT_DIR, BASE_DIR,
-    api_counts, load_glossary, total_terms, load_prefs, save_prefs,
-    REPORTS_CENTRAL_DIR, collect_html_reports,
-)
-from pages.helpers import get_prefs, get_glossary, state, nbtn, refresh_status, _stat_card
+"""Compact landing page: orient new users and send them straight to translation."""
+from __future__ import annotations
 
-def build_dashboard():
+import html
+import os
+from nicegui import ui
+from ng_config import load_prefs, load_trans_cfg, total_terms, REPORTS_CENTRAL_DIR
+from pages.helpers import state, get_glossary, refresh_status
+from model_catalog import provider_for_model, PROVIDER_LABELS, display_model_name
 
+
+def _reports_count() -> int:
+    try:
+        return sum(name.lower().endswith(".report.html") for name in os.listdir(REPORTS_CENTRAL_DIR))
+    except OSError:
+        return 0
+
+
+def _summary_card(title: str, value: str, description: str, icon: str, tone: str = "is-info") -> None:
+    with ui.element("section").classes("nx-card nx-summary-card"):
+        ui.html(f'<div class="nx-summary-icon">{icon}</div>')
+        ui.html(f'<div class="nx-card-desc">{title}</div>')
+        ui.html(f'<div class="nx-summary-value">{html.escape(value)}</div>')
+        ui.html(f'<span class="nx-badge {tone}">{html.escape(description)}</span>')
+
+
+def build_dashboard() -> None:
     refresh_status()
-    api_ok, api_ex = state["status_api"]
-    terms_n = state["status_terms"]
-    g = get_glossary()
+    prefs = load_prefs()
+    trans_cfg = load_trans_cfg()
+    glossary = get_glossary() or {}
+    model = str(prefs.get("ai_model") or trans_cfg.get("model") or "Henüz seçilmedi")
+    provider = provider_for_model(model, trans_cfg) or prefs.get("ai_provider", "openrouter")
+    provider_label = PROVIDER_LABELS.get(provider, str(provider).replace("_", " ").title())
+    model_label = display_model_name(model) if model != "Henüz seçilmedi" else model
+    active = bool(state.get("running"))
+    report_count = _reports_count()
+    terms = total_terms(glossary)
 
-    with ui.element("div").classes("page-header"):
-        ui.html('<div class="ph-title">🏠 Genel Bakış</div>')
-        ui.html('<div class="ph-sub">Sistem durumu ve hızlı erişim</div>')
-
-    # ── Stat kartları ──
-    with ui.element("div").style("display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:0 28px 16px"):
-        _stat_card("🔑", "Aktif API Anahtarı", str(api_ok), C["GREEN"], "rgba(16,185,129,0.15)")
-        _stat_card("⚡", "Tükenmiş Anahtar", str(api_ex), C["RED"], "rgba(239,68,68,0.1)")
-        _stat_card("📚", "Sözlük Terimi", str(terms_n), C["PURPLE"], "rgba(124,58,237,0.12)")
-
-    # ── 2. satır ──
-    with ui.element("div").style("display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:0 28px 16px"):
-        _stat_card("📖", "Seri Sayısı", str(len(g)), C["CYAN"], "rgba(0,212,255,0.1)")
-        api_total = api_ok + api_ex
-        pct = int(api_ok / api_total * 100) if api_total else 0
-        _stat_card("📊", "API Sağlığı", f"%{pct}", C["YELLOW"], "rgba(245,158,11,0.1)")
-        motor_label = "⚙️ Çalışıyor" if state.get("running") else "Hazır"
-        motor_color = C["YELLOW"] if state.get("running") else C["GREEN"]
-        motor_bg    = "rgba(245,158,11,0.1)" if state.get("running") else "rgba(16,185,129,0.1)"
-        _stat_card("🤖", "Motor Durumu", motor_label, motor_color, motor_bg)
-
-    # ── Hızlı başlat kartı ──
-    with ui.element("div").style("padding:0 28px 16px"):
-        with ui.element("div").style(
-            f"background:linear-gradient(135deg,rgba(124,58,237,0.15),rgba(0,212,255,0.08));"
-            f"border:1px solid rgba(124,58,237,0.35);border-radius:16px;padding:24px;"
-            f"display:flex;align-items:center;justify-content:space-between"
-        ):
+    with ui.element("main").classes("nx-page nx-dashboard"):
+        with ui.element("header").classes("nx-page-header"):
             with ui.element("div"):
-                ui.html(f'<div style="font-size:18px;font-weight:700;color:{C["TEXT"]}">\U0001f504 \u00c7eviriyi Ba\u015flat</div>')
-                ui.html(f'<div style="font-size:13px;color:{C["SUB"]};margin-top:4px">Translate sayfas\u0131na ge\u00e7 \u2192 dosya se\u00e7 \u2192 \u00e7evir</div>')
-            # JS ile sidebar Translate nav butonunu tikla
-            _go_btn = ui.element("button").classes("nx-btn nx-btn-lg").on(
-                "click",
-                lambda: ui.run_javascript(
-                    "document.querySelectorAll('.nav-btn').forEach(function(b){"
-                    "  if(b.innerText && b.innerText.toLowerCase().indexOf('translate')>=0) b.click();"
-                    "});"
-                )
+                ui.html('<div class="nx-page-title">Hoş geldiniz</div>')
+                ui.html('<div class="nx-page-sub">Altyazı çevirisini tek bir yerden başlatın ve takip edin.</div>')
+            ui.button(
+                "Yeni Çeviri Başlat", icon="play_arrow",
+                on_click=lambda: ui.run_javascript(
+                    "var b=document.getElementById('nav-btn-translate');if(b)b.click();"
+                ),
+            ).props("no-caps").classes("nx-btn-primary nx-dashboard-cta")
+
+        with ui.element("div").classes("nx-grid-3"):
+            _summary_card(
+                "Aktif AI sağlayıcı / model",
+                f"{provider_label} · {model_label}",
+                "Çeviri yapılandırması", "smart_toy", "is-info",
             )
-            with _go_btn:
-                ui.html("\u25b6 Translate Sayfas\u0131na Git")
+            _summary_card(
+                "Son çeviri / rapor sayısı",
+                str(report_count),
+                f"{'Çalışıyor' if active else 'Hazır'} · HTML rapor", "description",
+                "is-warn" if active else "is-ok",
+            )
+            _summary_card(
+                "Sözlük & hazırlık durumu",
+                f"{len(glossary)} seri · {terms} terim",
+                "Sözlük hazır" if glossary else "Sözlük eklenebilir",
+                "menu_book", "is-ok" if glossary else "is-info",
+            )
 
+        with ui.element("section").classes("nx-card nx-guide-card"):
+            ui.html('<div class="nx-card-title">3 Adımda Çeviri</div>')
+            ui.html('<div class="nx-card-desc">Başlamak için bu kısa akışı izleyin.</div>')
+            with ui.element("div").classes("nx-guide-steps"):
+                for number, title, detail in (
+                    ("1", "Dosya veya klasör seç", "Altyazı dosyanızı seçin veya klasör ekleyin."),
+                    ("2", "Dil & model onayla", "Kaynak/hedef dili ve kullanacağınız modeli kontrol edin."),
+                    ("3", "Başlat ve izle", "Çeviriyi başlatın; sağ panelde ilerlemeyi takip edin."),
+                ):
+                    with ui.element("div").classes("nx-guide-step"):
+                        ui.html(f'<span class="nx-guide-number">{number}</span>')
+                        with ui.element("div"):
+                            ui.html(f'<div class="nx-card-title">{title}</div>')
+                            ui.html(f'<div class="nx-card-desc">{detail}</div>')
 
-    # ── Sözlük özeti ──
-    with ui.element("div").style("padding:0 28px 20px"):
-        with ui.element("div").classes("card"):
-            ui.html(f'<div class="card-title">&#128218; Sözlük Özeti</div>')
-            if not g:
-                ui.html(f'<div style="color:{C["MUTED"]};font-size:13px;text-align:center;padding:20px">Henüz seri eklenmemiş. Glossary sayfasından wiki çekin.</div>')
+        with ui.element("section").classes("nx-card nx-dashboard-glossary"):
+            ui.html('<div class="nx-card-title">Sözlük kayıtları</div>')
+            ui.html('<div class="nx-card-desc">Yüklü seriler ve hazır terimler.</div>')
+            if not glossary:
+                ui.html('<div class="nx-empty-state">Henüz sözlük kaydı yok.</div>')
             else:
-                with ui.element("div").style("display:flex;flex-wrap:wrap;gap:8px"):
-                    for sname, data in g.items():
-                        terms = data.get("terms", {})
-                        count = sum(len(v) for v in terms.values())
-                        ui.html(
-                            f'<div style="background:{C["PANEL"]};border:1px solid {C["BORDER"]};'
-                            f'border-radius:10px;padding:10px 16px;min-width:150px">'
-                            f'<div style="font-size:13px;font-weight:600;color:{C["TEXT"]}">{html.escape(sname)}</div>'
-                            f'<div style="font-size:11px;color:{C["MUTED"]};margin-top:3px">{count} terim</div>'
-                            f'</div>'
-                        )
-
-
-
-# ── TRANSLATE sayfası ─────────────────────────────────────────────────────────
-
+                with ui.element("div").classes("nx-glossary-list"):
+                    for series_name, data in glossary.items():
+                        term_groups = (data or {}).get("terms", {}) if isinstance(data, dict) else {}
+                        with ui.element("div").classes("nx-glossary-entry"):
+                            ui.html(f'<span class="nx-card-title">{html.escape(str(series_name))}</span>')
+                            for group_name in list(term_groups)[:8]:
+                                ui.html(f'<span class="nx-badge is-info">{html.escape(str(group_name))}</span>')

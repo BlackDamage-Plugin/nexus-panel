@@ -357,11 +357,12 @@ class PageContractTests(unittest.TestCase):
                 self.assertIn("Kalite", text)
                 with container:
                     click(button(container, "Kara Kutu Günlüğü"))
-                self.assertIn("# Synthetic\n<script>alert(1)</script>", labels(container))
-                self.assertNotIn("<script>alert(1)</script>", visible(container))
-                self.assertTrue(any('"ai_calls": 3' in value for value in labels(container)))
+                dialog_root = container.client.layout
+                self.assertIn("# Synthetic\n<script>alert(1)</script>", labels(dialog_root))
+                self.assertNotIn("<script>alert(1)</script>", visible(dialog_root))
+                self.assertTrue(any('"ai_calls": 3' in value for value in labels(dialog_root)))
                 with container:
-                    click(next(e for e in reversed(list(container.descendants())) if e.tag == "button" and any(isinstance(c, Html) and "Klasörü Aç" in c.content for c in e.default_slot.children)))
+                    click(next(e for e in reversed(list(dialog_root.descendants())) if e.tag == "button" and any(isinstance(c, Html) and "Klasörü Aç" in c.content for c in e.default_slot.children)))
                 self.assertIn(str(journal), [c.args[0] for c in opener.call_args_list])
 
     def test_reports_html_preview_uses_only_escaped_endpoint_url(self):
@@ -376,7 +377,7 @@ class PageContractTests(unittest.TestCase):
                     reports.build_reports()
             with container:
                 click(button(container, "HTML Rapor"))
-            iframe = next(e.content for e in container.descendants() if isinstance(e, Html) and 'id="report-iframe"' in e.content)
+            iframe = next(e.content for e in container.client.layout.descendants() if isinstance(e, Html) and 'id="report-iframe"' in e.content)
             self.assertIn("/api/serve_report?path=", iframe)
             self.assertIn("%27", iframe)
             self.assertNotIn(str(path), iframe)

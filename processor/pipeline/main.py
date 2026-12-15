@@ -18,6 +18,59 @@ from subtitle_document import (SubtitleDocumentError,
 from ass_lossless_writer import save_ass_keeping_source as _save_ass_keeping_source
 from provider_guard import ProviderHalt, require_translator
 from nexus_diagnostics import record
+import re
+
+_SONG_LIST_PREFIX_RE = re.compile(r'^\s*\d+[\.)]\s+')
+
+
+def _strip_unrequested_song_list_prefix(source_text, translated_text):
+    """Remove a provider-added list marker when the source had none."""
+    if _SONG_LIST_PREFIX_RE.match(_visible_text(str(source_text or ''))):
+        return translated_text
+    return _SONG_LIST_PREFIX_RE.sub('', translated_text, count=1)
+
+
+def _ass_color_to_text(color):
+    return '&H%02X%02X%02X%02X' % (color.a, color.b, color.g, color.r)
+
+
+def _patch_ass_style_outline_bytes(source_bytes, encoding, styles):
+    """Patch only Outline/Shadow/color fields in original ASS style rows."""
+    text = source_bytes.decode(encoding)
+    lines = text.splitlines(keepends=True)
+    in_styles = False
+    format_fields = None
+    style_values = {name.casefold(): value for name, value in styles.items()}
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith('[') and stripped.endswith(']'):
+            in_styles = stripped.casefold() in {'[v4+ styles]', '[v4 styles]'}
+            format_fields = None
+            continue
+        if not in_styles:
+            continue
+        if stripped.casefold().startswith('format:'):
+            format_fields = [field.strip().casefold() for field in stripped.split(':', 1)[1].split(',')]
+            continue
+        if not format_fields or not stripped.casefold().startswith('style:'):
+            continue
+        prefix, payload = line.split(':', 1)
+        ending = '\r\n' if payload.endswith('\r\n') else '\n' if payload.endswith('\n') else ''
+        fields = payload.rstrip('\r\n').split(',', len(format_fields) - 1)
+        if not fields:
+            continue
+        value = style_values.get(fields[0].strip().casefold())
+        if value is None or len(fields) != len(format_fields):
+            continue
+        for field_name, field_value in (
+            ('outline', str(value['outline'])), ('shadow', str(value['shadow'])),
+            ('outlinecolour', _ass_color_to_text(value['outlinecolor'])),
+            ('backcolour', _ass_color_to_text(value['backcolor'])),
+        ):
+            if field_name in format_fields:
+                fields[format_fields.index(field_name)] = field_value
+        lines[index] = prefix + ':' + ','.join(fields) + ending
+    return ''.join(lines).encode(encoding)
 
 # ── Processor alt modüllerini içe al ──────────────────────────────────────
 try:
@@ -104,6 +157,125 @@ except ImportError:
 
 def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=None, time_offset=0.0):
     print(f"{Fore.CYAN}[*] Altyazı işleniyor...{Style.RESET_ALL}")
+    output_path = output_path or filepath
+    _flight = None
+    _flight_seen_stages = set()
+    _flight_batch_indexes = {}
+    _flight_phase = ['main_translation']
+    _flight_retry_attempt = [0]
+    try:
+        from processor.pipeline_flight_recorder import PipelineFlightRecorder as _PipelineFlightRecorder
+        _flight_prefs = prefs if isinstance(prefs, dict) else {}
+        _flight = _PipelineFlightRecorder(
+            filepath, output_path,
+            model=str(_flight_prefs.get('ai_model', '') or (getattr(translator, 'model', '') if translator else '') or ''),
+            provider=str(_flight_prefs.get('ai_provider', _flight_prefs.get('provider', '')) or ''),
+        )
+    except Exception:
+        _flight = None
+
+    def _flight_stage(stage, status, summary, *, metrics=None, duration_ms=None):
+        if _flight is None:
+            return
+        try:
+            _flight.record_stage(stage, status, summary, metrics=metrics, duration_ms=duration_ms)
+            _flight_seen_stages.add(stage)
+        except Exception:
+            pass
+
+    def _flight_line(stage, line_index, style, reason, outcome, *, before='', after=''):
+        if _flight is None:
+            return
+        try:
+            _flight.record_line_event(
+                stage, line_index, style, reason, outcome,
+                before_snippet=before, after_snippet=after,
+            )
+        except Exception:
+            pass
+
+    def _flight_call(phase, lines, invoke, retry_attempt=0):
+        if _flight is None:
+            return invoke()
+        try:
+            line_count = len(lines)
+        except Exception:
+            line_count = 1
+        batch_index = _flight_batch_indexes.get(phase, 0)
+        _flight_batch_indexes[phase] = batch_index + 1
+        started = __import__('time').perf_counter()
+        status, error = 'ok', ''
+        try:
+            result = invoke()
+            try:
+                raw_status = getattr(translator, 'last_status_code', None) or getattr(translator, 'status_code', None)
+                if raw_status and str(raw_status).isdigit() and int(raw_status) >= 400:
+                    status = f'HTTP {int(raw_status)}'
+                elif raw_status and str(raw_status).upper() in {'READTIMEOUT', 'TIMEOUT'}:
+                    status = str(raw_status)
+            except Exception:
+                pass
+            return result
+        except Exception as exc:
+            response = getattr(exc, 'response', None)
+            code = getattr(response, 'status_code', None) if response is not None else None
+            status = f'HTTP {code}' if code else type(exc).__name__
+            error = f'{type(exc).__name__}: {exc}'
+            raise
+        finally:
+            try:
+                _flight.record_ai_call(
+                    phase, batch_index, line_count,
+                    (__import__('time').perf_counter() - started) * 1000.0,
+                    status, model=getattr(translator, 'model_name', '') or getattr(translator, 'model', '') or '',
+                    error=error, retry_attempt=max(retry_attempt, _flight_retry_attempt[0]),
+                    prompt_tokens=getattr(translator, 'last_prompt_tokens', 0) or 0,
+                )
+            except Exception:
+                pass
+
+    def _flight_translate_batch(lines, retry_attempt=0, phase='main_translation'):
+        return _flight_call(phase, lines, lambda: translator.translate_batch(lines), retry_attempt)
+
+    def _flight_translate_single_line(text, *, retries=3):
+        return _flight_call('rescue', [text], lambda: translator.translate_single_line(text, retries=retries))
+
+    def _flight_complete_stages():
+        if _flight is None:
+            return
+        try:
+            from processor.pipeline_flight_recorder import STAGE_ORDER as _FLIGHT_STAGE_ORDER
+            for _stage_name in _FLIGHT_STAGE_ORDER:
+                if _stage_name not in _flight_seen_stages:
+                    _flight_stage(_stage_name, 'skipped', 'Bu işlem yolunda aşama çalıştırılmadı.')
+        except Exception:
+            pass
+
+    def _flight_finish(success, final_stats=None):
+        if _flight is None:
+            return
+        try:
+            _flight_complete_stages()
+            _flight.finalize(success, final_stats=final_stats or {})
+            _flight.save_bundle(output_path or filepath)
+        except Exception:
+            pass
+    def _flight_return(result):
+        try:
+            if not result.get('success') and result.get('error') and _flight is not None:
+                _flight.record_error('pipeline', result.get('error'))
+            _flight_finish(bool(result.get('success')), {
+                key: value for key, value in result.items() if key != 'error'
+            })
+        except Exception:
+            pass
+        return result
+
+    _flight_stage(
+        'media_id',
+        'ok' if (isinstance(prefs, dict) and (prefs.get('media_title') or prefs.get('series_title'))) else 'skipped',
+        'Medya kimliği mevcut.' if (isinstance(prefs, dict) and (prefs.get('media_title') or prefs.get('series_title'))) else 'Medya kimliği sağlanmadı.',
+    )
     # [ANTI-SPAM] Her yeni dosya için kredi ve skip log state'ini sıfırla
     process_and_replace_subtitle._credit_seen = set()
     process_and_replace_subtitle._credit_counts = {}
@@ -128,9 +300,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         supported_exts = {'.ass', '.ssa', * _DOCUMENT_ADAPTERS}
         if _input_ext not in supported_exts:
             print("[NEXUS] Desteklenmeyen biçim reddedildi; provider çağrısı yapılmayacak.")
-            return {'success': False, 'error':
+            return _flight_return({'success': False, 'error':
                     f'Unsupported subtitle format {_input_ext or "(no extension)"}; '
-                    'input was not sent to the translation API'}
+                    'input was not sent to the translation API'})
         print(f"[NEXUS] Girdi kabul edildi; biçim rotası={_input_ext}. Kaynak metin loga yazılmaz.")
         if prefs.get('translate', True):
             require_translator(translator)
@@ -140,10 +312,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         if _input_ext in ('.srt', '.vtt', '.sbv', '.sub', '.smi', '.sami',
                           '.lrc', '.elrc', '.ttml', '.dfxp', '.xml'):
             if time_offset:
-                return {'success': False, 'error':
-                        'Lossless text subtitle adapters do not shift timecodes; input untouched'}
+                return _flight_return({'success': False, 'error':
+                        'Lossless text subtitle adapters do not shift timecodes; input untouched'})
             if not prefs.get('translate', True):
-                return {'success': False, 'error': 'Document adapter requires translation mode'}
+                return _flight_return({'success': False, 'error': 'Document adapter requires translation mode'})
             if translator is None:
                 translator = SubtitleTranslator(
                     model_name=prefs.get('ai_model', ''),
@@ -158,16 +330,17 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             )
             print(f"[NEXUS] Belge rotası tamamlandı: cues={_doc_stats.get('cues', 0)} "
                   f"translated={_doc_stats['translated']} skipped={_doc_stats['skipped']}.")
-            return {'success': True, 'translated': _doc_stats['translated'],
-                    'skipped': _doc_stats['skipped'], 'details': dict(_doc_stats['reasons'])}
+            _flight_stage('save_output', 'ok', 'Belge adaptörü çıktıyı kaydetti.', metrics={'translated': _doc_stats['translated']})
+            return _flight_return({'success': True, 'translated': _doc_stats['translated'],
+                    'skipped': _doc_stats['skipped'], 'details': dict(_doc_stats['reasons'])})
 
         if (os.path.splitext(filepath)[1].lower() in ('.ass', '.ssa') and
                 os.path.splitext(output_path)[1].lower() != os.path.splitext(filepath)[1].lower()):
-            return {'success': False, 'error': 'Lossless translation requires the same ASS/SSA output format'}
+            return _flight_return({'success': False, 'error': 'Lossless translation requires the same ASS/SSA output format'})
         if prefs.get('font_size_mode', 'preserve') != 'preserve':
-            return {'success': False, 'error':
+            return _flight_return({'success': False, 'error':
                     'Lossless subtitle translation requires font_size_mode=preserve; '
-                    'changing all style definitions needs an explicit lossy export'}
+                    'changing all style definitions needs an explicit lossy export'})
 
         # ============================================
         # [pysubs2] FORMAT DETECTION & ASS PARSE
@@ -191,7 +364,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
         lines = content.splitlines()
         if not any(line.strip().lower() == '[events]' for line in lines):
-            return {'success': False, 'error': 'No ASS/SSA [Events] section; input untouched'}
+            return _flight_return({'success': False, 'error': 'No ASS/SSA [Events] section; input untouched'})
 
         # SRT/VTT Format Kontrolü ve ASS'e Dönüştürme
         is_srt_format = False
@@ -207,8 +380,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         if is_srt_format or is_vtt_format:
             # Never silently strip inline styling/NOTE/REGION by converting a
             # mislabelled SRT/VTT to ASS. Rename to its actual extension first.
-            return {'success': False, 'error':
-                    'Input contains SRT/WebVTT but has a different extension; correct it first'}
+            return _flight_return({'success': False, 'error':
+                    'Input contains SRT/WebVTT but has a different extension; correct it first'})
 
         # ============================================
         # [pysubs2] DOSYA PARSE — split(',', 9) KALDIRILDI
@@ -267,14 +440,114 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             # Comma splitting cannot prove field/style/timing preservation.
             # Fail closed without copying input-derived details into stdout.
             record("worker_error", stage="translation", exc=_pe)
-            return {'success': False, 'error': 'ASS/SSA parse failed; input untouched'}
+            return _flight_return({'success': False, 'error': 'ASS/SSA parse failed; input untouched'})
+
+        # ── [AŞAMA 2: ASS EFFECT SANITIZER V2 — ÇEVİRİDEN HEMEN ÖNCE] ──────
+        # Karmaşık \iclip/\clip katmanlarını, kare-kare animasyonları ve
+        # çevrilemeyen TÜM \p1..\p99 / \pbo vektör çizimlerini çeviriden
+        # önce tek temiz satıra indirger (normal diyaloglara dokunmaz).
+        _sanitized_ass_bytes = None
+        if prefs.get('clean_complex_effects', False):
+            try:
+                from processor.ass_effect_sanitizer import (
+                    AssEventInput as _SanEventInput,
+                    sanitize_ass_events as _sanitize_ass_events,
+                )
+                import copy as _san_copy
+                _VEC_SWEEP_RE = re.compile(r'\\(?:p[1-9]\d*|pbo)', re.IGNORECASE)
+                _all_sub_events = list(_ass_reader._subs)
+                _dlg_indices = [
+                    i for i, ev in enumerate(_all_sub_events)
+                    if getattr(ev, 'type', 'Dialogue') == 'Dialogue'
+                ]
+                if _dlg_indices:
+                    _san_inputs = [
+                        _SanEventInput(
+                            index=pos,
+                            layer=int(getattr(_all_sub_events[i], 'layer', 0) or 0),
+                            start_ms=int(getattr(_all_sub_events[i], 'start', 0) or 0),
+                            end_ms=int(getattr(_all_sub_events[i], 'end', 0) or 0),
+                            style=str(getattr(_all_sub_events[i], 'style', 'Default') or 'Default'),
+                            text=str(getattr(_all_sub_events[i], 'text', '') or ''),
+                            actor=str(getattr(_all_sub_events[i], 'name', '') or ''),
+                            effect=str(getattr(_all_sub_events[i], 'effect', '') or ''),
+                        )
+                        for pos, i in enumerate(_dlg_indices)
+                    ]
+                    _san_res = _sanitize_ass_events(
+                        _san_inputs,
+                        enabled=True,
+                        drop_overlapping_vectors=True,
+                        drop_standalone_vectors=True,
+                    )
+                    _new_events = [
+                        ev for ev in _all_sub_events
+                        if getattr(ev, 'type', 'Dialogue') != 'Dialogue'
+                        and not _VEC_SWEEP_RE.search(getattr(ev, 'text', '') or '')
+                    ]
+                    _swept_extra_vec = 0
+                    for _sev in _san_res.events:
+                        if _sev.action.startswith('DROPPED_'):
+                            continue
+                        if _VEC_SWEEP_RE.search(_sev.text or ''):
+                            _swept_extra_vec += 1
+                            continue
+                        _rep_pos = _sev.source_indices[0] if _sev.source_indices else 0
+                        _rep_ev = _san_copy.copy(_all_sub_events[_dlg_indices[_rep_pos]])
+                        _rep_ev.start = int(_sev.start_ms)
+                        _rep_ev.end = int(_sev.end_ms)
+                        _rep_ev.style = _sev.style
+                        _rep_ev.text = _sev.text
+                        _new_events.append(_rep_ev)
+                    _new_events.sort(key=lambda e: (int(getattr(e, 'start', 0)), int(getattr(e, 'end', 0))))
+                    _before_cnt = len(_all_sub_events)
+                    _ass_reader._subs.events = _new_events
+                    from ass_file_reader import pysubs2_event_to_parts as _ev_to_parts
+                    _pysubs2_parts_list = []
+                    for _ev_n in _ass_reader._subs:
+                        _p_n = _ev_to_parts(_ev_n)
+                        _pysubs2_parts_list.append({
+                            'parts': _p_n,
+                            'line': _ev_n.type + ": " + ",".join(_p_n),
+                            'is_comment_event': (_ev_n.type == 'Comment'),
+                            '_ev': _ev_n,
+                        })
+                    _ext_fmt = 'ssa' if os.path.splitext(filepath)[1].lower() == '.ssa' else 'ass'
+                    _sanitized_ass_bytes = _ass_reader._subs.to_string(_ext_fmt).encode('utf-8-sig')
+                    encoding_used = 'utf-8-sig'
+                    _total_vec_dropped = _san_res.dropped_vectors + _swept_extra_vec
+                    if _san_res.dropped_layers or _total_vec_dropped or _san_res.collapsed_groups:
+                        print(
+                            f"{Fore.CYAN}   [Sanitizer-V2] {_before_cnt} -> {len(_new_events)} temiz satır "
+                            f"({_san_res.collapsed_groups} grup birleşti, {_san_res.dropped_layers} katman + "
+                            f"{_total_vec_dropped} vektör silindi){Style.RESET_ALL}"
+                        )
+                    if _flight is not None:
+                        _flight.record_stage('sanitizer_v2', 'ok', f"{_before_cnt} -> {len(_new_events)} temiz satır", metrics={
+                            'before_events': _before_cnt,
+                            'after_events': len(_new_events),
+                            'collapsed_groups': _san_res.collapsed_groups,
+                            'dropped_layers': _san_res.dropped_layers,
+                            'dropped_vectors': _total_vec_dropped,
+                        })
+                    _rpt_san = get_report()
+                    if _rpt_san and hasattr(_rpt_san, 'set_sanitizer_stats'):
+                        _rpt_san.set_sanitizer_stats(
+                            collapsed_groups=_san_res.collapsed_groups,
+                            dropped_layers=_san_res.dropped_layers,
+                            dropped_vectors=_total_vec_dropped,
+                        )
+            except Exception as _san_err:
+                print(f"{Fore.YELLOW}   [Sanitizer-V2] Atlandı ({type(_san_err).__name__}){Style.RESET_ALL}")
+        # ────────────────────────────────────────────────────────────────────
 
         # Check the parser against ALL source rows, their order and fixed-format
         # fields before creating a provider or sending any subtitle text. The
         # reader must not silently normalize/repair a cue that we then edit.
         _original_cues = {id(ev): ev.text for ev in _ass_reader._subs}
         with open(filepath, 'rb') as _source_stream:
-            _ass_source_bytes = _source_stream.read()
+            _disk_source_bytes = _source_stream.read()
+        _ass_source_bytes = _sanitized_ass_bytes if _sanitized_ass_bytes is not None else _disk_source_bytes
         try:
             _preflight = _save_ass_keeping_source(
                 filepath, output_path, _ass_reader._subs, _original_cues,
@@ -287,10 +560,104 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             )
             _source_signatures = _preflight['source_signatures']
             print("[NEXUS] ASS/SSA kaynak-event preflight geçti; format alanları ve zamanlar sabit.")
+            _outline_applied = False
+            _outline_applied_names = []
+            _outline_values = None
+            if prefs.get('clean_complex_effects', False):
+                try:
+                    from processor.ass_effect_sanitizer import (
+                        AssEventInput as _SanitizerInput,
+                        sanitize_ass_events as _sanitize_v2,
+                        find_styles_needing_outline as _find_outline_styles,
+                    )
+                    _style_map = _ass_reader._subs.styles
+                    _outline_by_name = {name: style.outline for name, style in _style_map.items()}
+                    _outline_events = _san_res.events if '_san_res' in locals() and _san_res is not None else _sanitize_v2([
+                        _SanitizerInput(
+                            index=_idx, layer=int(getattr(_ev, 'layer', 0) or 0),
+                            start_ms=int(_ev.start), end_ms=int(_ev.end),
+                            style=str(_ev.style or ''), text=str(_ev.text or ''),
+                            actor=str(getattr(_ev, 'name', '') or ''),
+                            effect=str(getattr(_ev, 'effect', '') or ''),
+                        )
+                        for _idx, _ev in enumerate(_ass_reader._subs)
+                        if getattr(_ev, 'type', 'Dialogue') == 'Dialogue'
+                    ]).events
+                    _targets = _find_outline_styles(_outline_events, _outline_by_name)
+                    if _targets:
+                        _main_style_name = next(
+                            (candidate for candidate in ('Default', 'Main')
+                             if candidate.casefold() in {name.casefold() for name in _style_map}),
+                            None,
+                        )
+                        if _main_style_name is None:
+                            _dialogue_counts = {}
+                            for _ev in _ass_reader._subs:
+                                _style_name = str(getattr(_ev, 'style', '') or '')
+                                _style = _style_map.get(_style_name)
+                                if (getattr(_ev, 'type', 'Dialogue') == 'Dialogue' and
+                                        _style is not None and float(_style.outline) >= 1.5 and
+                                        _visible_text(str(_ev.text or '')).strip()):
+                                    _dialogue_counts[_style_name] = _dialogue_counts.get(_style_name, 0) + 1
+                            if _dialogue_counts:
+                                _main_style_name = max(_dialogue_counts, key=_dialogue_counts.get)
+                        _main_style = next((style for name, style in _style_map.items()
+                                            if _main_style_name and name.casefold() == _main_style_name.casefold()), None)
+                        if _main_style is None:
+                            _reference_style = next(iter(_style_map.values()), None)
+                            if _reference_style is not None:
+                                _fallback_black = type(_reference_style.outlinecolor)(0, 0, 0, 0)
+                                _outline_values = {
+                                    'outline': 3.0, 'shadow': 1.5,
+                                    'outlinecolor': _fallback_black,
+                                    'backcolor': _fallback_black,
+                                }
+                            else:
+                                _outline_values = None
+                        else:
+                            _outline_values = {
+                                'outline': _main_style.outline, 'shadow': _main_style.shadow,
+                                'outlinecolor': _main_style.outlinecolor,
+                                'backcolor': _main_style.backcolor,
+                            }
+                        if _outline_values is not None:
+                            _patched_styles = {}
+                            _target_lookup = {name.casefold() for name in _targets}
+                            for _name, _style in _style_map.items():
+                                if _name.casefold() not in _target_lookup:
+                                    continue
+                                for _field, _value in _outline_values.items():
+                                    setattr(_style, _field, _value)
+                                _patched_styles[_name] = _outline_values
+                            _ass_source_bytes = _patch_ass_style_outline_bytes(
+                                _ass_source_bytes, encoding_used, _patched_styles
+                            )
+                            _outline_applied = bool(_patched_styles)
+                            _outline_applied_names = list(_patched_styles)
+                            _outline_log = _outline_values['outline']
+                            _applied_names = ', '.join(_patched_styles)
+                            print(f"[Sanitizer-V2] Okunabilirlik çerçevesi uygulandı: "
+                                  f"{_applied_names} (Outline={_outline_log}, "
+                                  f"Shadow={_outline_values['shadow']})")
+                except Exception as _outline_error:
+                    _flight.record_warning('outline_fix', f'{type(_outline_error).__name__}: {_outline_error}') if _flight else None
+                    print(f"[Sanitizer-V2] Outline aktarımı atlandı ({type(_outline_error).__name__}).")
+            if 'sanitizer_v2' not in _flight_seen_stages:
+                _flight_stage('sanitizer_v2', 'skipped', 'Sanitizer-V2 devre dışı veya çalıştırılamadı.')
+            _flight_stage(
+                'outline_fix', 'ok' if _outline_applied else 'skipped',
+                ('Outline değerleri uygulandı: ' + ', '.join(_outline_applied_names))
+                if _outline_applied else 'Düzeltilmesi gereken stil bulunmadı.',
+                metrics={
+                    'styles': _outline_applied_names,
+                    'outline': _outline_values.get('outline') if _outline_values else None,
+                    'shadow': _outline_values.get('shadow') if _outline_values else None,
+                },
+            )
         except Exception as _preflight_error:
             record("worker_error", stage="translation", exc=_preflight_error)
-            return {'success': False,
-                    'error': 'ASS/SSA structure preflight failed; no subtitle text sent'}
+            return _flight_return({'success': False,
+                    'error': 'ASS/SSA structure preflight failed; no subtitle text sent'})
 
         # A lossy split-on-comma fallback is deliberately not used.
         # Translator initialization
@@ -823,24 +1190,44 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             total_dialogues += 1
 
             # ── [SONG PRE-RESERVE] Şarkı satırlarını SongPass'e ayır ──────────
-            # Eğer bu event İngilizce şarkı sözü ise (Opening-Eng, ED-EN vb.)
-            # normal çeviri döngüsünü ATLAMASI için skip_translation=True yapılır.
-            # SongPass bu satırları original_text üzerinden poetik prompt ile çevirir.
-            # Bu sayede "Vücuduma yük olacak..." yerine gerçek şiirsel çeviri gelir.
+            # song_classifier + song_translation_engine (ana çeviriden sonra
+            # lirik prompt + medya/wiki bağlamı + kod-kayıpsız geri yayım ile çevirir).
             _last_ev = structured_events[-1]
             if (not _last_ev.get('skip_translation')
-                    and _is_english_song_event(_last_ev)):
+                    and prefs.get('use_song_lyrics_pass', True)):
                 _raw_for_song = _last_ev.get('original_text', _last_ev.get('text', ''))
-                _songpass_complex = bool(re.search(
-                    r'\\(pos|move|org|clip|iclip|p[1-9]|t\s*\(|blur|bord|fad|fade|x?shad|be|fsc[xy]|fr[xyz]?|distort|k[fo]?\d+|K\d+)',
-                    _raw_for_song, re.IGNORECASE))
-                if not _songpass_complex:
+                _is_song_hit = False
+                _song_sec = 'OP'
+                try:
+                    from processor.song_classifier import (
+                        SongCueInput as _SCueIn,
+                        classify_song_cue as _classify_scue,
+                        is_translatable_song_line as _is_tr_song,
+                    )
+                    _sc_ev = _last_ev.get('_pysubs2_ev')
+                    _sc_in = _SCueIn(
+                        index=len(structured_events) - 1,
+                        start_ms=int(getattr(_sc_ev, 'start', 0) or 0),
+                        end_ms=int(getattr(_sc_ev, 'end', 0) or 0),
+                        style=str(_last_ev.get('style', '') or ''),
+                        text=str(_raw_for_song or ''),
+                        effect=str(_last_ev.get('effect', '') or ''),
+                        actor=str(_last_ev.get('actor', '') or ''),
+                    )
+                    _is_s, _sec_s, _ = _classify_scue(_sc_in)
+                    if _is_s and _is_tr_song(_raw_for_song, _last_ev.get('style', '')):
+                        _is_song_hit = True
+                        _song_sec = _sec_s or 'OP'
+                except Exception:
+                    if _is_english_song_event(_last_ev):
+                        _is_song_hit = True
+                        _song_sec = 'OP'
+                if _is_song_hit:
                     _last_ev['skip_translation'] = True
                     _last_ev['type']   = 'song_reserved'
-                    _last_ev['reason'] = 'song_reserved'
-                    # total_dialogues sayacından çıkar (song pass ayrı sayar)
+                    _last_ev['reason'] = 'song_en_phase2'
+                    _last_ev['song_section'] = _song_sec
                     total_dialogues -= 1
-                # else: karmaşık tag'li OP/ED satırı — normal çeviri yolunda kal
             # ─────────────────────────────────────────────────────────────────
 
             
@@ -927,6 +1314,14 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         # 4. ÇEVİRİ İŞLEMİ (Eğer Aktifse)
         stats_skipped = 0
         stats_translated = 0
+        _flight_stage(
+            'tracks_and_signs', 'ok', 'Track, sign ve çeviri adayları sınıflandırıldı.',
+            metrics={
+                'structured_events': len(structured_events),
+                'dialogue_candidates': sum(not item.get('skip_translation') for item in structured_events),
+                'skipped_events': sum(bool(item.get('skip_translation')) for item in structured_events),
+            },
+        )
 
         if prefs['translate'] and translator:
             # Sadece çevrilecek olanları filtrele
@@ -1228,6 +1623,26 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
 
 
+            _flight_active_terms = prefs.get('_active_terms') or {}
+            _flight_tb_terms = prefs.get('_tb_data') or {}
+            _flight_active_term_count = sum(
+                len(value) for value in _flight_active_terms.values()
+                if isinstance(value, (list, tuple, set, dict))
+            ) if isinstance(_flight_active_terms, dict) else 0
+            _flight_tb_term_count = sum(
+                len(value) for value in _flight_tb_terms.values()
+                if isinstance(value, dict)
+            ) if isinstance(_flight_tb_terms, dict) else 0
+            _flight_stage(
+                'prescan_termbase',
+                'ok' if (_flight_active_term_count or _flight_tb_term_count) else 'skipped',
+                'PreScan ve Termbase terimleri hazırlandı.',
+                metrics={
+                    'prescan_active_terms': _flight_active_term_count,
+                    'termbase_translated_terms': _flight_tb_term_count,
+                },
+            )
+
             # Optional Termbase/Fandom calls can swallow a proxy denial while
             # keeping the local data. Stop *before* any episode work or subtitle
             # requests; the final publication guard remains the last defense.
@@ -1264,9 +1679,13 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             # ============================================================
             # Ardisik, ayni temiz metne sahip Signs animasyon karelerini
             # tek bir event'e birlestir (tek API cagrisi = verimli + dogru).
+            _frame_input_count = len(to_process_events)
             _collapse_enabled = prefs.get('collapse_animation_frames', True)
             if _collapse_enabled:
                 to_process_events = collapse_animation_frames(to_process_events)
+            _frame_after_count = len(to_process_events)
+            _frame_collapse_count = max(0, _frame_input_count - _frame_after_count)
+            _frame_collapse_groups = sum(1 for item in to_process_events if item.get('collapsed_count', 0) > 1)
             # ============================================================
 
             # ============================================================
@@ -1295,6 +1714,17 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
             # Bundan sonra sadece unique event'ler batch'e gönderilir
             to_process_events = _unique_events
+            _flight_stage(
+                'dedup_frame_collapse', 'ok',
+                'FrameCollapse ve DEDUP tekil çeviri listesini oluşturdu.',
+                metrics={
+                    'frame_collapse_enabled': bool(_collapse_enabled),
+                    'frame_collapsed_events': _frame_collapse_count,
+                    'frame_collapse_groups': _frame_collapse_groups,
+                    'dedup_skipped_duplicates': _dedup_saved,
+                    'unique_lines': len(_unique_events),
+                },
+            )
             # ============================================================
 
             # batch_size: UI'dan gelen satır limiti (varsayılan 10)
@@ -1311,6 +1741,8 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
             # Etkinlikleri byte bazlı + satır sayısı bazlı gruplara ayır
             chunks = create_byte_based_batches(to_process_events, max_bytes, max_lines=_ui_batch_size)
+            _flight_phase[0] = 'main_translation'
+            _main_translation_started = __import__('time').perf_counter()
 
             for chunk in chunks:
                 # 1. Hazırlık ve Cache Kontrolü
@@ -1676,7 +2108,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         # implementations (test doubles, rescue adapters, etc.).
                         try:
                             results = _translate_safe_cues(
-                                translator.translate_batch, texts_to_translate,
+                                _flight_translate_batch, texts_to_translate,
                                 dialect='ass',
                                 max_chunks=min(20, max(1, _ui_batch_size)),
                                 max_bytes=max_bytes,
@@ -1862,12 +2294,12 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                         _hint_ctx = (_orig_add_ctx + "\n\n" + _hint).strip()
                                         translator.set_additional_context(_hint_ctx)
                                         try:
-                                            _sq = translator.translate_batch([original_text_ai])
+                                            _sq = _flight_translate_batch([original_text_ai], retry_attempt=1)
                                         finally:
                                             # No prompt context must leak into a later cue.
                                             translator.set_additional_context(_orig_add_ctx)
                                     else:
-                                        _sq = translator.translate_batch([original_text_ai])
+                                        _sq = _flight_translate_batch([original_text_ai], retry_attempt=1)
                                     if _sq and _sq[0].strip():
                                         _new_res = _sq[0]
                                         if re.search(r'[぀-ヿ㐀-鿿]', _new_res):
@@ -1916,7 +2348,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                               f"(TR={_tr_sim:.2f}, SRC={_src_sim:.2f}) → retry...{Style.RESET_ALL}")
                                         print("     Önceki / şimdiki çeviri gizli")
                                         try:
-                                            _retry_r = translator.translate_batch([original_text_ai])
+                                            _retry_r = _flight_translate_batch([original_text_ai], retry_attempt=1)
                                             if _retry_r and _retry_r[0].strip():
                                                 _r_sim2 = difflib.SequenceMatcher(
                                                     None,
@@ -2103,7 +2535,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                     time.sleep(_retry_wait)
                                     
                                     try:
-                                        retry_res_list = translator.translate_batch([original_text_ai])
+                                        retry_res_list = _flight_translate_batch([original_text_ai], retry_attempt=1)
                                         if retry_res_list:
                                             retry_res = retry_res_list[0]
                                             
@@ -2183,7 +2615,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                     print(f"{Fore.YELLOW}     [!] Tüm retry'lar başarısız → SATIR SATIR MOD deniyor (içerik gizli){Style.RESET_ALL}")
                                     try:
                                         time.sleep(3)
-                                        single_result = translator.translate_batch([original_text_ai])
+                                        single_result = _flight_translate_batch([original_text_ai], retry_attempt=1)
                                         if single_result and single_result[0] and len(single_result[0].strip()) >= 2:
                                             single_res = single_result[0]
                                             s2_norm = single_res.strip().lower()
@@ -2238,7 +2670,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                                 # simple_mode'da selected_key'i geçici değiştir
                                                 if translator.simple_mode:
                                                     translator.selected_key = _alt_key
-                                                _rot_result = translator.translate_batch([original_text_ai])
+                                                _rot_result = _flight_translate_batch([original_text_ai], retry_attempt=1)
                                                 if _rot_result and _rot_result[0] and len(_rot_result[0].strip()) >= 2:
                                                     _rot_res = _rot_result[0]
                                                     _rot_strip = _strip_for_sim(_rot_res)
@@ -2435,6 +2867,15 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 save_translation_cache(translation_cache)
                     
             pbar.close()
+            _flight_stage(
+                'main_translation', 'ok', 'Ana çeviri batch döngüsü tamamlandı.',
+                metrics={
+                    'total_batches': _flight_batch_indexes.get('main_translation', 0),
+                    'translated_lines': stats_translated,
+                    'unique_input_lines': len(to_process_events),
+                },
+                duration_ms=(__import__('time').perf_counter() - _main_translation_started) * 1000.0,
+            )
             _bt_count = sum(1 for e in structured_events if e.get('_batch_translated'))
             # (Debug bilgisi - session sonunda loglara yansir)
             if _bt_count == 0 and stats_translated > 0:
@@ -2484,22 +2925,36 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
                         _final = None
                         if _dup_raw and _translated_clean:
+                            # 1. Per-character gradient duplicate (e.g. W{*\c&H...&}e...) -> smooth Turkish gradient!
                             try:
-                                _dup_prot = _protect_inline(_dup_raw, dialect='ass')
-                                if not _dup_prot.reason and len(_dup_prot.chunks) == 1:
-                                    _cand_final = _dup_prot.rebuild([_translated_clean])
-                                    if _cand_final and _cand_final != _dup_raw and _same_control_spans(_dup_raw, _cand_final):
-                                        _final = _cand_final
+                                from ass_gradient_interpolator import (
+                                    detect_per_char_gradient as _det_dup_grad,
+                                    reapply_gradient as _reapply_dup_grad,
+                                )
+                                _dg = _det_dup_grad(_dup_raw)
+                                if _dg is not None:
+                                    _cand_g = _reapply_dup_grad(_translated_clean, _dg)
+                                    if _cand_g and '\n' not in _cand_g and '\r' not in _cand_g:
+                                        _final = _cand_g
                             except Exception:
-                                _final = None
+                                pass
+                            # 2. Standard single-span ASS cue (\clip/\iclip/\pos/\fad) -> lossless rebuild
+                            if _final is None:
+                                try:
+                                    _dup_prot = _protect_inline(_dup_raw, dialect='ass')
+                                    if not _dup_prot.reason and len(_dup_prot.chunks) == 1:
+                                        _cand_final = _dup_prot.rebuild([_translated_clean])
+                                        if _cand_final and _cand_final != _dup_raw and _same_control_spans(_dup_raw, _cand_final):
+                                            _final = _cand_final
+                                except Exception:
+                                    _final = None
 
+                        # 3. Safe fallback: NEVER call legacy restore_tags() (which shreds multi-word \fn tags!).
+                        # Only preserve the intact leading {...} block verbatim.
                         if _final is None:
-                            _dup_tag_map = _dup.get("tag_map", {})
-                            _dup_tags   = _dup.get("tags", [])
-                            if _dup_tag_map:
-                                _final = restore_tags_from_placeholders(_translated_clean, _dup_tag_map)
-                            elif _dup_tags:
-                                _final = restore_tags(_translated_clean, _dup_tags)
+                            _lead_m = re.match(r'^((?:\{[^}]*\})+)', _dup_raw or '')
+                            if _lead_m and not _translated_clean.startswith('{'):
+                                _final = _lead_m.group(1) + _translated_clean
                             else:
                                 _final = _translated_clean
 
@@ -2589,6 +3044,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             # Ingilizce kalabilir. Bu gecis onlari tek tek yeniden cevirerek
             # kurtarir. Sadece Default/DefaultItalics stilli, Ingilizce kalan,
             # ve kasitli atlanmamis satirlara uygulanir.
+            _rescue_count = 0
+            _rescue_candidates = []
+            _rescue_line_indexes = {id(item): index for index, item in enumerate(structured_events)}
+            _rescue_stage_started = __import__('time').perf_counter()
             _rescue_enabled = prefs.get('rescue_pass', True)
             if _rescue_enabled and translator:
                 _TR_CHARS = set('\u011f\u015f\u00e7\u00f6\u00fc\u0131\u0130\u011e\u015e\u00c7\u00d6\u00dc')
@@ -2615,8 +3074,6 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 # Tek contractla da kabul et ('i\'m' gibi)
                 _ENG_CONTRACTS = {"i'm","i've","you're","he's","she's","it's","don't","can't",
                                   "won't","isn't","aren't","i'll","we'll","i'd","you'd"}
-                _rescue_count = 0
-                _rescue_candidates = []
 
                 def _rescue_is_plain(event):
                     """Only current, source-aligned, unformatted dialogue may be retried."""
@@ -2731,15 +3188,19 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                               f"({len(_rescue_dedup_list)} unique metin cevrilecek){Style.RESET_ALL}")
                     # ────────────────────────────────────────────────────────────────
 
-                    for _rev, _orig_hits in _rescue_dedup_list:
+                    for _rescue_index, (_rev, _orig_hits) in enumerate(_rescue_dedup_list):
                         if not _rescue_is_plain(_rev):
                             continue  # An earlier pass may have changed this event.
                         _cur_clean_r = _rev['text'].strip()
+                        _rescue_outcome = 'rejected'
+                        _rescue_after = _cur_clean_r
+                        _rescue_line_index = _rescue_line_indexes.get(id(_rev), _rescue_index)
+                        _rescue_style = _rev.get('style') or (_rev.get('parts') or [None] * 4)[3] or ''
                         try:
                             # Guard even the older single-line API: a retry must
                             # neither send controls nor accept invented ones.
                             _rres = _translate_safe_cues(
-                                lambda chunks: [translator.translate_single_line(t, retries=3)
+                                lambda chunks: [_flight_translate_single_line(t, retries=3)
                                                 for t in chunks],
                                 [_cur_clean_r], dialect='ass',
                             )[0]
@@ -2763,12 +3224,14 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                     except Exception:
                                         pass
                                     _rescue_count += 1
+                                    _rescue_outcome = 'rescued'
+                                    _rescue_after = _final_r
                                     print(f"{Fore.GREEN}     [Rescue OK] İçerik gizli{Style.RESET_ALL}")
                                     # ── [FIX] Rescue DEDUP Broadcast: Kopyalara yay ──
                                     _rdk_key = _cur_clean_r.strip().lower()
                                     _rdup_group = _rescue_dedup.get(_rdk_key, [])
                                     _rbc = 0
-                                    for _rdup_ev, _ in _rdup_group[1:]:  # Temsilciyi atla (zaten güncellendi)
+                                    for _rdup_idx, (_rdup_ev, _) in enumerate(_rdup_group[1:], start=1):  # Temsilciyi atla (zaten güncellendi)
                                         if not _rescue_is_plain(_rdup_ev):
                                             continue
                                         _rdup_final = _rres
@@ -2779,6 +3242,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                         if _rdup_ev_ref is not None:
                                             _rdup_ev_ref.text = _rdup_final
                                         _rbc += 1
+                                        _flight_line(
+                                            'rescue', _rescue_line_indexes.get(id(_rdup_ev), _rdup_idx),
+                                            _rdup_ev.get('style', ''), 'still_english', 'rescued',
+                                            before=_cur_clean_r, after=_rdup_final,
+                                        )
                                     if _rbc > 0:
                                         _rescue_count += _rbc
                                     # ─────────────────────────────────────────────────
@@ -2790,6 +3258,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             raise
                         except Exception as _re:
                             print(f"{Fore.RED}     [Rescue] Hata ({type(_re).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+                        _flight_line(
+                            'rescue', _rescue_line_index, _rescue_style, 'still_english',
+                            _rescue_outcome, before=_cur_clean_r, after=_rescue_after,
+                        )
                         _time_rescue.sleep(1)
 
                     if _rescue_count > 0:
@@ -2800,6 +3272,16 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         except Exception: pass
                 else:
                     print(f"{Fore.GREEN}   [Rescue] ✓ Tum satirlar cevrilmis — kurtarmaya gerek yok.{Style.RESET_ALL}")
+            _flight_stage(
+                'rescue', 'ok' if _rescue_enabled and translator else 'skipped',
+                f'Rescue { _rescue_count } satırı kurtardı; {max(0, len(_rescue_candidates) - _rescue_count)} satır kaldı.',
+                metrics={
+                    'candidate_lines': len(_rescue_candidates),
+                    'rescued_lines': _rescue_count,
+                    'remaining_lines': max(0, len(_rescue_candidates) - _rescue_count),
+                },
+                duration_ms=(__import__('time').perf_counter() - _rescue_stage_started) * 1000.0,
+            )
             # ============================================================
 
         # ======================================================
@@ -2812,6 +3294,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         # AND: her ikisi de AÇIK olursa şarkı geçişi çalışır.
         _song_pass_on = (bool(prefs.get('use_song_lyrics_pass', True))
                          and bool(prefs.get('translate_song_lyrics', True)))
+        _song_stage_started = __import__('time').perf_counter()
+        _song_line_indexes = {id(item): index for index, item in enumerate(structured_events)}
+        _song_count = 0
+        _song_rejected = 0
+        _song_plain_events = []
         if prefs.get('translate') and _song_pass_on:
             _song_media_ctx = {
                 'title':   prefs.get('media_title', '') or prefs.get('series_title', ''),
@@ -2828,13 +3315,132 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 from notif_bus import push_notif as _pn
                 _pn('song_started', 'info', 3000)
             except Exception: pass
-            # SongPass historically strips {...} and reattaches only some
-            # leading tags; never let it see a styled, timed or unknown-code
-            # cue (nor an unsafe intermediate result). It remains available
-            # for plain untimed English lyric lines.
+
+            _song_count = 0
+            _song_rejected = 0
+            # ── [AŞAMA 5: YENİ ŞARKI ÇEVİRİ ORKESTRATÖRÜ] ────────────────────
+            # song_classifier tarafından ayrılan OP/ED/INSERT gruplarını
+            # lirik Türkçe prompt + medya/wiki bağlamı + ana çeviri pacing'i
+            # + kod-kayıpsız geri yayım (\pos/\fad/karaoke/gradient) ile çevirir.
+            try:
+                from processor.song_classifier import (
+                    SongCueInput as _SCue2,
+                    partition_dialogue_and_songs as _part_songs,
+                )
+                from processor.song_translation_engine import (
+                    SongGroupRequest as _SGrpReq,
+                    SongMediaContext as _SMediaCtx,
+                    SongPacingConfig as _SPacing,
+                    translate_song_groups as _tr_song_groups,
+                )
+                _reserved_song_ev_map = {}
+                _sc_inputs = []
+                for _se_i, _se_item in enumerate(structured_events):
+                    if _se_item.get('type') != 'song_reserved' and _se_item.get('reason') != 'song_en_phase2':
+                        continue
+                    _sref = _se_item.get('_pysubs2_ev')
+                    _sparts = _se_item.get('parts') or []
+                    if _sref is None or len(_sparts) < 10:
+                        continue
+                    _reserved_song_ev_map[_se_i] = _se_item
+                    _sc_inputs.append(_SCue2(
+                        index=_se_i,
+                        start_ms=int(getattr(_sref, 'start', 0) or 0),
+                        end_ms=int(getattr(_sref, 'end', 0) or 0),
+                        style=str(_se_item.get('style', '') or ''),
+                        text=str(_sparts[9] or ''),
+                        effect=str(_se_item.get('effect', '') or ''),
+                        actor=str(_se_item.get('actor', '') or ''),
+                    ))
+                if _sc_inputs:
+                    _spart = _part_songs(_sc_inputs, translate_songs=True)
+                    _sc_by_idx = {c.index: c.text for c in _sc_inputs}
+                    _sreqs = [
+                        _SGrpReq(
+                            group_id=g.group_id,
+                            section=g.section,
+                            canonical_text=g.canonical_text,
+                            raw_member_texts={
+                                m_idx: _sc_by_idx[m_idx]
+                                for m_idx in g.member_indices
+                                if m_idx in _sc_by_idx
+                            },
+                            has_karaoke=g.has_karaoke,
+                            has_gradient=g.has_gradient,
+                        )
+                        for g in _spart.song_groups
+                    ]
+                    if _sreqs:
+                        _sctx = _SMediaCtx(
+                            title=str(prefs.get('media_title', '') or prefs.get('series_title', '') or ''),
+                            media_type=str(prefs.get('content_type', 'anime') or 'anime'),
+                        )
+                        _sbatch = max(1, int(prefs.get('batch_size', 10) or 10))
+                        _sdelay = float(prefs.get('batch_delay_seconds', 3.0) if prefs.get('batch_delay_seconds') is not None else 3.0)
+                        _srpm = int(prefs.get('account_rpm_limit', 8) or 8)
+                        _spacing = _SPacing(batch_size=_sbatch, batch_delay_sec=_sdelay, max_rpm=_srpm)
+
+                        def _song_tr_adapter(lines, sys_prompt):
+                            _prev_ctx = getattr(translator, '_additional_context', '')
+                            try:
+                                if hasattr(translator, 'set_additional_context'):
+                                    translator.set_additional_context(sys_prompt)
+                                return translator.translate_batch(lines)
+                            finally:
+                                if hasattr(translator, 'set_additional_context'):
+                                    translator.set_additional_context(_prev_ctx)
+
+                        _sres = _tr_song_groups(
+                            _sreqs,
+                            _song_tr_adapter,
+                            enabled=True,
+                            media_ctx=_sctx,
+                            pacing=_spacing,
+                        )
+                        for _se_i, _new_song_txt in _sres.updated_texts.items():
+                            _se_item = _reserved_song_ev_map.get(_se_i)
+                            if not _se_item:
+                                continue
+                            _sref = _se_item['_pysubs2_ev']
+                            _orig_s = _original_cues.get(id(_sref))
+                            if (_new_song_txt and '\n' not in _new_song_txt and '\r' not in _new_song_txt
+                                    and (_orig_s is None or _same_control_spans(_orig_s, _new_song_txt))):
+                                _sref.text = _new_song_txt
+                                _se_item['parts'][9] = _new_song_txt
+                                _se_item['text'] = _new_song_txt
+                                _song_count += 1
+                            else:
+                                _song_rejected += 1
+                        if _sres.translated_groups:
+                            print(
+                                f"{Fore.MAGENTA}   [♫ SongEngine] {_sres.translated_groups} şarkı grubu → "
+                                f"{_song_count} satır çevrildi ({_sres.api_calls} API çağrısı){Style.RESET_ALL}"
+                            )
+                        if _flight is not None:
+                            _flight.record_stage('song_engine', 'ok', f"{_sres.translated_groups} şarkı grubu -> {_song_count} satır", metrics={
+                                'translated_groups': _sres.translated_groups,
+                                'broadcast_lines': _song_count,
+                                'failed_groups': _sres.failed_groups,
+                                'api_calls': _sres.api_calls,
+                            })
+                        _rpt_se = get_report()
+                        if _rpt_se and hasattr(_rpt_se, 'set_song_engine_stats'):
+                            _rpt_se.set_song_engine_stats(
+                                groups=_sres.translated_groups,
+                                translated_lines=_song_count,
+                                api_calls=_sres.api_calls,
+                                failed_groups=_sres.failed_groups,
+                            )
+            except Exception as _se_err:
+                print(f"{Fore.YELLOW}   [♫ SongEngine] Fallback ({type(_se_err).__name__}){Style.RESET_ALL}")
+            # ─────────────────────────────────────────────────────────────────
+
+            # Yedek: yeni motorun almadığı sade etiketsiz şarkı satırları
             _song_plain_events = []
             _song_before = {}
             for _song_ev in structured_events:
+                if _song_ev.get('type') == 'song_reserved' and _song_count > 0:
+                    continue
                 _song_ref = _song_ev.get('_pysubs2_ev')
                 _song_source = _original_cues.get(id(_song_ref))
                 _song_parts = _song_ev.get('parts') or []
@@ -2849,15 +3455,41 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                        for check in _song_checks):
                     continue
                 _song_plain_events.append(_song_ev)
-                _song_before[id(_song_ev)] = (_song_current, _song_ev.get('text'))
-            _song_count = translate_song_lyrics_pass(
-                _song_plain_events, translator, _song_media_ctx
-            ) if _song_plain_events else 0
-            _song_rejected = 0
-            for _song_ev in _song_plain_events:
+                _song_before[id(_song_ev)] = (_song_current, _song_ev.get('text'), _song_source)
+            _song_original_translate_batch = translator.translate_batch
+            _song_adapter_installed = False
+            def _song_tr_adapter(lines, *args, **kwargs):
+                return _flight_call(
+                    'song_engine', lines,
+                    lambda: _song_original_translate_batch(lines, *args, **kwargs),
+                )
+            try:
+                translator.translate_batch = _song_tr_adapter
+                _song_adapter_installed = True
+            except Exception:
+                pass
+            try:
+                if _song_plain_events:
+                    _song_count += translate_song_lyrics_pass(
+                        _song_plain_events, translator, _song_media_ctx
+                    )
+            finally:
+                if _song_adapter_installed:
+                    try:
+                        translator.translate_batch = _song_original_translate_batch
+                    except Exception:
+                        pass
+            for _song_index, _song_ev in enumerate(_song_plain_events):
                 _song_ref = _song_ev['_pysubs2_ev']
-                _was, _was_item = _song_before[id(_song_ev)]
+                _was, _was_item, _song_source = _song_before[id(_song_ev)]
                 _now = _song_ev['parts'][9]
+                _stripped_now = _strip_unrequested_song_list_prefix(_song_source, _now)
+                if _stripped_now != _now:
+                    _now = _stripped_now
+                    _song_ev['parts'][9] = _now
+                    _song_ref.text = _now
+                _song_style = (_song_ev.get('parts') or [None] * 4)[3] or _song_ev.get('style', '')
+                _song_line_index = _song_line_indexes.get(id(_song_ev), _song_index)
                 _probe = _protect_inline(_now, dialect='ass')
                 if (_probe.reason or any(k == 'opaque' for k, _ in _probe.parts) or
                         not _now.strip() or '\n' in _now or '\r' in _now or
@@ -2866,6 +3498,17 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     _song_ev['parts'][9] = _was
                     _song_ev['text'] = _was_item
                     _song_rejected += 1
+                    _flight_line(
+                        'song_engine', _song_line_index, _song_style,
+                        'song_group_failed_or_rejected', 'kept_source',
+                        before=_was, after=_was,
+                    )
+                elif _now == _was:
+                    _flight_line(
+                        'song_engine', _song_line_index, _song_style,
+                        'song_group_failed_or_rejected', 'kept_source',
+                        before=_was, after=_now,
+                    )
             if _song_rejected:
                 print(f'{Fore.YELLOW}   [Safety] {_song_rejected} unsafe song edits rejected.{Style.RESET_ALL}')
             if _song_count > 0:
@@ -2882,6 +3525,17 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 except Exception: pass
         elif not _song_pass_on:
             print(f"{Fore.YELLOW}   [♫ Motor] Şarkı sözü geçişi KAPALI — normal çeviri kullanıldı{Style.RESET_ALL}")
+        _flight_stage(
+            'song_engine', 'ok' if prefs.get('translate') and _song_pass_on else 'skipped',
+            f'SongEngine {len(_song_plain_events)} satırı değerlendirdi; {_song_count} satır çevrildi.',
+            metrics={
+                'candidate_lines': len(_song_plain_events),
+                'translated_lines': _song_count,
+                'rejected_lines': _song_rejected,
+                'batch_count': _flight_batch_indexes.get('song_engine', 0),
+            },
+            duration_ms=(__import__('time').perf_counter() - _song_stage_started) * 1000.0,
+        )
         # ======================================================
 
 
@@ -3021,17 +3675,34 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             # Final read-independent invariant: cache, dedup and QA can all
             # change an event *after* batch reconstruction. Reject a cue whose
             # original opaque spans were moved, dropped or duplicated.
-            for _ev in _ass_reader._subs:
+            _safety_started = __import__('time').perf_counter()
+            _safety_reverted_count = 0
+            for _safety_index, _ev in enumerate(_ass_reader._subs):
                 _source = _original_cues.get(id(_ev))
                 if _source is not None and _ev.text != _source:
                     if not _same_control_spans(_source, _ev.text):
                         print(f'{Fore.YELLOW}   [Safety] Control spans changed; keeping source cue.{Style.RESET_ALL}')
+                        _flight_line(
+                            'safety_check', _safety_index, getattr(_ev, 'style', ''),
+                            'control_spans_changed', 'reverted_to_source',
+                            before=_source, after=_ev.text,
+                        )
+                        _safety_reverted_count += 1
                         _ev.text = _source
                         stats_skipped += 1
+            _flight_stage(
+                'safety_check', 'ok', 'ASS control span güvenlik kontrolü tamamlandı.',
+                metrics={'safety_reverted_count': _safety_reverted_count},
+                duration_ms=(__import__('time').perf_counter() - _safety_started) * 1000.0,
+            )
 
         # QA edits the in-memory events. Do not publish a partial file yet:
         # the sole atomic write happens after its changes are checked below.
         _before_qa = {id(ev): (ev.text, ev.type) for ev in _ass_reader._subs}
+        _qa_res = {}
+        _qa_started = __import__('time').perf_counter()
+        _qa_line_rescued = 0
+        _qa_line_rejected = 0
         # ── [QA Rescue Pass] Post-çeviri kurtarma + HTML rapor ───────────────
         if prefs.get('qa_rescue_pass', True):
             try:
@@ -3040,17 +3711,55 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 if _qa_subs is not None:
                     _qa_rpt  = get_report()
                     _qa_anime = prefs.get('media_title', '') or prefs.get('series_title', '')
-                    _qa_res  = run_qa_rescue_pass(
-                        pysubs2_subs = _qa_subs,
-                        en_file_path = filepath,   # filepath = islenen ASS dosyasi
-                        translator   = translator,
-                        prefs        = prefs,
-                        output_path  = output_path,
-                        report       = _qa_rpt,
-                        anime_title  = _qa_anime,
-                        verbose      = True,
-                        save_output  = False,
-                    )
+                    _qa_original_translate_batch = translator.translate_batch if translator else None
+                    _qa_original_single_line = getattr(translator, 'translate_single_line', None) if translator else None
+                    _qa_adapter_installed = False
+                    _qa_single_adapter_installed = False
+                    if _qa_original_translate_batch is not None:
+                        def _qa_tr_adapter(lines, *args, **kwargs):
+                            return _flight_call(
+                                'qa_rescue', lines,
+                                lambda: _qa_original_translate_batch(lines, *args, **kwargs),
+                            )
+                        try:
+                            translator.translate_batch = _qa_tr_adapter
+                            _qa_adapter_installed = True
+                        except Exception:
+                            pass
+                    if _qa_original_single_line is not None:
+                        def _qa_single_adapter(text, *args, **kwargs):
+                            return _flight_call(
+                                'qa_rescue', [text],
+                                lambda: _qa_original_single_line(text, *args, **kwargs),
+                            )
+                        try:
+                            translator.translate_single_line = _qa_single_adapter
+                            _qa_single_adapter_installed = True
+                        except Exception:
+                            pass
+                    try:
+                        _qa_res  = run_qa_rescue_pass(
+                            pysubs2_subs = _qa_subs,
+                            en_file_path = filepath,   # filepath = islenen ASS dosyasi
+                            translator   = translator,
+                            prefs        = prefs,
+                            output_path  = output_path,
+                            report       = _qa_rpt,
+                            anime_title  = _qa_anime,
+                            verbose      = True,
+                            save_output  = False,
+                        )
+                    finally:
+                        if _qa_adapter_installed:
+                            try:
+                                translator.translate_batch = _qa_original_translate_batch
+                            except Exception:
+                                pass
+                        if _qa_single_adapter_installed:
+                            try:
+                                translator.translate_single_line = _qa_original_single_line
+                            except Exception:
+                                pass
                     if _qa_res.get('rescued', 0) > 0:
                         print(f"{Fore.GREEN}   [QA-Rescue] {_qa_res['rescued']} satır kurtarıldı, "
                               f"{_qa_res.get('remaining',0)} hâlâ İngilizce{Style.RESET_ALL}")
@@ -3058,13 +3767,21 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             from notif_bus import push_notif as _pn
                             _pn('qa_rescue', 'positive', 6000)
                         except Exception: pass
+                    if _flight is not None:
+                        _flight.record_stage('qa_rescue', 'ok', f"{_qa_res.get('rescued', 0)} satır kurtarıldı", metrics={
+                            'rescued': int(_qa_res.get('rescued', 0) or 0),
+                            'remaining': int(_qa_res.get('remaining', 0) or 0),
+                        })
             except ProviderHalt:
                 raise
             except Exception as _qa_err:
                 print(f"{Fore.YELLOW}   [QA-Rescue] Atlandı ({type(_qa_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
+        if not isinstance(_qa_res, dict):
+            _qa_res = {}
         _qa_rejected = 0
-        for _ev in _ass_reader._subs:
+        for _qa_index, _ev in enumerate(_ass_reader._subs):
             _was_text, _was_type = _before_qa[id(_ev)]
+            _qa_outcome = ''
             _source = _original_cues[id(_ev)]
             if _ev.text != _was_text or _ev.type != _was_type:
                 _qa_probe = _protect_inline(_was_text, dialect='ass')
@@ -3084,12 +3801,37 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 if not _safe_qa:
                     _ev.text, _ev.type = _was_text, _was_type
                     _qa_rejected += 1
+                    _qa_outcome = 'rejected'
+                elif _ev.text != _was_text:
+                    _qa_outcome = 'rescued'
             if not _same_control_spans(_source, _ev.text):
                 _ev.text = _source
                 _ev.type = 'Comment' if _was_type == 'Comment' else _was_type
                 _qa_rejected += 1
+                _qa_outcome = 'rejected'
+            if _qa_outcome:
+                _flight_line(
+                    'qa_rescue', _qa_index, getattr(_ev, 'style', ''),
+                    'untranslated_in_main_or_song', _qa_outcome,
+                    before=_was_text, after=_ev.text,
+                )
+                if _qa_outcome == 'rescued':
+                    _qa_line_rescued += 1
+                else:
+                    _qa_line_rejected += 1
         if _qa_rejected:
             print(f'{Fore.YELLOW}   [Safety] {_qa_rejected} QA edit(s) rejected; prior safe cue retained.{Style.RESET_ALL}')
+        _flight_stage(
+            'qa_rescue', 'ok' if prefs.get('qa_rescue_pass', True) else 'skipped',
+            f"QA-Rescue {_qa_line_rescued} satırı kurtardı; {_qa_line_rejected} satırı reddetti.",
+            metrics={
+                'rescued_lines': _qa_line_rescued,
+                'reported_rescued': _qa_res.get('rescued', 0),
+                'remaining_lines': _qa_res.get('remaining', 0),
+                'rejected_lines': _qa_line_rejected,
+            },
+            duration_ms=(__import__('time').perf_counter() - _qa_started) * 1000.0,
+        )
 
         # Count the dialogue actually changed in memory, not successful API
         # attempts: a model can echo English or a later safety check can undo
@@ -3124,6 +3866,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         # Final structural check and the ONE atomic publication. If any event
         # was reordered, a field changed, or a save fails, the output remains
         # absent (or keeps its previous contents) rather than half-translated.
+        _save_output_started = __import__('time').perf_counter()
         _save_ass_keeping_source(
             filepath, output_path, _ass_reader._subs, _original_cues,
             encoding_used, time_offset=time_offset,
@@ -3131,9 +3874,15 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                       if prefs.get('translate') and prefs.get('write_language_header', True)
                       else None),
             style_mode=font_size_mode, source_bytes=_ass_source_bytes,
+            disk_source_bytes=_disk_source_bytes,
             source_signatures=_source_signatures,
             allow_comment_promotion=(prefs.get('translate') and prefs.get('qa_rescue_pass', True)
                                      and prefs.get('qa_rescue_signs', True)),
+        )
+        _flight_stage(
+            'save_output', 'ok', 'Çeviri çıktısı atomik olarak kaydedildi.',
+            metrics={'output_file': os.path.basename(output_path)},
+            duration_ms=(__import__('time').perf_counter() - _save_output_started) * 1000.0,
         )
         print(f"{Fore.GREEN}   [OK] Altyazı kaydedildi: {os.path.basename(output_path)}{Style.RESET_ALL}")
         try:
@@ -3144,6 +3893,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         # ─────────────────────────────────────────────────────────────────────
 
         # ── [Aşama 1] CPS/CPL Doğrulama Özeti ────────────────────────────
+        _validator_started = __import__('time').perf_counter()
+        _validator_warn_count = 0
+        _validator_critical_count = 0
+        _validator_average_cps = 0
+        _timing_overlap_count = 0
 
         if _VALIDATOR_AVAILABLE and prefs.get('validate_cps_cpl', True):
             try:
@@ -3153,6 +3907,9 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 _warn = _val_summary.get('warnings', 0)
                 _scroll = _val_summary.get('scroll_credits', 0)
                 _avg_cps = _val_summary.get('avg_cps', 0)
+                _validator_warn_count = _warn
+                _validator_critical_count = _crit
+                _validator_average_cps = _avg_cps
                 _max_cps = _val_summary.get('max_cps', 0)
                 _max_cpl = _val_summary.get('max_cpl', 0)
                 if _crit > 0 or _warn > 0:
@@ -3192,6 +3949,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 _ov_sum = summarize_overlaps(_ov)
                 _ov_crit = _ov_sum.get('critical', 0)
                 _ov_total = _ov_sum.get('total', 0)
+                _timing_overlap_count = _ov_total
                 if _ov_crit > 0:
                     print(f"{Fore.RED}   [Timing] {_ov_crit} kritik ortusme (100ms+) tespit edildi!{Style.RESET_ALL}")
                     _rpt_ov = get_report()
@@ -3211,8 +3969,20 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             except Exception:
                 pass
         # ────────────────────────────────────────────────────────────────
+        _flight_stage(
+            'validator_timing',
+            'ok' if (_VALIDATOR_AVAILABLE and (prefs.get('validate_cps_cpl', True) or prefs.get('check_timing_overlaps', True))) else 'skipped',
+            'CPS/CPL ve timing örtüşme denetimleri tamamlandı.',
+            metrics={
+                'cps_warnings': _validator_warn_count,
+                'cps_criticals': _validator_critical_count,
+                'average_cps': _validator_average_cps,
+                'timing_overlaps': _timing_overlap_count,
+            },
+            duration_ms=(__import__('time').perf_counter() - _validator_started) * 1000.0,
+        )
 
-        # ── Kalite Raporu Finaliz et ────────────────────────────────
+        # ── Kalite Raporu + Kara Kutu Günlük Kaydı Finalize ─────────
         if prefs.get('generate_html_report', True):
             try:
                 _rpt = get_report()
@@ -3225,6 +3995,21 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     if _rpath:
                         print(f"{Fore.CYAN}   [Rapor] HTML raporu oluşturuldu: {os.path.basename(_rpath)}{Style.RESET_ALL}")
             except Exception as _re:
+                pass
+        if _flight is not None and output_path:
+            try:
+                _flight.record_stage('save_output', 'ok', f"Çıktı kaydedildi: {os.path.basename(output_path)}", metrics={
+                    'translated': int(stats_translated),
+                    'skipped': int(stats_skipped),
+                })
+                _flight.finalize(success=True, final_stats={
+                    'translated': int(stats_translated),
+                    'skipped': int(stats_skipped),
+                })
+                _fl_paths = _flight.save_bundle(output_path)
+                if _fl_paths and _fl_paths.get('markdown'):
+                    print(f"{Fore.CYAN}   [Günlük] Kara kutu kaydı oluşturuldu: Günlük Kayıtları/{os.path.basename(_fl_paths['markdown'])}{Style.RESET_ALL}")
+            except Exception:
                 pass
         # ───────────────────────────────────────────────────────────
 
@@ -3300,32 +4085,58 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         # ─────────────────────────────────────────────────────────────────────
 
         # Başarılı
-        return {
+        return _flight_return({
             "success": True,
             "translated": stats_translated,
             "skipped": stats_skipped
-        }
+        })
             
-    except SubtitleTranslationError:
+    except SubtitleTranslationError as exc:
+        try:
+            if _flight:
+                _flight.record_error('pipeline', f'{type(exc).__name__}: {exc}')
+            _flight_finish(False)
+        except Exception:
+            pass
         raise  # Fail-safe has a fixed message/count, never user file content.
     except SubtitleDocumentError as exc:
         # Do not print an arbitrary exception message even from a document
         # adapter; only this exact, app-authored fail-safe text is public.
         record("worker_error", stage="translation", exc=exc)
+        try:
+            if _flight:
+                _flight.record_error('pipeline', f'{type(exc).__name__}: {exc}')
+            _flight_finish(False)
+        except Exception:
+            pass
         safe_error = ("No safe cue translation; fail-safe left the output untouched"
                       if str(exc) == "No safe cue translation; fail-safe left the output untouched"
                       else "Subtitle preflight failed; previous output untouched.")
         print(f"{Fore.RED}   [!] {safe_error}{Style.RESET_ALL}")
-        return {"success": False, "error": safe_error}
+        return _flight_return({"success": False, "error": safe_error})
     except ProviderHalt as exc:
         # Numeric status and fixed guidance only: no account/body/prompt/URL.
         print(f"{Fore.RED}   [!] {exc}{Style.RESET_ALL}")
+        try:
+            if _flight:
+                _flight.record_error('pipeline', f'{type(exc).__name__}: {exc}')
+            _flight_finish(False)
+        except Exception:
+            pass
         return {"success": False, "error": str(exc)}
     except Exception as e:
         # HTTP exceptions can include ?key=... URLs, provider bodies or local
         # paths. The private journal retains only a closed-schema event/type and
         # app-owned frame; the live UI receives no exception text or traceback.
         record("worker_error", stage="translation", exc=e)
+        try:
+            if _flight:
+                _flight.record_error("pipeline", f"{type(e).__name__}: {e}")
+                _flight_complete_stages()
+                _flight.finalize(success=False)
+                _flight.save_bundle(output_path or filepath)
+        except Exception:
+            pass
         safe_error = "İşlem hatası; ayrıntılar Tanılama Günlüğü'nde (özel içerik gösterilmez)."
         print(f"{Fore.RED}   [!] {safe_error}{Style.RESET_ALL}")
         return {"success": False, "error": safe_error}

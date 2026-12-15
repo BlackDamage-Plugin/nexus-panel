@@ -105,7 +105,8 @@ def save_ass_keeping_source(source_path: str, output_path: str, subs, original_c
                             language: str | None = None, style_mode: str = 'preserve',
                             source_bytes: bytes | None = None, dry_run: bool = False,
                             source_signatures: dict | None = None,
-                            allow_comment_promotion: bool = False) -> dict:
+                            allow_comment_promotion: bool = False,
+                            disk_source_bytes: bytes | None = None) -> dict:
     """Validate and patch source, or raise before touching output.
 
     Call with dry_run=True before translating; pass its source_signatures back
@@ -248,11 +249,12 @@ def save_ass_keeping_source(source_path: str, output_path: str, subs, original_c
         with tempfile.NamedTemporaryFile(dir=parent, suffix='.ass.tmp', delete=False) as stream:
             temp = stream.name
             stream.write(data)
-        if source_bytes is not None:
+        _expected_disk = disk_source_bytes if disk_source_bytes is not None else source_bytes
+        if _expected_disk is not None:
             # Preflight captured these bytes before an API call. An external
             # edit in the meantime must not be silently overwritten.
             with open(source_path, 'rb') as stream:
-                if stream.read() != raw:
+                if stream.read() != _expected_disk:
                     raise ASSStructureError('Source changed during translation; output untouched')
         os.replace(temp, output_path)
     finally:

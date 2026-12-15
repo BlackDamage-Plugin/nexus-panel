@@ -43,14 +43,14 @@ def build_theme_page():
         cur = "nexus"
         _theme["current"] = cur
 
-    with ui.element("div").classes("page-header"):
-        ui.html('<div class="ph-title">🎨 Tema &amp; Ses Ayarları</div>')
-        ui.html('<div class="ph-sub">Renk paleti, görsel efektler ve ses sistemi</div>')
-
-    with ui.element("div").style("padding:0 28px 20px;display:flex;flex-direction:column;gap:20px"):
+    with ui.element("main").classes("nx-page nx-theme-page"):
+        with ui.element("header").classes("nx-page-header"):
+            with ui.element("div"):
+                ui.html('<div class="nx-page-title">Tema &amp; Ses Ayarları</div>')
+                ui.html('<div class="nx-page-sub">Renk paleti, görsel efektler ve ses sistemi.</div>')
 
         # ── Tema kartları ──
-        with ui.element("div").classes("card"):
+        with ui.element("div").classes("card nx-card"):
             ui.html(f'<div class="card-title">🎨 RENK PALETİ — {len(THEME_DEFS)} TEMA</div>')
             with ui.element("div").style(
                 "display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:4px"
@@ -143,7 +143,7 @@ def build_theme_page():
                         )
 
         # ── Görsel Efektler ──
-        with ui.element("div").classes("card"):
+        with ui.element("div").classes("card nx-card"):
             ui.html(f'<div class="card-title">✨ GÖRSEL EFEKTLER</div>')
             with ui.element("div").style("display:grid;grid-template-columns:1fr 1fr;gap:12px"):
                 _vfx_toggle("Aurora Arka Plan",      "Animasyonlu neon arka plan efekti", True, "document.body.classList.toggle('no-aurora', !v)")
@@ -154,7 +154,7 @@ def build_theme_page():
                 _vfx_toggle("Neon Glow",             "Aktif elemanlarda parlama efekti",  True, "document.body.classList.toggle('no-neon', !v)")
 
         # ── Ses Sistemi ──
-        with ui.element("div").classes("card card-cyan"):
+        with ui.element("div").classes("card nx-card card-cyan"):
             ui.html(f'<div class="card-title" style="color:{C["CYAN"]}">🔊 SES SİSTEMİ</div>')
             snd_on = _sound["on"]
 
@@ -216,7 +216,7 @@ def build_theme_page():
                         nbtn("▶", click=test_sound, variant="icon", size="sm")
 
         # ── Bilgi ──
-        with ui.element("div").classes("card").style("padding:16px"):
+        with ui.element("div").classes("card nx-card").style("padding:16px"):
             ui.html(f"""
             <div style="display:flex;align-items:start;gap:14px">
               <div style="font-size:28px">ℹ️</div>
@@ -245,7 +245,7 @@ def _build_bg_section():
     bg_blur    = prefs.get("bg_blur",       0)
     bg_dark    = prefs.get("bg_dark",       0.55)
 
-    with ui.element("div").classes("card card-purple"):
+    with ui.element("div").classes("card nx-card card-purple"):
         ui.html(f'<div class="card-title">🖼️ ÖZEL ARKA PLAN RESMİ</div>')
 
         # Önizleme çubuğu
