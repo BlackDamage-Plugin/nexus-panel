@@ -322,13 +322,16 @@ class PageContractTests(unittest.TestCase):
                 module = importlib.import_module("pages." + name)
                 self.assertTrue(callable(getattr(module, "build_glossary" if name == "glossary_page" else "build_" + name)))
 
-    def test_pages_keep_theme_constants_and_shared_buttons(self):
+    def test_pages_keep_nx_contract_classes_and_low_inline_style(self):
         for name in PAGES:
             with self.subTest(page=name):
                 source = (UI / "pages" / (name + ".py")).read_text(encoding="utf-8")
-                self.assertIn("from ng_config import", source)
-                self.assertTrue("C[" in source or "C2" in source or "var(--" in source)
-                self.assertIn("from pages.helpers import", source)
+                self.assertIn("nx-page", source)
+                self.assertIn("nx-card", source)
+                self.assertIn("nx-btn", source)
+                self.assertIn("nx-badge", source)
+                self.assertLessEqual(source.count(".style("), 1,
+                                     f"{name}.py inline .style() budget exceeded")
 
     def test_reports_actions_and_safe_markdown_preview(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -346,20 +349,19 @@ class PageContractTests(unittest.TestCase):
                 with container:
                     reports.build_reports()
                 text = visible(container)
-                self.assertIn("HTML Raporu Aç", text)
-                self.assertIn("Kara Kutu Günlüğü (.flight_log.md) Görüntüle", text)
+                self.assertIn("HTML Rapor", text)
+                self.assertIn("Kara Kutu Günlüğü", text)
                 self.assertIn("Sanitizer-V2", text)
                 self.assertIn("QA-Rescue", text)
                 self.assertIn("AI", text)
+                self.assertIn("Kalite", text)
                 with container:
-                    click(button(container, "Kara Kutu Günlüğü (.flight_log.md) Görüntüle"))
+                    click(button(container, "Kara Kutu Günlüğü"))
                 self.assertIn("# Synthetic\n<script>alert(1)</script>", labels(container))
                 self.assertNotIn("<script>alert(1)</script>", visible(container))
-                with container:
-                    click(button(container, "Kara Kutu JSON (.flight_log.json)"))
                 self.assertTrue(any('"ai_calls": 3' in value for value in labels(container)))
                 with container:
-                    click(next(e for e in reversed(list(container.descendants())) if e.tag == "button" and any(isinstance(c, Html) and "Klasör Aç" in c.content for c in e.default_slot.children)))
+                    click(next(e for e in reversed(list(container.descendants())) if e.tag == "button" and any(isinstance(c, Html) and "Klasörü Aç" in c.content for c in e.default_slot.children)))
                 self.assertIn(str(journal), [c.args[0] for c in opener.call_args_list])
 
     def test_reports_html_preview_uses_only_escaped_endpoint_url(self):
@@ -372,6 +374,8 @@ class PageContractTests(unittest.TestCase):
                  mock.patch.object(reports.ui, "timer"), mock.patch.object(reports.ui, "run_javascript"):
                 with container:
                     reports.build_reports()
+            with container:
+                click(button(container, "HTML Rapor"))
             iframe = next(e.content for e in container.descendants() if isinstance(e, Html) and 'id="report-iframe"' in e.content)
             self.assertIn("/api/serve_report?path=", iframe)
             self.assertIn("%27", iframe)

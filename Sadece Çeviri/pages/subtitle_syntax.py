@@ -1,10 +1,9 @@
 """NiceGUI controls for the shared subtitle-syntax registry and local findings."""
 import asyncio
+import html
 
 from nicegui import ui
 
-from ng_config import C
-from pages.helpers import nbtn
 from subtitle_syntax_registry import (
     add_local_marker,
     check_for_updates,
@@ -24,29 +23,39 @@ _FORMATS = ("ass", "ssa", "srt", "vtt")
 _ISSUE_URL = "https://github.com/BlackDamage-Plugin/nexus-panel/issues/new?template=subtitle-syntax.yml"
 
 
+def _btn(label, *, click=None, variant="primary", full=False):
+    el = ui.element("button").classes(
+        f"nx-btn nx-btn-{variant}" + (" nx-btn-full" if full else ""))
+    with el:
+        ui.html(label)
+    if click is not None:
+        el.on("click", click)
+    return el
+
+
+def _badge(text, kind="info"):
+    return ui.html(f'<span class="nx-badge is-{kind}">{html.escape(str(text))}</span>')
+
+
 def build_subtitle_syntax():
-    with ui.element("div").classes("page-header"):
-        ui.html('<div class="ph-title">🛡️ Altyazı Kodları &amp; Öğrenme</div>')
-        ui.html('<div class="ph-sub">Biçim kodlarını çeviriden ayırır, belirsiz yapıları güvenle korur ve kişisel içerik paylaşmadan ortak kaydın gelişmesine yardımcı olur.</div>')
+    with ui.element("div").classes("nx-page"):
+        with ui.element("div").classes("nx-page-header"):
+            ui.html('<div class="nx-page-title">🛡️ Altyazı Kodları &amp; Öğrenme</div>')
+            ui.html('<div class="nx-page-sub">Biçim kodlarını çeviriden ayırır, belirsiz yapıları güvenle korur '
+                    've kişisel içerik paylaşmadan ortak kaydın gelişmesine yardımcı olur.</div>')
 
-    with ui.element("div").style("padding:16px 28px 28px;display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 150px);overflow-y:auto"):
-        status_box = ui.element("div").classes("card card-cyan")
-        markers_box = ui.element("div").classes("card")
-        candidates_box = ui.element("div").classes("card")
-        observations_box = ui.element("div").classes("card")
-        rules_box = ui.element("div").classes("card")
-
-        with ui.element("div").classes("card card-cyan"):
-            ui.label("Yerel, gizlilik odaklı çalışma").classes("card-title").style(f"color:{C['CYAN']}")
+        with ui.element("div").classes("nx-card"):
+            with ui.element("div").classes("nx-card-header"):
+                ui.html('<div class="nx-card-title">Yerel, gizlilik odaklı çalışma</div>')
             ui.label(
                 "ASS/SSA biçim blokları ve satır kodları; SRT zamanlama yapısı; WebVTT cue, "
                 "etiket ve metadata blokları mevcut güvenli ayrıştırıcıyla korunur. "
                 "Belirsiz/bozuk cue çevrilmeden bırakılır. Yerel gözlemler yalnızca biçim ve "
                 "sabit güvenlik nedeni sayılarını tutar; altyazı metni, dosya adı/yolu, seri adı "
                 "ve API verisi kaydedilmez veya gönderilmez."
-            ).style(f"color:{C['MUTED']};font-size:12px;line-height:1.6")
+            ).classes("nx-card-desc")
 
-        with ui.element("div").style("display:flex;gap:8px;flex-wrap:wrap;align-items:center"):
+        with ui.row():
             async def update_registry():
                 update_btn.disable()
                 try:
@@ -73,25 +82,25 @@ def build_subtitle_syntax():
                             media_type="application/json")
                 ui.notify("Gizlilik filtresinden geçmiş katkı dosyası indirildi; otomatik gönderim yapılmadı.", type="positive")
 
-            update_btn = nbtn("🌐 Ortak kaydı denetle", click=update_registry, size="sm")
-            nbtn("📦 Güvenli öneri dosyasını indir", click=export_review_file, variant="ghost", size="sm")
-            ui.link("GitHub'da katkı/inceleme aç", _ISSUE_URL, new_tab=True).style(
-                f"font-size:11px;color:{C['CYAN']};margin-left:4px")
+            update_btn = _btn("🌐 Ortak kaydı denetle", click=update_registry, variant="secondary")
+            _btn("📦 Güvenli öneri dosyasını indir", click=export_review_file, variant="secondary")
+            ui.link("GitHub'da katkı/inceleme aç", _ISSUE_URL, new_tab=True)
 
-        with ui.element("div").classes("card"):
-            ui.label("Bu bilgisayarda görülen özel kod belirteci").classes("card-title").style(f"color:{C['PURPLE2']}")
+        with ui.element("div").classes("nx-card"):
+            with ui.element("div").classes("nx-card-header"):
+                ui.html('<div class="nx-card-title">Bu bilgisayarda görülen özel kod belirteci</div>')
             ui.label(
                 "Örn. [[TOKEN_NAME]] biçim ailesi otomatik korunur; @@TOKEN_NAME@@ gibi bilinmeyen özel belirteçler "
-            "buradan ekleyebilirsin. Yalnızca boşluksuz ve kod biçimindeki tam belirteçler kabul edilir. "
-            "Eklediğin belirteç "
+                "buradan ekleyebilirsin. Yalnızca boşluksuz ve kod biçimindeki tam belirteçler kabul edilir. "
+                "Eklediğin belirteç "
                 "hemen bu kurulumda korunur; ortak kayda kendiliğinden gönderilmez. Öneri dosyasına "
                 "eklemek için dışa aktarabilir ve paylaşmadan önce içeriğini inceleyebilirsin. "
                 "Kişisel/özel ad içeren bir belirteci ortak katkıya koyma."
-            ).style(f"color:{C['MUTED']};font-size:11px;line-height:1.5;margin:4px 0 10px")
-            with ui.element("div").style("display:flex;gap:8px;align-items:center;flex-wrap:wrap"):
-                marker_input = ui.input(placeholder="Örn. [[TOKEN_NAME]]").style("min-width:250px")
+            ).classes("nx-card-desc")
+            with ui.row():
+                marker_input = ui.input(placeholder="Örn. [[TOKEN_NAME]]")
                 dialect_select = ui.select(list(_FORMATS), value=list(_FORMATS), multiple=True,
-                                           label="Biçimler").style("min-width:230px")
+                                           label="Biçimler")
 
                 def add_marker():
                     value = str(marker_input.value or "").strip()
@@ -103,80 +112,90 @@ def build_subtitle_syntax():
                     ui.notify("Belirteç bu bilgisayarda korumaya alındı.", type="positive")
                     refresh()
 
-                nbtn("➕ Yerel korumaya ekle", click=add_marker, variant="success", size="sm")
+                _btn("➕ Yerel korumaya ekle", click=add_marker, variant="primary")
+
+        status_box = ui.element("div").classes("nx-card")
+        markers_box = ui.element("div").classes("nx-card")
+        candidates_box = ui.element("div").classes("nx-card")
+        observations_box = ui.element("div").classes("nx-card")
+        rules_box = ui.element("div").classes("nx-card")
 
         def refresh():
             status_box.clear()
             status = registry_status()
             with status_box:
-                with ui.element("div").style("display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"):
-                    with ui.element("div"):
-                        ui.label(f"Ortak kayıt v{status['version']}").classes("card-title").style(f"font-size:20px;color:{C['CYAN']};margin-bottom:4px")
-                        ui.label(f"Son güncelleme: {status['updated_utc'] or 'paketle gelen kayıt'}").style(f"font-size:11px;color:{C['MUTED']}")
+                with ui.row():
+                    with ui.column():
+                        ui.html(f'<div class="nx-card-title">Ortak kayıt v{html.escape(str(status["version"]))}</div>')
+                        ui.label(f"Son güncelleme: {status['updated_utc'] or 'paketle gelen kayıt'}").classes("nx-card-desc")
                     for label, value in (("Kurallı biçim ailesi", status["rules"]),
                                          ("Ortak özel belirteç", status["community_markers"]),
                                          ("Bu bilgisayara özel", status["local_markers"]),
                                          ("Yeni belirteç adayı", status["local_candidates"])):
-                        with ui.element("div").style(f"padding:10px 14px;border:1px solid {C['BORDER']};border-radius:10px;min-width:140px"):
-                            ui.label(str(value)).style(f"font-size:20px;font-weight:900;color:{C['TEXT']}")
-                            ui.label(label).style(f"font-size:10px;color:{C['MUTED']}")
+                        with ui.element("div").classes("nx-badge is-info"):
+                            ui.html(f'{html.escape(str(value))} · {html.escape(label)}')
 
             markers_box.clear()
             with markers_box:
-                ui.label("Bu kurulumdaki özel belirteçler").classes("card-title").style(f"color:{C['TEXT']}")
+                ui.html('<div class="nx-card-header"><div class="nx-card-title">Bu kurulumdaki özel belirteçler</div></div>')
                 markers = local_markers()
                 if not markers:
-                    ui.label("Henüz kullanıcı tarafından eklenmiş belirteç yok.").style(f"color:{C['MUTED']};font-size:11px")
+                    with ui.element("div").classes("nx-empty-state"):
+                        ui.html("<div>Henüz kullanıcı tarafından eklenmiş belirteç yok.</div>")
                 for marker in markers:
-                    with ui.element("div").style(f"display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid {C['BORDER']};padding:8px 0"):
-                        ui.label(marker["value"]).style("font-family:Consolas,monospace;font-size:12px")
-                        ui.label(", ".join(marker["dialects"])).style(f"font-size:10px;color:{C['MUTED']}")
-                        nbtn("Kaldır", click=lambda value=marker["value"]: remove_marker(value),
-                             variant="danger", size="sm")
+                    with ui.row():
+                        ui.label(marker["value"])
+                        ui.label(", ".join(marker["dialects"])).classes("nx-card-desc")
+                        _btn("Kaldır", click=lambda value=marker["value"]: remove_marker(value),
+                             variant="danger")
 
             candidates_box.clear()
             with candidates_box:
-                with ui.element("div").style("display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"):
-                    ui.label("Otomatik saptanan belirteç adayları").classes("card-title").style(f"color:{C['TEXT']};margin-bottom:0")
-                    nbtn("Adayları temizle", click=clear_local_candidates, variant="ghost", size="sm")
+                with ui.row():
+                    ui.html('<div class="nx-card-title">Otomatik saptanan belirteç adayları</div>')
+                    _btn("Adayları temizle", click=clear_local_candidates, variant="secondary")
                 candidate_items = local_candidates()
                 if not candidate_items:
-                    ui.label("Henüz yeni, kod biçimli belirteç adayı yok.").style(f"font-size:11px;color:{C['MUTED']};margin-top:8px")
+                    with ui.element("div").classes("nx-empty-state"):
+                        ui.html("<div>Henüz yeni, kod biçimli belirteç adayı yok.</div>")
                 else:
-                    ui.label("Yalnızca yüksek güvenli, boşluksuz token yapıları sayılır; çevresindeki altyazı metni saklanmaz.").style(f"font-size:10px;color:{C['MUTED']};margin-top:5px")
+                    ui.label("Yalnızca yüksek güvenli, boşluksuz token yapıları sayılır; çevresindeki altyazı metni saklanmaz.").classes("nx-card-desc")
                     for item in candidate_items:
-                        with ui.element("div").style(f"display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid {C['BORDER']};padding:8px 0;flex-wrap:wrap"):
-                            ui.label(item["value"]).style("font-family:Consolas,monospace;font-size:12px")
-                            ui.label(f"{item['dialect'].upper()} · {item['count']} kez · yerel aday").style(f"font-size:10px;color:{C['MUTED']}")
-                            with ui.element("div").style("display:flex;gap:5px"):
-                                nbtn("Bu bilgisayarda etkinleştir", click=lambda d=item["dialect"], value=item["value"]: promote_candidate(d, value),
-                                     variant="success", size="sm")
-                                nbtn("Kaldır", click=lambda d=item["dialect"], value=item["value"]: remove_candidate_local(d, value),
-                                     variant="ghost", size="sm")
+                        with ui.row():
+                            ui.label(item["value"])
+                            ui.label(f"{item['dialect'].upper()} · {item['count']} kez · yerel aday").classes("nx-card-desc")
+                            _btn("Bu bilgisayarda etkinleştir",
+                                 click=lambda d=item["dialect"], value=item["value"]: promote_candidate(d, value),
+                                 variant="primary")
+                            _btn("Kaldır",
+                                 click=lambda d=item["dialect"], value=item["value"]: remove_candidate_local(d, value),
+                                 variant="secondary")
 
             observations_box.clear()
             with observations_box:
-                with ui.element("div").style("display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"):
-                    ui.label("Güvenlik nedeniyle çevrilmeden bırakılan örüntü türleri").classes("card-title").style(f"color:{C['TEXT']};margin-bottom:0")
-                    nbtn("🧹 Yerel sayaçları temizle", click=clear_local, variant="ghost", size="sm")
+                with ui.row():
+                    ui.html('<div class="nx-card-title">Güvenlik nedeniyle çevrilmeden bırakılan örüntü türleri</div>')
+                    _btn("🧹 Yerel sayaçları temizle", click=clear_local, variant="secondary")
                 items = local_observations()
                 if not items:
-                    ui.label("Henüz yerel gözlem yok. Gözlemler yalnızca bu bilgisayarda tutulur.").style(f"font-size:11px;color:{C['MUTED']};margin-top:8px")
+                    with ui.element("div").classes("nx-empty-state"):
+                        ui.html("<div>Henüz yerel gözlem yok. Gözlemler yalnızca bu bilgisayarda tutulur.</div>")
                 else:
-                    with ui.element("div").style("display:flex;flex-direction:column;margin-top:8px"):
+                    with ui.column():
                         for item in items:
-                            with ui.element("div").style(f"display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid {C['BORDER']};padding:7px 0;flex-wrap:wrap"):
-                                ui.label(item["dialect"].upper()).style(f"font-size:10px;font-weight:800;color:{C['CYAN']};min-width:45px")
-                                ui.label(item["reason"]).style("font-family:Consolas,monospace;font-size:11px;flex:1")
-                                ui.label(f"{item['count']} kez").style(f"font-size:11px;color:{C['MUTED']}")
+                            with ui.row():
+                                ui.html(f'<span class="nx-badge is-info">{html.escape(item["dialect"].upper())}</span>')
+                                ui.label(item["reason"])
+                                ui.label(f"{item['count']} kez").classes("nx-card-desc")
 
             rules_box.clear()
             with rules_box:
-                ui.label("Merkezi kayıt: uygulanan güvenli ayrıştırma aileleri").classes("card-title").style(f"color:{C['TEXT']}")
+                ui.html('<div class="nx-card-header"><div class="nx-card-title">Merkezi kayıt: uygulanan güvenli ayrıştırma aileleri</div></div>')
                 for rule in get_registry()["rules"]:
-                    with ui.element("div").style(f"border-top:1px solid {C['BORDER']};padding:8px 0"):
-                        ui.label(f"{rule['id']}  ·  {', '.join(rule['dialects']).upper()}").style(f"font-family:Consolas,monospace;font-size:11px;font-weight:700;color:{C['CYAN']}")
-                        ui.label(rule["description"]).style(f"font-size:11px;color:{C['MUTED']};line-height:1.5")
+                    with ui.column():
+                        ui.html(f'<div class="nx-badge is-info">{html.escape(rule["id"])} · '
+                                f'{html.escape(", ".join(rule["dialects"]).upper())}</div>')
+                        ui.label(rule["description"]).classes("nx-card-desc")
 
         def remove_marker(value: str):
             if remove_local_marker(value):

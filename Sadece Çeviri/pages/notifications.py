@@ -12,7 +12,20 @@ from ng_config import (
     api_counts, REPORT_DIR, REPORTS_CENTRAL_DIR, collect_html_reports,
     API_FILE, EX_FILE, PREFS_FILE, TRANS_CFG, PARENT_DIR, BASE_DIR
 )
-from pages.helpers import get_prefs, nbtn
+
+
+def _btn(label, *, click=None, variant="primary"):
+    el = ui.element("button").classes(f"nx-btn nx-btn-{variant}")
+    with el:
+        ui.html(label)
+    if click is not None:
+        el.on("click", click)
+    return el
+
+
+def _badge(text, kind="info"):
+    return ui.html(f'<span class="nx-badge is-{kind}">{html.escape(str(text))}</span>')
+
 
 def build_notifications():
     import sys as _sys, os as _os, time as _time, datetime as _dt
@@ -24,58 +37,45 @@ def build_notifications():
         from notif_bus import get_history, clear_history, get_history_stats
         _hist_path = _os.path.join(PARENT_DIR, "_notif_history.jsonl")
     except ImportError:
-        ui.html(f'<div style="color:{C["RED"]};padding:40px">Bildirim modülü bulunamadı.</div>')
+        with ui.element("div").classes("nx-empty-state"):
+            ui.html("<div>Bildirim modülü bulunamadı.</div>")
         return
 
-    C2      = C
-    _panel  = C2.get("PANEL",  "#0d0f1e")
-    _border = C2.get("BORDER", "#1e2035")
-    _text   = C2.get("TEXT",   "#e2e8f0")
-    _muted  = C2.get("SUB",    "#4a4f7a")
-    _green  = C2.get("GREEN",  "#10b981")
-    _yellow = C2.get("YELLOW", "#f59e0b")
-    _red    = C2.get("RED",    "#ef4444")
-    _blue   = C2.get("CYAN", "#00d4ff")
-    _cyan   = C2.get("CYAN",   "#00d4ff")
-
     TYPE_META = {
-        "positive": {"color": _green,  "bg": f"color-mix(in srgb,{_green} 12%,transparent)",  "border_col": f"color-mix(in srgb,{_green} 35%,transparent)",  "icon": "✅", "label": "Başarı"},
-        "warning":  {"color": _yellow, "bg": f"color-mix(in srgb,{_yellow} 12%,transparent)",  "border_col": f"color-mix(in srgb,{_yellow} 35%,transparent)",  "icon": "⚠️", "label": "Uyarı"},
-        "negative": {"color": _red,    "bg": f"color-mix(in srgb,{_red} 12%,transparent)",   "border_col": f"color-mix(in srgb,{_red} 35%,transparent)",   "icon": "❌", "label": "Hata"},
-        "info":     {"color": _blue,   "bg": f"color-mix(in srgb,{_blue} 12%,transparent)",  "border_col": f"color-mix(in srgb,{_blue} 35%,transparent)",  "icon": "ℹ️", "label": "Bilgi"},
+        "positive": {"kind": "is-ok",   "icon": "✅", "label": "Başarı"},
+        "warning":  {"kind": "is-warn", "icon": "⚠️", "label": "Uyarı"},
+        "negative": {"kind": "is-err",  "icon": "❌", "label": "Hata"},
+        "info":     {"kind": "is-info", "icon": "ℹ️", "label": "Bilgi"},
     }
 
     _filter = {"type": "all", "search": ""}
 
-    # ── Başlık ──────────────────────────────────────────────────────────
-    with ui.element("div").classes("page-header"):
-        ui.html('<div class="ph-title">🔔 Bildirim Geçmişi</div>')
-        ui.html('<div class="ph-sub">Pipeline olayları — çeviri, DB, API, QA bildirimleri</div>')
-
-    with ui.element("div").style("padding:16px 28px 20px;display:flex;flex-direction:column;gap:14px"):
+    with ui.element("div").classes("nx-page"):
+        with ui.element("div").classes("nx-page-header"):
+            ui.html('<div class="nx-page-title">🔔 Bildirim Geçmişi</div>')
+            ui.html('<div class="nx-page-sub">Pipeline olayları — çeviri, DB, API, QA bildirimleri</div>')
 
         # ── İSTATİSTİK KARTLARI ─────────────────────────────────────────
         def _render_stats():
             s = get_history_stats()
             last = _dt.datetime.fromtimestamp(s["last_ts"]).strftime("%d.%m %H:%M") if s["last_ts"] else "—"
             cards = [
-                ("📊", s["total"],    _cyan,   "TOPLAM"),
-                ("✅", s["positive"], _green,  "BAŞARI"),
-                ("⚠️", s["warning"],  _yellow, "UYARI"),
-                ("❌", s["negative"], _red,    "HATA"),
-                ("ℹ️", s["info"],     _blue,   "BİLGİ"),
-                ("🕐", last,          _muted,  "SON"),
+                ("📊", s["total"],    "is-info", "TOPLAM"),
+                ("✅", s["positive"], "is-ok",   "BAŞARI"),
+                ("⚠️", s["warning"],  "is-warn", "UYARI"),
+                ("❌", s["negative"], "is-err",  "HATA"),
+                ("ℹ️", s["info"],     "is-info", "BİLGİ"),
+                ("🕐", last,          "is-info", "SON"),
             ]
-            rows = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">'
-            for ico, val, col, lbl in cards:
+            rows = '<div class="nx-grid-3">'
+            for ico, val, kind, lbl in cards:
                 rows += (
-                    f'<div style="background:{_panel};border:1px solid {_border};border-radius:12px;'
-                    f'padding:14px 10px;text-align:center;position:relative;overflow:hidden">'
-                    f'<div style="position:absolute;inset:0;background:linear-gradient(135deg,{col}22,transparent);pointer-events:none"></div>'
+                    f'<div class="nx-card">'
+                    f'<div style="text-align:center">'
                     f'<div style="font-size:18px;margin-bottom:4px">{ico}</div>'
-                    f'<div style="font-size:22px;font-weight:800;color:{col};line-height:1">{val}</div>'
-                    f'<div style="font-size:9px;font-weight:700;color:{_muted};letter-spacing:1.5px;margin-top:4px">{lbl}</div>'
-                    f'</div>'
+                    f'<div class="nx-badge {kind}" style="font-size:16px">{html.escape(str(val))}</div>'
+                    f'<div class="nx-card-desc">{lbl}</div>'
+                    f'</div></div>'
                 )
             rows += '</div>'
             return rows
@@ -83,16 +83,9 @@ def build_notifications():
         stats_el = ui.html(_render_stats())
 
         # ── ARAÇ ÇUBUĞU ─────────────────────────────────────────────────
-        with ui.element("div").classes("card").style("padding:12px 16px"):
-            ui.html(f'<div class="card-title" style="color:{C["CYAN"]};margin-bottom:10px">Filtreler ve İşlemler</div>')
-            with ui.element("div").style("display:flex;align-items:center;gap:10px;flex-wrap:wrap"):
-
-                _fa = ("padding:5px 14px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;"
-                       "background:color-mix(in srgb,var(--accent1) 22%,transparent);"
-                       "border:1px solid var(--accent1);color:var(--accent1);transition:all 0.2s")
-                _fi = (f"padding:5px 14px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;"
-                       f"background:{_panel};border:1px solid {_border};color:{_muted};transition:all 0.2s")
-
+        with ui.element("div").classes("nx-card"):
+            ui.html('<div class="nx-card-header"><div class="nx-card-title">Filtreler ve İşlemler</div></div>')
+            with ui.row():
                 _filt_items = [
                     ("all",      "🔔 Tümü"),
                     ("positive", "✅ Başarı"),
@@ -101,35 +94,32 @@ def build_notifications():
                     ("info",     "ℹ️ Bilgi"),
                 ]
                 _filt_btns = {}
-                for fkey, flbl in _filt_items:
-                    btn_el = ui.html(f'<div style="{_fa if fkey == "all" else _fi}">{flbl}</div>')
-                    _filt_btns[fkey] = (btn_el, flbl)
-
-                list_wrap = [None]  # forward ref
 
                 def _make_filt(k):
                     def _click():
                         _filter["type"] = k
                         for fk2, (fb2, lbl2) in _filt_btns.items():
-                            fb2.set_content(f'<div style="{_fa if fk2 == k else _fi}">{lbl2}</div>')
+                            fb2.set_content(
+                                f'<span class="nx-badge {"is-ok" if fk2 == k else "is-info"}">{lbl2}</span>')
                         if list_wrap[0]:
                             _render_list(list_wrap[0])
                     return _click
-                for fkey, _ in _filt_items:
-                    _filt_btns[fkey][0].on("click", _make_filt(fkey))
 
-                ui.html(f'<div style="width:1px;height:28px;background:{_border};margin:0 4px"></div>')
-                search_inp = ui.input(placeholder="🔍 Bildirim ara...").style(
-                    f"flex:1;min-width:180px;background:{_panel};color:{_text};"
-                    f"border:1px solid {_border};border-radius:9px;padding:6px 12px;font-size:12px"
-                )
+                for fkey, flbl in _filt_items:
+                    btn_el = ui.element("button").classes("nx-btn nx-btn-secondary").on(
+                        "click", _make_filt(fkey))
+                    with btn_el:
+                        inner = ui.html(f'<span class="nx-badge {"is-ok" if fkey == "all" else "is-info"}">{flbl}</span>')
+                    _filt_btns[fkey] = (inner, flbl)
+
+                list_wrap = [None]  # forward ref
+
+                search_inp = ui.input(placeholder="🔍 Bildirim ara...")
                 def _on_search(e):
                     _filter["search"] = (e.args if isinstance(e.args, str) else search_inp.value).lower()
                     if list_wrap[0]:
                         _render_list(list_wrap[0])
                 search_inp.on("update:model-value", _on_search)
-
-                ui.html(f'<div style="width:1px;height:28px;background:{_border};margin:0 4px"></div>')
 
                 def _refresh():
                     stats_el.set_content(_render_stats())
@@ -166,14 +156,14 @@ def build_notifications():
                         _render_list(list_wrap[0])
                     ui.notify("🗑️ Bildirim geçmişi temizlendi", type="warning", timeout=3000)
 
-                nbtn("🔄 Yenile",      click=_refresh,     variant="ghost",  size="sm")
-                nbtn("📤 JSON",        click=_export_json, variant="ghost",  size="sm")
-                nbtn("📄 TXT",         click=_export_txt,  variant="ghost",  size="sm")
-                nbtn("🗑️ Tümünü Sil", click=_clear_all,   variant="danger", size="sm")
+                _btn("🔄 Yenile",      click=_refresh,     variant="secondary")
+                _btn("📤 JSON",        click=_export_json, variant="secondary")
+                _btn("📄 TXT",         click=_export_txt,  variant="secondary")
+                _btn("🗑️ Tümünü Sil", click=_clear_all,   variant="danger")
 
         # ── BİLDİRİM LİSTESİ ────────────────────────────────────────────
-        ui.html(f'<div class="card-title" style="color:{C["TEXT"]};margin:4px 0">Bildirimler</div>')
-        _lw = ui.element("div").style("display:flex;flex-direction:column;gap:8px")
+        ui.html('<div class="nx-card-header"><div class="nx-card-title">Bildirimler</div></div>')
+        _lw = ui.element("div").classes("nx-card")
         list_wrap[0] = _lw
 
         def _render_list(container):
@@ -187,13 +177,9 @@ def build_notifications():
             with container:
                 container.clear()
                 if not hist:
-                    ui.html(
-                        f'<div style="text-align:center;padding:60px 20px;color:{_muted}">'
-                        f'<div style="font-size:48px;margin-bottom:12px">🔕</div>'
-                        f'<div style="font-size:16px;font-weight:700;margin-bottom:6px">Bildirim yok</div>'
-                        f'<div style="font-size:12px">Çeviri başlatıldığında bildirimler burada görünecek</div>'
-                        f'</div>'
-                    )
+                    with ui.element("div").classes("nx-empty-state"):
+                        ui.html('<div>🔕</div><div>Bildirim yok</div>'
+                                '<div>Çeviri başlatıldığında bildirimler burada görünecek</div>')
                     return
                 for n in hist:
                     ntype = n.get("type", "info")
@@ -208,23 +194,15 @@ def build_notifications():
                     else:              age = f"{int(diff//86400)}g önce"
 
                     ui.html(
-                        f'<div style="display:flex;align-items:center;gap:12px;'
-                        f'background:{meta["bg"]};border:1px solid {meta["border_col"]};'
-                        f'border-left:3px solid {meta["color"]};border-radius:10px;'
-                        f'padding:11px 16px;transition:all 0.2s">'
+                        f'<div class="nx-card">'
+                        f'<div style="display:flex;align-items:center;gap:12px">'
                         f'<span style="font-size:18px;flex-shrink:0">{meta["icon"]}</span>'
                         f'<div style="flex:1;min-width:0">'
-                        f'<div style="font-size:13px;font-weight:600;color:{_text};'
-                        f'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{msg}</div>'
-                        f'<div style="display:flex;align-items:center;gap:10px;margin-top:3px">'
-                        f'<span style="font-size:10px;color:{meta["color"]};font-weight:700">{meta["label"]}</span>'
-                        f'<span style="font-size:10px;color:{_muted}">{ts_str}</span>'
-                        f'<span style="font-size:10px;color:{_muted};font-style:italic">{age}</span>'
-                        f'</div></div>'
-                        f'<span style="font-size:9px;font-weight:700;color:{meta["color"]};'
-                        f'background:{meta["border_col"]};border-radius:6px;padding:2px 8px;letter-spacing:0.5px;flex-shrink:0">'
-                        f'{html.escape(str(ntype).upper())}</span>'
+                        f'<div>{msg}</div>'
+                        f'<div class="nx-card-desc">{meta["label"]} · {ts_str} · {age}</div>'
                         f'</div>'
+                        f'<span class="nx-badge {meta["kind"]}">{html.escape(str(ntype).upper())}</span>'
+                        f'</div></div>'
                     )
 
         _render_list(_lw)
@@ -236,12 +214,8 @@ def build_notifications():
         ui.timer(4.0, _auto)
 
         # ── ALT BİLGİ ────────────────────────────────────────────────────
-        ui.html(
-            f'<div style="text-align:center;font-size:10px;color:{_muted};padding:8px 0">'
-            f'📁 Geçmiş: <span style="font-family:Consolas,monospace">{html.escape(_hist_path)}</span>'
-            f' &nbsp;·&nbsp; Son 200 gösteriliyor (max 500 saklanır)'
-            f'</div>'
-        )
+        with ui.element("div").classes("nx-card"):
+            ui.label(f"📁 Geçmiş: {_hist_path} · Son 200 gösteriliyor (max 500 saklanır)").classes("nx-card-desc")
 
 
 # ── API ANAHTARLARI sayfası ───────────────────────────────────────────────────
