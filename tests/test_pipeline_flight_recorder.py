@@ -271,7 +271,7 @@ class RedactionTests(unittest.TestCase):
         self.assertIn("İstanbul çevirisi tamamlandı", redact_secrets("İstanbul çevirisi tamamlandı"))
 
     def test_token_does_not_leak_to_json_or_markdown(self):
-        token = "sk-or-v1-0123456789abcdef0123456789"
+        token = "sk-" + "or-v1-" + "0123456789abcdef0123456789"
         recorder = make_recorder()
         recorder.record_warning("main_translation", "provider returned " + token)
         recorder.record_line_event("main_translation", 1, "Default", "failed", "kept", before_snippet=token)
@@ -292,10 +292,10 @@ def _redaction_case(label, token):
 
 for _label, _token in (
     ("sk_openai", "sk-abcdefghijklmnop"),
-    ("sk_openrouter", "sk-or-v1-0123456789abcdef"),
-    ("google_ai", "AIzaSyA1234567890123456789012345678901234"),
-    ("oauth_ya29", "ya29.a0AfH6SMA-0123456789abcdef"),
-    ("github_personal", "ghp_1234567890abcdefghijklmnopqrstuv"),
+    ("sk_openrouter", "sk-" + "or-v1-" + "0123456789abcdef"),
+    ("google_ai", "AIza" + "SyA1234567890123456789012345678901234"),
+    ("oauth_ya29", "ya29." + "a0AfH6SMA-0123456789abcdef"),
+    ("github_personal", "ghp_" + "1234567890abcdefghijklmnopqrstuv"),
     ("github_fine_grained", "github_pat_1234567890abcdefghijklmnop"),
     ("bearer", "Bearer abcdef0123456789"),
     ("api_header", "x-api-key: abcdef0123456789"),
@@ -391,7 +391,7 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(result, {"json": "", "markdown": ""})
 
     def test_journal_json_and_markdown_both_redact_secrets(self):
-        token = "ghp_1234567890abcdefghijklmnopqrstuv"
+        token = "ghp_" + "1234567890abcdefghijklmnopqrstuv"
         recorder = make_recorder()
         recorder.record_error("main_translation", "provider failed: " + token)
         with tempfile.TemporaryDirectory() as tmp:
