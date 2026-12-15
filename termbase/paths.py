@@ -3,7 +3,7 @@ termbase/paths.py
 =================
 Yol ve API yardımcıları.
 """
-import os, re, json, time, threading
+import os, re, json, time, threading, unicodedata
 from typing import Optional, List
 from nexus_diagnostics import record, record_provider_exception
 from provider_guard import ProviderHalt, provider_halted, provider_post
@@ -65,6 +65,8 @@ def _split_title_season(title: str):
         base_title, sn = title.strip(), None
 
     normalized = base_title.lower().strip()
+    if re.match(r"^haganai(?:\s+i\s+don't\s+have\s+many\s+friends)?\s+next$", normalized):
+        return "Haganai", 2
     if "high school dxd new" in normalized:
         return "High School DxD", 2
     elif "high school dxd born" in normalized:
@@ -90,6 +92,14 @@ def _split_title_season(title: str):
     return clean_title, sn
 
 
+def _safe_title_filename(title: str) -> str:
+    """Create a stable filename while retaining Japanese/CJK title characters."""
+    normalized = unicodedata.normalize('NFKC', str(title or '')).casefold()
+    safe = ''.join(ch if ch.isalnum() else '_' for ch in normalized)
+    safe = re.sub(r'_+', '_', safe).strip('_')
+    return (safe[:50].rstrip('_') or 'untitled')
+
+
 def _base_path(anime_title: str, allow_network: bool = True) -> str:
     """Karaktersiz terimler — tüm sezonlar paylaşır. Season tag'ini title'dan söker."""
     os.makedirs(TERMBASE_DIR, exist_ok=True)
@@ -109,12 +119,12 @@ def _base_path(anime_title: str, allow_network: bool = True) -> str:
             norm_title = _normalize_title(clean_title)
             slug = find_wiki_slug(norm_title, use_ai_fallback=False)
             if slug:
-                safe = re.sub(r'[^a-z0-9]', '_', slug.lower())[:50].rstrip('_')
+                safe = _safe_title_filename(slug)
                 return os.path.join(TERMBASE_DIR, f'{safe}_base.json')
         except Exception:
             pass
 
-    safe = re.sub(r'[^a-z0-9]', '_', clean_title.lower())[:50].rstrip('_')
+    safe = _safe_title_filename(clean_title)
     return os.path.join(TERMBASE_DIR, f'{safe}_base.json')
 
 
@@ -139,12 +149,12 @@ def _chars_path(anime_title: str, season_num: int = None, allow_network: bool = 
             from fandom_glossary import find_wiki_slug, _normalize_title
             slug = find_wiki_slug(_normalize_title(clean_title), use_ai_fallback=False)
             if slug:
-                safe = re.sub(r'[^a-z0-9]', '_', slug.lower())[:50].rstrip('_')
+                safe = _safe_title_filename(slug)
                 return os.path.join(TERMBASE_DIR, f'{safe}_chars.json')
         except Exception:
             pass
 
-    safe = re.sub(r'[^a-z0-9]', '_', clean_title.lower())[:50].rstrip('_')
+    safe = _safe_title_filename(clean_title)
     return os.path.join(TERMBASE_DIR, f'{safe}_chars.json')
 
 
@@ -167,13 +177,13 @@ def _path(anime_title: str, season_num: int = None) -> str:
         norm_title = _normalize_title(clean_title)
         slug = find_wiki_slug(norm_title, use_ai_fallback=False)
         if slug:
-            safe = re.sub(r'[^a-z0-9]', '_', slug.lower())[:50].rstrip('_')
+            safe = _safe_title_filename(slug)
             stag = f'_s{sn}' if sn else ''
             return os.path.join(TERMBASE_DIR, f'{safe}{stag}.json')
     except Exception:
         pass
 
-    safe = re.sub(r'[^a-z0-9]', '_', clean_title.lower())[:50].rstrip('_')
+    safe = _safe_title_filename(clean_title)
     stag = f'_s{sn}' if sn else ''
     return os.path.join(TERMBASE_DIR, f'{safe}{stag}.json')
 

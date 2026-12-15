@@ -211,9 +211,9 @@ CATEGORY_GROUPS = {
     ],
     "organizations": [
         "Organizations", "Groups", "Factions", "Guilds",
-        "Companies", "Schools", "Productions", "Agencies",
+        "Companies", "Productions", "Agencies",
         "Teams", "Clans",
-        "Organizaciones", "Organización", "Organisations", "组织", "組織", "ギルド", "学校",
+        "Organizaciones", "Organización", "Organisations", "组织", "組織", "ギルド",
     ],
     "skills": [
         "Skills", "Sword_Skills", "Abilities", "Magic", "Techniques",
@@ -222,8 +222,8 @@ CATEGORY_GROUPS = {
         "スキル", "能力", "魔法", "技",
     ],
     "locations": [
-        "Locations", "Places", "Areas", "Worlds", "Realms",
-        "Dungeons", "Cities", "Towns",
+        "Locations", "Places", "Settings", "Areas", "Worlds", "Realms",
+        "Dungeons", "Cities", "Towns", "Districts", "Schools", "Buildings", "Geography", "\xe5\xad\xa6\xe6\xa0\xa1",
         "Lugares", "Ubicaciones", "Ubicación", "Lieux", "場所", "位置", "世界",
     ],
     "items": [

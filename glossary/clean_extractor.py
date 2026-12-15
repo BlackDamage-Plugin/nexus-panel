@@ -45,14 +45,15 @@ GROUP_PATTERNS: dict = {
         r"登場人物|キャラクター|karakter)", re.I),
     "organizations": re.compile(
         r"(organizations?|organisations?|groups?|factions?|guilds?|clans?|"
-        r"teams?|armies|kingdoms?|companies|schools?|agencies|"
-        r"organizaciones?|組織|ギルド|学校)", re.I),
+        r"teams?|armies|kingdoms?|companies|agencies|"
+        r"organizaciones?|組織|ギルド)", re.I),
     "skills": re.compile(
         r"(skills?|sword[_ ]skills?|abilities|magic|techniques?|powers?|spells?|"
         r"arts|combat|habilidades?|magia|técnicas?|スキル|能力|魔法|技)", re.I),
     "locations": re.compile(
-        r"(locations?|places?|areas?|worlds?|realms?|dungeons?|cities?|towns?|"
-        r"lugares?|ubicaciones?|場所|世界)", re.I),
+        r"(locations?|places?|settings?|areas?|worlds?|realms?|dungeons?|cities?|towns?|"
+        r"districts?|schools?|buildings?|geography|geographies|"
+        r"lugares?|ubicaciones?|場所|世界|学校)", re.I),
     "items": re.compile(
         r"(items?|weapons?|equipment|objects?|artifacts?|tools?|gear|"
         r"objetos?|armas?|アイテム|武器)", re.I),
@@ -341,6 +342,7 @@ DEFAULT_PREFIXES = (
     "Char", "Main", "Major", "Support", "Protag",
     "Org", "Group", "Fact", "Guild", "Clan", "Team",
     "Loc", "Place", "World", "Realm", "Dungeon",
+    "Set", "Cit", "Tow", "Distr", "School", "Build", "Geog",
     "Item", "Weapon", "Equip", "Skill", "Abil", "Magic", "Tech",
     "Term", "Gloss", "Concept",
 )
