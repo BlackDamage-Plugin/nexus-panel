@@ -94,6 +94,21 @@ class ReconstructionTests(unittest.TestCase):
     def test_plain_text_reconstructs_translation(self):
         self.assertEqual(reconstruct_song_member("hello world", "merhaba dünya"), "merhaba dünya")
 
+    def test_provider_added_list_number_is_removed(self):
+        self.assertEqual(reconstruct_song_member("hello world", "1. merhaba dünya"), "merhaba dünya")
+
+    def test_source_list_number_is_preserved(self):
+        self.assertEqual(reconstruct_song_member("1. hello world", "1. merhaba dünya"), "1. merhaba dünya")
+
+    def test_ass_tags_before_source_list_number_are_ignored_for_detection(self):
+        self.assertEqual(
+            reconstruct_song_member("{\\i1}2) hello", "2) merhaba"),
+            "{\\i1}2) merhaba",
+        )
+
+    def test_provider_added_parenthesized_number_is_removed(self):
+        self.assertEqual(reconstruct_song_member("hello", "  12) merhaba"), "merhaba")
+
     def test_empty_translation_preserves_original(self):
         self.assertEqual(reconstruct_song_member("{\\i1}hello", "  "), "{\\i1}hello")
 

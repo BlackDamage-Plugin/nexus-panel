@@ -105,6 +105,7 @@ _VECTOR_MODE_RE = re.compile(r"\\p([1-9]\d*)", re.I)
 _KARAOKE_RE = re.compile(r"\\(?:kf|ko|kt|k|K)\d+", re.I)
 _GRADIENT_RE = re.compile(r"\\(?:1c|3c|4c|c)&?[Hh]?[0-9A-Fa-f]{6,8}&?|\\frz-?\d+(?:\.\d+)?", re.I)
 _BLOCK_RE = re.compile(r"\{[^{}]*\}")
+_NUMBERED_LIST_PREFIX_RE = re.compile(r"^\s*\d+[\.)]\s+")
 _ANIMATION_BLOCK_RE = re.compile(r"\\(?:t(?=[(\d])|move\s*\(|fad\s*\(|fade\s*\(|org\s*\()", re.I)
 
 
@@ -174,6 +175,14 @@ def _safe_rebuild(raw: str, translated: str) -> str:
         return "".join(controls) + translated if controls else translated
 
 
+def _strip_unrequested_list_number(raw_ass_text: str, translated: str) -> str:
+    """Drop a generated list marker unless the source visibly had one."""
+    source_visible = _BLOCK_RE.sub("", raw_ass_text or "")
+    if _NUMBERED_LIST_PREFIX_RE.match(source_visible):
+        return translated
+    return _NUMBERED_LIST_PREFIX_RE.sub("", translated, count=1)
+
+
 def _preserve_music_symbols(raw: str, translated: str) -> str:
     """Restore missing leading/trailing music glyphs without altering lyric text."""
     for symbol in ("♪", "♬"):
@@ -206,6 +215,7 @@ def reconstruct_song_member(raw_ass_text: str, translated_clean: str) -> str:
     translated = translated_clean if isinstance(translated_clean, str) else ""
     if not translated.strip() or "\n" in translated or "\r" in translated:
         return raw
+    translated = _strip_unrequested_list_number(raw, translated)
     translated = _preserve_music_symbols(raw, translated)
     if _vector_drawing(raw):
         return raw

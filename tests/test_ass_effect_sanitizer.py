@@ -27,10 +27,30 @@ VECTOR_DRAWING = _SANITIZER.VECTOR_DRAWING
 classify_effect_risk = _SANITIZER.classify_effect_risk
 extract_safe_position_prefix = _SANITIZER.extract_safe_position_prefix
 sanitize_ass_events = _SANITIZER.sanitize_ass_events
+find_styles_needing_outline = _SANITIZER.find_styles_needing_outline
 
 
 def event(index, text, start=1000, end=2000, layer=0, style="Default"):
     return AssEventInput(index, layer, start, end, style, text)
+
+
+class ReadabilityOutlineTests(unittest.TestCase):
+    def test_cleaned_thin_style_is_selected(self):
+        clean = _SANITIZER.SanitizedEvent([1], 0, 1000, "Layered", "Text", "COLLAPSED_CLEAN", "")
+        self.assertEqual(find_styles_needing_outline([clean], {"Layered": 0.5}), {"Layered"})
+
+    def test_song_style_is_selected_even_without_collapse(self):
+        clean = _SANITIZER.SanitizedEvent([1], 0, 1000, "OP Lyrics", "Text", KEEP_ORIGINAL, "")
+        self.assertEqual(find_styles_needing_outline([clean], {"OP Lyrics": 1.0}), {"OP Lyrics"})
+
+    def test_regular_thin_style_and_unknown_styles_are_ignored(self):
+        dialogue = _SANITIZER.SanitizedEvent([1], 0, 1000, "Dialogue", "Text", KEEP_ORIGINAL, "")
+        self.assertEqual(find_styles_needing_outline([dialogue], {"Dialogue": 0.5}), set())
+        self.assertEqual(find_styles_needing_outline([dialogue], {"Other": 0.5}), set())
+
+    def test_outline_at_minimum_is_not_selected(self):
+        clean = _SANITIZER.SanitizedEvent([1], 0, 1000, "Layered", "Text", "COLLAPSED_CLEAN", "")
+        self.assertEqual(find_styles_needing_outline([clean], {"Layered": 1.5}), set())
 
 
 class ClassificationTests(unittest.TestCase):
