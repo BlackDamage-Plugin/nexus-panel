@@ -143,6 +143,7 @@ body.no-neon .nav-btn:hover,body.no-neon .stat-card:hover{box-shadow:none!import
 /* Mini modda gizlenenler */
 .sidebar.nx-mini .sidebar-logo,
 .sidebar.nx-mini .nav-section-label,
+.sidebar.nx-mini .nav-group-title,
 .sidebar.nx-mini .nav-pill,
 .sidebar.nx-mini .sidebar-footer,
 .sidebar.nx-mini #active-theme-badge,
@@ -787,6 +788,93 @@ body { background: var(--bg) !important; }
     border-left: 3px solid var(--accent1) !important;
     background: linear-gradient(135deg, color-mix(in srgb,var(--accent1) 18%,transparent), rgba(0,0,0,0.72)) !important;
 }
+
+/* ── Ortak kart, başlık, boşluk ve rozet sözleşmesi ── */
+:root {
+    --nx-space-1:4px; --nx-space-2:8px; --nx-space-3:12px;
+    --nx-space-4:16px; --nx-space-5:20px; --nx-radius-card:16px;
+}
+.card {
+    padding:18px;
+    border-radius:var(--nx-radius-card);
+}
+.card-title {
+    font-size:12px;
+    line-height:1.35;
+    margin-bottom:var(--nx-space-4);
+}
+.chip { vertical-align:middle; }
+.nx-settings-grid {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:var(--nx-space-4);
+    padding:0 28px 24px;
+    overflow-y:auto;
+    max-height:calc(100vh - 180px);
+    align-items:start;
+}
+.nx-pref-card { display:flex; flex-direction:column; gap:var(--nx-space-2); }
+.nx-pref-card-wide { grid-column:1/-1; }
+.nx-pref-numbers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--nx-space-3); }
+.nx-pref-field { min-width:0; display:flex; flex-direction:column; gap:var(--nx-space-1); }
+.nx-pref-label { color:var(--sub); font-size:11px; font-weight:700; }
+.nx-pref-hint { color:var(--muted); font-size:10px; line-height:1.4; }
+.nx-pref-input { width:100%; }
+.nx-settings-note {
+    border:1px solid color-mix(in srgb,var(--accent2) 30%,transparent);
+    border-radius:10px; padding:10px 12px; color:var(--muted);
+    background:color-mix(in srgb,var(--accent2) 7%,transparent);
+    font-size:11px; line-height:1.5;
+}
+.nx-settings-extra { margin-top:var(--nx-space-2); width:100%; }
+.nx-pref-actions,.nx-inline-badges { display:flex; flex-wrap:wrap; align-items:center; gap:var(--nx-space-2); margin:var(--nx-space-2) 0; }
+.nx-step-heading { display:flex; align-items:flex-start; gap:12px; margin-bottom:4px; }
+.nx-step-number {
+    width:30px; height:30px; border-radius:10px; flex:0 0 30px;
+    display:flex; align-items:center; justify-content:center;
+    color:#fff; font-weight:800; font-size:13px;
+    background:linear-gradient(135deg,var(--accent1),var(--accent2));
+    box-shadow:0 4px 14px color-mix(in srgb,var(--accent1) 24%,transparent);
+}
+.nx-step-title { color:var(--text); font-size:15px; font-weight:800; line-height:1.25; }
+.nx-step-subtitle { color:var(--muted); font-size:10px; line-height:1.45; margin-top:3px; }
+.nx-theme-page { gap:var(--nx-space-4) !important; }
+.nx-theme-page .card { padding:18px; }
+.nav-group-title {
+    padding:14px 8px 5px; color:var(--muted); opacity:.8;
+    font-size:9px; font-weight:800; letter-spacing:1.4px; text-transform:uppercase;
+}
+.nav-group-title:first-of-type { padding-top:8px; }
+
+@media (max-width:900px) {
+    .nx-settings-grid { grid-template-columns:minmax(0,1fr); padding-left:14px; padding-right:14px; }
+    .nx-pref-card-wide { grid-column:auto; }
+    .nx-pref-numbers { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:560px) {
+    .nx-pref-numbers { grid-template-columns:minmax(0,1fr); }
+}
+.nx-flow-heading { display:flex; align-items:flex-start; gap:12px; padding:4px 4px 0; }
+.nx-media-preview {
+    margin-top:12px; padding:12px 14px; border:1px solid var(--border);
+    border-radius:12px; background:color-mix(in srgb,var(--accent1) 6%,var(--panel));
+}
+.nx-media-preview-title { color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.6px; }
+.nx-media-title { margin-top:4px; color:var(--text); font-size:14px; font-weight:800; }
+.nx-media-badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px; }
+.nx-meta-badge {
+    padding:4px 9px; border-radius:999px; color:var(--sub); font-size:10px;
+    background:color-mix(in srgb,var(--accent1) 12%,transparent);
+    border:1px solid color-mix(in srgb,var(--accent1) 28%,transparent);
+}
+.nx-meta-badge-evidence { color:var(--cyan); border-color:color-mix(in srgb,var(--accent2) 38%,transparent); }
+.nx-translate-actions { padding:14px 16px; }
+.nx-action-caption { margin-bottom:10px; color:var(--muted); font-size:11px; }
+@media (max-width:700px) {
+    .nx-flow-heading { padding-left:0; }
+    .nx-translate-actions > div[style*="grid-template-columns"] { grid-template-columns:1fr 1fr !important; }
+}
+
 """
 
 SOUNDS_JS_PATH = None  # ng_app.py tarafından set edilir

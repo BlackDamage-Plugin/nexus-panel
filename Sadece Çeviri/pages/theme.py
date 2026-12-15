@@ -47,7 +47,7 @@ def build_theme_page():
         ui.html('<div class="ph-title">🎨 Tema &amp; Ses Ayarları</div>')
         ui.html('<div class="ph-sub">Renk paleti, görsel efektler ve ses sistemi</div>')
 
-    with ui.element("div").style("padding:0 28px 20px;display:flex;flex-direction:column;gap:20px"):
+    with ui.element("div").classes("nx-theme-page").style("padding:0 28px 20px;display:flex;flex-direction:column;gap:var(--nx-space-4)"):
 
         # ── Tema kartları ──
         with ui.element("div").classes("card"):
