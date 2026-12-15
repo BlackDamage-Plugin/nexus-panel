@@ -51,7 +51,8 @@ def _btn(label, *, click=None, variant="primary", full=False):
 
 
 def _badge(text, kind="info"):
-    return ui.html(f'<span class="nx-badge is-{kind}">{html.escape(str(text))}</span>')
+    cls_kind = kind if str(kind).startswith("is-") else f"is-{kind}"
+    return ui.html(f'<span class="nx-badge {cls_kind}">{html.escape(str(text))}</span>')
 
 
 def build_accounts():
