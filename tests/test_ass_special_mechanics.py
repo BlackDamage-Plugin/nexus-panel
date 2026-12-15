@@ -513,5 +513,102 @@ class TestKaraokeRetimer(unittest.TestCase):
         self.assertNotIn("\n", out)
 
 
+class TestInlineSpanDoubleBraceRoundTrip(unittest.TestCase):
+    """Regression tests from the real nested-brace fansub audit."""
+
+    def assert_opaque_and_exact(self, source):
+        prepared = prepare_whole_sentence(source)
+        self.assertNotIn("{", prepared.masked_text)
+        self.assertNotIn("}", prepared.masked_text)
+        self.assertEqual(restore_whole_sentence(prepared.masked_text, prepared), source)
+        return prepared
+
+    def test_double_braced_da_capo_comment_exact(self):
+        self.assert_opaque_and_exact('{{"Da Capo II"  ep02 translated by taqmir (taqmir@gmail.com)}}')
+
+    def test_double_braced_end_comment_exact(self):
+        self.assert_opaque_and_exact("{{END - I love Minatsu, thank you! }}")
+
+    def test_double_braced_comment_after_leading_ass_tag(self):
+        source = r"{\\be1}{{Da Capo II - ep08}}"
+        prepared = self.assert_opaque_and_exact(source)
+        self.assertEqual(prepared.leading_prefix, r"{\\be1}")
+        self.assertEqual(prepared.masked_text, "⟪NX_0001⟫")
+
+    def test_double_braced_credit_after_leading_tag(self):
+        source = r"{\\be1}{{translated by taqmir (taqmir@gmail.com)}}"
+        self.assert_opaque_and_exact(source)
+
+    def test_double_braced_start_and_end_comments(self):
+        self.assert_opaque_and_exact("{{Start}} ordinary text {{End}}")
+
+    def test_nested_braces_with_inner_ass_blocks_are_one_exact_token(self):
+        source = r"{sign: Girls Dormitories {\\fnNyala}-{\\fn} Angel Area}"
+        prepared = self.assert_opaque_and_exact(source)
+        self.assertEqual(len(prepared.placeholders), 1)
+        self.assertEqual(prepared.placeholders[0][1], source)
+
+    def test_balanced_brace_comment_embedded_in_sentence(self):
+        self.assert_opaque_and_exact('Intro {{"quoted {nested} note"}} outro')
+
+    def test_unmatched_opening_brace_is_opaque_through_line_end(self):
+        self.assert_opaque_and_exact("Before {{unfinished {comment}")
+
+    def test_unmatched_closing_brace_is_masked_and_restored(self):
+        self.assert_opaque_and_exact("Before extra }} and after")
+
+    def test_extra_open_and_close_braces_round_trip(self):
+        self.assert_opaque_and_exact("left } middle {right}} tail {")
+
+    def test_multiple_nested_blocks_keep_order(self):
+        source = "A {{first}} B {{{second {inner}}}} C"
+        prepared = self.assert_opaque_and_exact(source)
+        self.assertEqual(len(prepared.placeholders), 2)
+        self.assertEqual(restore_whole_sentence(prepared.masked_text, prepared), source)
+
+    def test_nested_placeholder_restores_when_translation_moves_it(self):
+        source = "Before {{fansub note}} after"
+        prepared = self.assert_opaque_and_exact(source)
+        result = restore_whole_sentence("Çeviri ⟪NX_0001⟫ tamam", prepared)
+        self.assertEqual(result, "Çeviri {{fansub note}} tamam")
+
+    def test_raw_nested_braces_in_translation_do_not_leak(self):
+        prepared = prepare_whole_sentence("{{original comment}} visible")
+        result = restore_whole_sentence("Çeviri {{AI raw braces}}", prepared)
+        self.assertNotIn("{AI raw braces}", result)
+        self.assertIn("{{original comment}}", result)
+        self.assertNotIn("{", result.replace("{{original comment}}", ""))
+        self.assertNotIn("}", result.replace("{{original comment}}", ""))
+
+    def test_strict_restore_rejects_raw_nested_braces(self):
+        prepared = prepare_whole_sentence("{{original comment}} visible")
+        with self.assertRaises(ValueError):
+            restore_whole_sentence("translated {{untrusted}}", prepared, strict=True)
+
+    def test_unmatched_raw_braces_from_ai_are_removed(self):
+        prepared = prepare_whole_sentence("plain text")
+        result = restore_whole_sentence("translated } with { stray", prepared)
+        self.assertNotIn("{", result)
+        self.assertNotIn("}", result)
+
+    def test_repeated_double_braces_use_separate_tokens(self):
+        source = "{{one}} then {{two}}"
+        prepared = self.assert_opaque_and_exact(source)
+        self.assertEqual(len(prepared.placeholders), 2)
+        self.assertEqual(prepared.masked_text, "⟪NX_0001⟫ then ⟪NX_0002⟫")
+
+    def test_only_closing_braces_are_individual_placeholders(self):
+        source = "word }}} tail"
+        prepared = self.assert_opaque_and_exact(source)
+        self.assertEqual([tag for _placeholder, tag in prepared.placeholders], ["}", "}", "}"])
+
+    def test_single_brace_unknown_comment_is_still_exact(self):
+        self.assert_opaque_and_exact("{sign: Main Dining Hall {\\fnNyala}-{\\fn} Front}")
+
+    def test_report_mismatch_alpha_example_keeps_braces_and_tags(self):
+        source = r"{Okay! {\\alpha&HFF}Upsy daisy!}"
+        self.assert_opaque_and_exact(source)
+
+
 if __name__ == "__main__":
     unittest.main()
