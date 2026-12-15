@@ -111,17 +111,13 @@ def build_translate():
                 # ── 1. KAYNAK DOSYA ──────────────────────────────────────────────────────
                 _cyan = C["CYAN"]; _cyan2 = C["CYAN2"]; _border = C["BORDER"]
                 with ui.element("section").classes("nx-card nx-file-card"):
-                    ui.html('<div class="nx-card-title">1. Dosya / klasör seçimi</div>')
-                    ui.html('<div class="nx-card-desc">Bir veya daha fazla desteklenen altyazı/video dosyası seçin.</div>')
-                    with ui.element("div").classes("nx-inline-01ef7fc9"):
+                    ui.html('<div class="nx-card-title">1. Dosya &amp; Medya Kimliği</div>')
+                    ui.html('<div class="nx-card-desc">Bir veya daha fazla desteklenen altyazı/video dosyası seçin; seri, sezon ve bölüm bilgisi otomatik doğrulanır.</div>')
+                    with ui.element("div").classes("nx-file-field-row"):
                         path_inp = ui.input(
                             placeholder="Dosya veya klasör yolu... (veya buraya yazın)",
                             value=state.get("path") or prefs.get("last_path", "")
-                        ).style(
-                            f"flex:1;background:#080912;color:{_cyan2};"
-                            f"border:1px solid {_border};border-radius:10px;padding:10px 14px;"
-                            "font-family:Consolas,monospace;font-size:12px"
-                        )
+                        ).classes("nx-path-input")
                         # path_inp el değiştirilince state'e yaz
                         def on_path_typed(e):
                             state["path"] = e.value
@@ -166,41 +162,40 @@ def build_translate():
                         return f"{len(selected)} dosya: {', '.join(names)}{suffix}"
 
                     selection_summary = ui.label(_selection_label(state.get("path") or path_inp.value)).classes("nx-file-summary")
-                    with ui.element("section").classes("nx-card nx-media-card"):
-                        ui.html('<div class="nx-card-title">2. Medya kimliği önizlemesi</div>')
-                        ui.html('<div class="nx-card-desc">Seri, bölüm ve wiki doğrulama durumu.</div>')
-                        import html as _identity_html
-                        identity_preview = ui.element("div")
+                    ui.html('<div class="nx-section-title is-info">2. Medya kimliği önizlemesi</div>')
+                    ui.html('<div class="nx-card-desc">Seri, bölüm ve wiki doğrulama durumu.</div>')
+                    import html as _identity_html
+                    identity_preview = ui.element("div").classes("nx-media-block")
 
-                        def _render_media_identity(meta=None, episode_data=None, media_type=None):
-                            meta = meta if isinstance(meta, dict) else {}
-                            episode_data = episode_data if isinstance(episode_data, dict) else {}
-                            _media_title = (meta.get("title") or prefs.get("media_title") or
-                                            state.get("selected_series") or "Otomatik tespit bekleniyor")
-                            _media_type = (media_type or meta.get("type") or prefs.get("media_type") or
-                                           prefs.get("manual_media_type") or "auto")
-                            _media_season = (episode_data.get("season") or meta.get("season") or
-                                             prefs.get("season") or "—")
-                            _media_episode = (episode_data.get("episode") or meta.get("episode") or
-                                              prefs.get("episode") or "—")
-                            _wiki_evidence = (meta.get("wiki_evidence") or meta.get("wiki_source") or
-                                              meta.get("wiki") or meta.get("source") or
-                                              prefs.get("wiki_source") or prefs.get("media_source") or
-                                              prefs.get("wiki_evidence") or "Henüz doğrulanmadı")
-                            identity_preview.clear()
-                            with identity_preview:
-                                ui.html(
-                                    f'<div class="nx-media-preview">'
-                                    f'<div class="nx-media-title">{_identity_html.escape(str(_media_title))}</div>'
-                                    f'<div class="nx-media-badges">'
-                                    f'<span class="nx-meta-badge">Tür: {_identity_html.escape(str(_media_type))}</span>'
-                                    f'<span class="nx-meta-badge">Sezon: {_identity_html.escape(str(_media_season))}</span>'
-                                    f'<span class="nx-meta-badge">Bölüm: {_identity_html.escape(str(_media_episode))}</span>'
-                                    f'<span class="nx-badge {"is-ok" if _wiki_evidence != "Henüz doğrulanmadı" else "is-warn"}">Wiki kanıtı: {_identity_html.escape(str(_wiki_evidence))}</span>'
-                                    f'</div></div>'
-                                )
+                    def _render_media_identity(meta=None, episode_data=None, media_type=None):
+                        meta = meta if isinstance(meta, dict) else {}
+                        episode_data = episode_data if isinstance(episode_data, dict) else {}
+                        _media_title = (meta.get("title") or prefs.get("media_title") or
+                                        state.get("selected_series") or "Otomatik tespit bekleniyor")
+                        _media_type = (media_type or meta.get("type") or prefs.get("media_type") or
+                                       prefs.get("manual_media_type") or "auto")
+                        _media_season = (episode_data.get("season") or meta.get("season") or
+                                         prefs.get("season") or "—")
+                        _media_episode = (episode_data.get("episode") or meta.get("episode") or
+                                          prefs.get("episode") or "—")
+                        _wiki_evidence = (meta.get("wiki_evidence") or meta.get("wiki_source") or
+                                          meta.get("wiki") or meta.get("source") or
+                                          prefs.get("wiki_source") or prefs.get("media_source") or
+                                          prefs.get("wiki_evidence") or "Henüz doğrulanmadı")
+                        identity_preview.clear()
+                        with identity_preview:
+                            ui.html(
+                                f'<div class="nx-media-preview">'
+                                f'<div class="nx-media-title">{_identity_html.escape(str(_media_title))}</div>'
+                                f'<div class="nx-media-badges">'
+                                f'<span class="nx-meta-badge">Tür: {_identity_html.escape(str(_media_type))}</span>'
+                                f'<span class="nx-meta-badge">Sezon: {_identity_html.escape(str(_media_season))}</span>'
+                                f'<span class="nx-meta-badge">Bölüm: {_identity_html.escape(str(_media_episode))}</span>'
+                                f'<span class="nx-badge {"is-ok" if _wiki_evidence != "Henüz doğrulanmadı" else "is-warn"}">Wiki kanıtı: {_identity_html.escape(str(_wiki_evidence))}</span>'
+                                f'</div></div>'
+                            )
 
-                        _render_media_identity()
+                    _render_media_identity()
 
                 # ── 2. AYARLAR (2-sütun) ─────────────────────────────────────────────────
                 _purple = C["PURPLE"]; _green = C["GREEN"]; _yellow = C["YELLOW"]
@@ -217,12 +212,14 @@ def build_translate():
                 _ol_orange  = "#f59e0b"
 
                 PROVIDER_UI = [
-                    {"id": "openrouter",      "icon": "🌐", "label": "OpenRouter",     "color": _or_blue,   "desc": "Ücretsiz/ücretli modeller"},
-                    {"id": "antigravity",     "icon": "⚡", "label": "Antigravity",    "color": _ag_magenta, "desc": "Yerel proxy · canlı katalog"},
-                    {"id": "google",          "icon": "🔷", "label": "Google Gemini",  "color": _gg_blue,   "desc": "AI Studio (Gemini API)"},
-                    {"id": "openai_compatible","icon": "🧩", "label": "OpenAI Uyumlu", "color": _oa_green,  "desc": "Özel endpoint / tüm API'ler"},
-                    {"id": "ollama",          "icon": "🦙", "label": "Ollama",         "color": _ol_orange, "desc": "Yerel modeller"},
+                    {"id": "openrouter",      "icon": "🌐", "label": "OpenRouter",     "color": _or_blue,   "tone": "is-info", "desc": "Ücretsiz/ücretli modeller"},
+                    {"id": "antigravity",     "icon": "⚡", "label": "Antigravity",    "color": _ag_magenta, "tone": "is-pink", "desc": "Yerel proxy · canlı katalog"},
+                    {"id": "google",          "icon": "🔷", "label": "Google Gemini",  "color": _gg_blue,   "tone": "is-info", "desc": "AI Studio (Gemini API)"},
+                    {"id": "openai_compatible","icon": "🧩", "label": "OpenAI Uyumlu", "color": _oa_green,  "tone": "is-ok",   "desc": "Özel endpoint / tüm API'ler"},
+                    {"id": "ollama",          "icon": "🦙", "label": "Ollama",         "color": _ol_orange, "tone": "is-warn", "desc": "Yerel modeller"},
                 ]
+                _PROV_TONE = {item["id"]: item["tone"] for item in PROVIDER_UI}
+                _PROV_ICON = {item["id"]: item["icon"] for item in PROVIDER_UI}
 
                 # Eski, öneksiz AG seçimlerini de tanı; yeni seçimler prefix ile saklanır.
                 _saved_provider = provider_for_model(prefs.get("ai_model", ""), load_trans_cfg())
@@ -238,17 +235,6 @@ def build_translate():
                 _catalog_invalid = set()
                 _catalog_errors = {}
 
-                def _prov_card_style(pid, active):
-                    meta = next((x for x in PROVIDER_UI if x["id"] == pid), PROVIDER_UI[0])
-                    col = meta["color"]
-                    if pid == active:
-                        return (f"flex:1;min-width:120px;padding:10px 8px;border-radius:10px;cursor:pointer;"
-                                f"background:linear-gradient(135deg,{col}22,{col}44);"
-                                f"border:2px solid {col};text-align:center;transition:all 0.2s")
-                    return (f"flex:1;min-width:120px;padding:10px 8px;border-radius:10px;cursor:pointer;"
-                            f"background:rgba(0,0,0,0.25);border:2px solid rgba(255,255,255,0.08);"
-                            f"text-align:center;transition:all 0.2s;opacity:0.62")
-
                 _prov_cards = {}   # pid -> ui.html
                 _prov_badge = [None]
                 _config_panels = {}  # pid -> container
@@ -258,19 +244,18 @@ def build_translate():
                         meta = next((x for x in PROVIDER_UI if x["id"] == pid), None)
                         if not meta:
                             continue
-                        col = meta["color"] if pid == active else "#6b7280"
-                        desc_col = "#9ca3af"
+                        tile_cls = "nx-provider-tile " + meta["tone"] + (" is-active" if pid == active else "")
                         card.set_content(
-                            f'<div style="{_prov_card_style(pid, active)}">'
-                            f'<div style="font-size:16px;margin-bottom:2px">{meta["icon"]}</div>'
-                            f'<div style="font-size:11px;font-weight:800;color:{col};letter-spacing:0.4px">{meta["label"]}</div>'
-                            f'<div style="font-size:9px;color:{desc_col};margin-top:1px">{meta["desc"]}</div>'
+                            f'<div class="{tile_cls}">'
+                            f'<div class="nx-provider-icon">{meta["icon"]}</div>'
+                            f'<div class="nx-provider-name">{meta["label"]}</div>'
+                            f'<div class="nx-provider-desc">{meta["desc"]}</div>'
                             f'</div>'
                         )
                     if _prov_badge[0] is not None:
                         meta = next((x for x in PROVIDER_UI if x["id"] == active), PROVIDER_UI[0])
                         _prov_badge[0].set_content(
-                            f'<span style="font-size:10px;color:{meta["color"]};font-weight:700">'
+                            f'<span class="nx-provider-badge {meta["tone"]}">'
                             f'{meta["icon"]} Aktif sağlayıcı: {meta["label"]}</span>'
                         )
                     for pid, panel in _config_panels.items():
@@ -279,563 +264,558 @@ def build_translate():
                         except Exception:
                             pass
 
-                with ui.element("div").classes("card").classes("nx-inline-0e1c341d"):
-                    ui.html('<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;'
-                            'color:#e2e8f0;margin-bottom:10px">🔌 ÇEVİRİ SAĞLAYICISI / AI API</div>')
-                    with ui.element("div").classes("nx-inline-8949f37f"):
-                        for meta in PROVIDER_UI:
-                            _prov_cards[meta["id"]] = ui.html("")
+                # ── 2. SAĞLAYICI, MODEL & DİL ──────────────────────────────────────────
+                with ui.element("section").classes("nx-card nx-setup-card"):
+                    ui.html('<div class="nx-card-title">2. Sağlayıcı, Model &amp; Dil</div>')
+                    ui.html('<div class="nx-card-desc">Sağlayıcıyı, modeli ve kaynak/hedef dili seçin; değişiklikler anında kaydedilir.</div>')
+                    with ui.tabs().classes("nx-tabs") as _setup_tabs:
+                        _prov_tab = ui.tab("Sağlayıcı", icon="hub")
+                        _llm_tab = ui.tab("Model", icon="smart_toy")
+                        _lang_tab = ui.tab("Dil", icon="translate")
+                    with ui.tab_panels(_setup_tabs, value=_prov_tab).classes("nx-tab-content"):
+                        with ui.tab_panel(_prov_tab):
+                            ui.html('<div class="nx-section-title">🔌 ÇEVİRİ SAĞLAYICISI / AI API</div>')
+                            with ui.element("div").classes("nx-provider-grid"):
+                                for meta in PROVIDER_UI:
+                                    _prov_cards[meta["id"]] = ui.html("")
 
-                    _prov_badge[0] = ui.html("")
-                    _render_provider_cards(_active_prov[0])
+                            _prov_badge[0] = ui.html("")
+                            _render_provider_cards(_active_prov[0])
 
-                    _render_ag_chips = lambda: None  # forward ref; real one defined below
+                            _render_ag_chips = lambda: None  # forward ref; real one defined below
 
-                    def _show_catalog(provider):
-                        """Render verified IDs and reachability from ONE catalog GET."""
-                        if provider == "antigravity":
-                            checked = provider in _catalog_scope
-                            loading = provider in _catalog_loading
-                            color = "#9ca3af" if loading else "#10b981" if checked else "#ef4444"
-                            status_text = ("Model kataloğu kontrol ediliyor…" if loading else
-                                           "Kataloğa erişildi; sohbet yetkisi doğrulanmadı" if checked else
-                                           "Model kataloğu erişilemiyor — proxy/key kontrol edin")
-                            try:
-                                _ag_status_dot[0].set_content(
-                                    f'<span style="width:9px;height:9px;border-radius:50%;'
-                                    f'background:{color};display:inline-block"></span>')
-                                _ag_status_lbl[0].set_text(status_text)
-                                _ag_status_lbl[0].style(f"font-size:10px;color:{color};font-weight:600")
-                            except Exception:
-                                pass
-                        if provider != _active_prov[0]:
-                            return
-                        choices = _catalogs.get(provider, ())
-                        # Show human-friendly labels but keep actual prefixed IDs as values.
-                        opts = {m: display_model_name(m) for m in choices}
-                        model_sel.options = opts
-                        chosen = preferred_model(provider, choices, prefs, load_trans_cfg())
-                        model_sel.set_value(chosen)
-                        if choices:
-                            model_sel.props(remove="disable")
-                        else:
-                            model_sel.props("disable")
-                        model_sel.update()
-                        if provider in _catalog_loading:
-                            model_status.set_text("Model kataloğu yükleniyor…")
-                            return
-                        if provider in _catalog_errors:
-                            model_status.set_text(_catalog_errors[provider] + " — Yenile ile tekrar deneyin.")
-                        elif not choices:
-                            if provider == "openai_compatible":
-                                model_status.set_text("Model listesi boş. Aşağıdan model adını elle girip 'Modeli Kullan' diyebilirsiniz.")
-                            elif provider == "google":
-                                model_status.set_text("Model listesi boş. Google API key girin veya model adını elle yazın.")
-                            elif provider == "ollama":
-                                model_status.set_text("Ollama modeli bulunamadı. Ollama çalışıyor mu? (localhost:11434)")
-                            else:
-                                model_status.set_text("Bu sağlayıcıda kullanılabilir metin/sohbet modeli yok.")
-                        elif _catalog_scope.get(provider) == "public":
-                            model_status.set_text(f"Genel katalog: {len(choices)} model. Hesap erişimi için API key gerekebilir.")
-                        elif _catalog_scope.get(provider) == "manual":
-                            model_status.set_text(f"Manuel model ayarı aktif ({len(choices)}).")
-                        else:
-                            label = PROVIDER_LABELS.get(provider, provider)
-                            model_status.set_text(f"{label}: {len(choices)} güncel metin/sohbet modeli.")
-                        remember_model(prefs, provider, chosen, load_trans_cfg())
-                        save_prefs(prefs)
-                        _render_ag_chips()
-
-                    async def _refresh_catalog(provider, *, force=False):
-                        import time as _time
-                        if provider in _catalog_loading:
-                            if force:
-                                _catalog_invalid.add(provider)
-                            await _catalog_loading[provider].wait()
-                            if force:
-                                await _refresh_catalog(provider, force=True)
-                            else:
-                                _show_catalog(provider)
-                            return
-                        if (not force and provider in _catalog_checked_at
-                                and _time.monotonic() - _catalog_checked_at[provider] < 120):
-                            _show_catalog(provider)
-                            return
-                        finished = asyncio.Event()
-                        _catalog_loading[provider] = finished
-                        if provider == _active_prov[0]:
-                            remember_model(prefs, provider, None, load_trans_cfg())
-                            save_prefs(prefs)  # Do not leave an unverified model active during refresh.
-                        _catalogs[provider] = ()
-                        _catalog_checked_at.pop(provider, None)
-                        _catalog_scope.pop(provider, None)
-                        _catalog_errors.pop(provider, None)
-                        _show_catalog(provider)
-                        try:
-                            catalog = await asyncio.to_thread(fetch_catalog, provider, load_trans_cfg(), API_FILE)
-                            if provider not in _catalog_invalid:
-                                _catalogs[provider] = catalog.models
-                                _catalog_scope[provider] = catalog.scope
-                                _catalog_checked_at[provider] = _time.monotonic()
-                        except CatalogError as exc:
-                            if provider not in _catalog_invalid:
-                                _catalog_errors[provider] = str(exc)
-                        except Exception:
-                            if provider not in _catalog_invalid:
-                                _catalog_errors[provider] = "Model kataloğu alınamadı"
-                        finally:
-                            _catalog_loading.pop(provider)
-                            _catalog_invalid.discard(provider)
-                            finished.set()
-                            _show_catalog(provider)
-                            if provider == "antigravity" and _active_prov[0] != provider:
+                            def _show_catalog(provider):
+                                """Render verified IDs and reachability from ONE catalog GET."""
+                                if provider == "antigravity":
+                                    checked = provider in _catalog_scope
+                                    loading = provider in _catalog_loading
+                                    tone = "is-muted" if loading else "is-ok" if checked else "is-err"
+                                    status_text = ("Model kataloğu kontrol ediliyor…" if loading else
+                                                   "Kataloğa erişildi; sohbet yetkisi doğrulanmadı" if checked else
+                                                   "Model kataloğu erişilemiyor — proxy/key kontrol edin")
+                                    try:
+                                        _ag_status_dot[0].set_content(
+                                            f'<span class="nx-status-dot sm {tone}"></span>')
+                                        _ag_status_lbl[0].set_text(status_text)
+                                        _ag_status_lbl[0].classes(replace=f"nx-status-text {tone}")
+                                    except Exception:
+                                        pass
+                                if provider != _active_prov[0]:
+                                    return
+                                choices = _catalogs.get(provider, ())
+                                # Show human-friendly labels but keep actual prefixed IDs as values.
+                                opts = {m: display_model_name(m) for m in choices}
+                                model_sel.options = opts
+                                chosen = preferred_model(provider, choices, prefs, load_trans_cfg())
+                                model_sel.set_value(chosen)
+                                if choices:
+                                    model_sel.props(remove="disable")
+                                else:
+                                    model_sel.props("disable")
+                                model_sel.update()
+                                if provider in _catalog_loading:
+                                    model_status.set_text("Model kataloğu yükleniyor…")
+                                    return
+                                if provider in _catalog_errors:
+                                    model_status.set_text(_catalog_errors[provider] + " — Yenile ile tekrar deneyin.")
+                                elif not choices:
+                                    if provider == "openai_compatible":
+                                        model_status.set_text("Model listesi boş. Aşağıdan model adını elle girip 'Modeli Kullan' diyebilirsiniz.")
+                                    elif provider == "google":
+                                        model_status.set_text("Model listesi boş. Google API key girin veya model adını elle yazın.")
+                                    elif provider == "ollama":
+                                        model_status.set_text("Ollama modeli bulunamadı. Ollama çalışıyor mu? (localhost:11434)")
+                                    else:
+                                        model_status.set_text("Bu sağlayıcıda kullanılabilir metin/sohbet modeli yok.")
+                                elif _catalog_scope.get(provider) == "public":
+                                    model_status.set_text(f"Genel katalog: {len(choices)} model. Hesap erişimi için API key gerekebilir.")
+                                elif _catalog_scope.get(provider) == "manual":
+                                    model_status.set_text(f"Manuel model ayarı aktif ({len(choices)}).")
+                                else:
+                                    label = PROVIDER_LABELS.get(provider, provider)
+                                    model_status.set_text(f"{label}: {len(choices)} güncel metin/sohbet modeli.")
+                                remember_model(prefs, provider, chosen, load_trans_cfg())
+                                save_prefs(prefs)
                                 _render_ag_chips()
 
-                    _pacing_refs = {}
-
-                    def _apply_provider_mode(provider):
-                        prefs["simple_mode"] = provider != "antigravity"
-                        if provider == "antigravity":
-                            prefs["batch_size"] = 10
-                            prefs["batch_delay_seconds"] = 5.0
-                            prefs["account_rpm_limit"] = 8
-                            try:
-                                from ng_config import load_trans_cfg as _ltc_agp, save_trans_cfg as _stc_agp
-                                _tc_agp = _ltc_agp()
-                                _tc_agp["batch_size"] = 10
-                                _stc_agp(_tc_agp)
-                            except Exception:
-                                pass
-                            if "batch_sl" in _pacing_refs:
-                                _pacing_refs["batch_sl"].value = 10
-                                _pacing_refs["batch_lbl"].set_text("10")
-                            if "bdel_sl" in _pacing_refs:
-                                _pacing_refs["bdel_sl"].value = 5.0
-                                _pacing_refs["bdel_lbl"].set_text("5.0")
-                            if "rpm_sl" in _pacing_refs:
-                                _pacing_refs["rpm_sl"].value = 8
-                                _pacing_refs["rpm_lbl"].set_text("8")
-                        save_prefs(prefs)
-
-                    async def _switch_provider(provider):
-                        _active_prov[0] = provider
-                        _render_provider_cards(provider)
-                        remember_model(prefs, provider, None, load_trans_cfg())
-                        save_prefs(prefs)
-                        await _refresh_catalog(provider)
-                        if _active_prov[0] != provider:
-                            return
-                        if model_sel.value:
-                            _apply_provider_mode(provider)
-                            label = PROVIDER_LABELS.get(provider, provider)
-                            ui.notify(f"{label} aktif", type="positive", timeout=2500)
-                        else:
-                            ui.notify("Model listesi boş/erişilemiyor; ayarları kontrol edip yenileyin.",
-                                      type="warning", timeout=4000)
-
-                    # wire clicks
-                    for _meta in PROVIDER_UI:
-                        _pid = _meta["id"]
-                        async def _mk_click(e=None, p=_pid):
-                            await _switch_provider(p)
-                        _prov_cards[_pid].on("click", _mk_click)
-
-                with ui.expansion("Sağlayıcı ayarları", icon="tune").classes("nx-advanced-options"):
-                    # ── Sağlayıcıya özel ayar panelleri ─────────────────────────────────────
-                    # OpenRouter
-                    with ui.element("div").classes("card").classes("nx-inline-fdf20b9a") as _p_or:
-                        _config_panels["openrouter"] = _p_or
-                        ui.html(f'<div style="font-size:11px;font-weight:700;color:{_or_blue}">🌐 OpenRouter</div>')
-                        ui.label("OpenRouter modelleri için api_keys.txt içine sk-or-... anahtarlarınızı ekleyin (API Anahtarları sayfasından)."
-                                 ).classes("nx-field-caption")
-
-                    # Antigravity
-                    with ui.element("div").classes("card").style(
-                        f"padding:14px 18px;border:1px solid {_ag_magenta}44;"
-                        f"background:linear-gradient(135deg,rgba(217,70,239,0.08),rgba(0,0,0,0.3));"
-                        "position:relative;overflow:hidden") as _p_ag:
-                        _config_panels["antigravity"] = _p_ag
-                        _ag_status_dot  = [None]
-                        _ag_status_lbl  = [None]
-
-                        with ui.element("div").classes("nx-inline-a522af54"):
-                            ui.html(
-                                f'<span style="font-size:16px">⚡</span>'
-                                f'<span style="font-size:11px;font-weight:800;letter-spacing:1.5px;color:{_ag_magenta}">'
-                                f'ANTIGRAVITY TOOLS</span>'
-                            )
-                            _ag_status_dot[0] = ui.html(
-                                '<span style="width:9px;height:9px;border-radius:50%;'
-                                'background:#6b7280;display:inline-block;margin-left:4px"></span>'
-                            )
-                            _ag_status_lbl[0] = ui.label("Kontrol ediliyor...").classes("nx-inline-fe03d092")
-
-                        with ui.element("div").classes("nx-inline-48c2d37b"):
-                            with ui.element("div"):
-                                ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:4px;letter-spacing:1px">🌐 API URL</div>')
-                                from ng_config import load_trans_cfg as _ltc_ag, save_trans_cfg as _stc_ag
-                                _ag_cur_url = _ltc_ag().get("antigravity_url", "http://localhost:8045/v1/chat/completions")
-                                ag_url_inp = ui.input(value=_ag_cur_url).style(
-                                    f"width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;"
-                                    f"border:1px solid {_ag_magenta}44;border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace"
-                                )
-                                async def on_ag_url_change(e=None):
-                                    v = ag_url_inp.value.strip()
-                                    if v:
-                                        _cfg = _ltc_ag(); _cfg["antigravity_url"] = v; _stc_ag(_cfg)
-                                        await _refresh_catalog("antigravity", force=True)
-                                ag_url_inp.on("blur", on_ag_url_change)
-
-                            with ui.element("div"):
-                                ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:4px;letter-spacing:1px">🔑 API KEY</div>')
-                                ag_key_inp = ui.input(
-                                    value="", password=True,
-                                    placeholder="Yeni key girin (mevcut değer gösterilmez)"
-                                ).style(
-                                    f"width:100%;background:rgba(0,0,0,0.4);color:#e2e8f0;"
-                                    f"border:1px solid {_ag_magenta}44;border-radius:8px;padding:6px 10px;font-size:11px;font-family:monospace"
-                                )
-                                async def on_ag_key_change(e=None):
-                                    v = ag_key_inp.value.strip()
-                                    if v:
-                                        _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = v; _stc_ag(_cfg)
-                                        ag_key_inp.set_value("")
-                                        await _refresh_catalog("antigravity", force=True)
-                                ag_key_inp.on("blur", on_ag_key_change)
-                                async def clear_ag_key():
-                                    _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = ""; _stc_ag(_cfg)
-                                    ag_key_inp.set_value("")
-                                    await _refresh_catalog("antigravity", force=True)
-                                nbtn("Key'i kaldır", click=clear_ag_key, variant="ghost", size="sm")
-
-                        ui.html(f'<div style="font-size:9px;font-weight:700;color:{_ag_magenta};margin-bottom:6px;letter-spacing:1px">🤖 AG MODEL HIZLI SEÇ</div>')
-                        ag_chip_box = ui.element("div").classes("nx-inline-ee3c198e")
-
-                        async def _select_ag_chip(model_id):
-                            if _active_prov[0] != "antigravity":
-                                await _switch_provider("antigravity")
-                            if _active_prov[0] != "antigravity":
-                                return
-                            if model_id not in _catalogs["antigravity"]:
-                                ui.notify("Model artık proxy kataloğunda yok; listeyi yenileyin.", type="warning")
-                                return
-                            model_sel.set_value(model_id)
-                            remember_model(prefs, "antigravity", model_id)
-                            prefs["simple_mode"] = False
-                            save_prefs(prefs)
-                            _render_ag_chips()
-
-                        def _render_ag_chips():
-                            import html
-                            ag_chip_box.clear()
-                            models_ag = _catalogs.get("antigravity", ())
-                            with ag_chip_box:
-                                if not models_ag:
-                                    ui.label("AG proxy modeli yok — proxy'yi açıp listeyi yenileyin.").classes("nx-field-caption")
+                            async def _refresh_catalog(provider, *, force=False):
+                                import time as _time
+                                if provider in _catalog_loading:
+                                    if force:
+                                        _catalog_invalid.add(provider)
+                                    await _catalog_loading[provider].wait()
+                                    if force:
+                                        await _refresh_catalog(provider, force=True)
+                                    else:
+                                        _show_catalog(provider)
                                     return
-                                quick = list(models_ag[:12])
-                                current = model_sel.value if 'model_sel' in locals() or 'model_sel' in globals() else None
+                                if (not force and provider in _catalog_checked_at
+                                        and _time.monotonic() - _catalog_checked_at[provider] < 120):
+                                    _show_catalog(provider)
+                                    return
+                                finished = asyncio.Event()
+                                _catalog_loading[provider] = finished
+                                if provider == _active_prov[0]:
+                                    remember_model(prefs, provider, None, load_trans_cfg())
+                                    save_prefs(prefs)  # Do not leave an unverified model active during refresh.
+                                _catalogs[provider] = ()
+                                _catalog_checked_at.pop(provider, None)
+                                _catalog_scope.pop(provider, None)
+                                _catalog_errors.pop(provider, None)
+                                _show_catalog(provider)
                                 try:
-                                    current = model_sel.value
+                                    catalog = await asyncio.to_thread(fetch_catalog, provider, load_trans_cfg(), API_FILE)
+                                    if provider not in _catalog_invalid:
+                                        _catalogs[provider] = catalog.models
+                                        _catalog_scope[provider] = catalog.scope
+                                        _catalog_checked_at[provider] = _time.monotonic()
+                                except CatalogError as exc:
+                                    if provider not in _catalog_invalid:
+                                        _catalog_errors[provider] = str(exc)
                                 except Exception:
-                                    current = None
-                                if current in models_ag and current not in quick:
-                                    quick[-1] = current
-                                for mid in quick:
-                                    selected = (_active_prov[0] == "antigravity" and current == mid)
-                                    style = (f"padding:5px 10px;border-radius:99px;font-size:11px;font-weight:600;"
-                                             f"cursor:pointer;border:1px solid {_ag_magenta};"
-                                             + (f"background:{_ag_magenta};color:#fff;" if selected
-                                                else f"background:rgba(217,70,239,0.15);color:{_ag_magenta};"))
-                                    chip = ui.html(f'<div style="{style}">{html.escape(display_model_name(mid))}</div>')
-                                    async def on_chip_click(e, model_id=mid):
-                                        await _select_ag_chip(model_id)
-                                    chip.on("click", on_chip_click)
-                                if len(models_ag) > len(quick):
-                                    ui.label(f"+{len(models_ag) - len(quick)} model üstteki listede").classes("nx-field-caption")
+                                    if provider not in _catalog_invalid:
+                                        _catalog_errors[provider] = "Model kataloğu alınamadı"
+                                finally:
+                                    _catalog_loading.pop(provider)
+                                    _catalog_invalid.discard(provider)
+                                    finished.set()
+                                    _show_catalog(provider)
+                                    if provider == "antigravity" and _active_prov[0] != provider:
+                                        _render_ag_chips()
 
-                        # _render_ag_chips() will be called after model_sel is created / by timer.
-                        ui.html(
-                            f'<div style="background:rgba(217,70,239,0.08);border:1px solid {_ag_magenta}33;'
-                            f'border-radius:8px;padding:8px 12px;font-size:10px;color:#d1d5db;line-height:1.7">'
-                            f'<b style="color:{_ag_magenta}">Sağlayıcı kuralları ve kota:</b> '
-                            f'Yalnızca kullanmaya yetkili olduğunuz, doğrulanmış hesabı ve modeli kullanın. '
-                            f'Proxy kataloğunun açılması, sohbet erişiminin onaylandığı anlamına gelmez. '
-                            f'401/403 erişim, 404 model/yol veya 429 kota yanıtında bu işlem durur. '
-                            f'Sağlayıcının doğrulama, şartlar ve Retry-After yönergelerini izleyin. '
-                            f'Yerel batch gecikmesi veya KeyManager RPM ayarı AG/Google kotası garantisi değildir.'
-                            f'</div>'
-                        )
-                        with ui.element("div").classes("nx-inline-f6726db6"):
-                            async def _refresh_ag():
-                                await _refresh_catalog("antigravity", force=True)
-                            nbtn("🔄 Kataloğu Yenile", click=_refresh_ag, variant="ghost", size="sm")
+                            _pacing_refs = {}
 
-                    # Google Gemini
-                    with ui.element("div").classes("card").classes("nx-inline-fdf20b9a") as _p_gg:
-                        _config_panels["google"] = _p_gg
-                        ui.html(f'<div style="font-size:11px;font-weight:700;color:{_gg_blue}">🔷 Google Gemini (AI Studio)</div>')
-                        ui.label("Google AI Studio API anahtarınızı (AIza...) girin. Key ayrıca api_keys.txt içine de yazılabilir.").classes("nx-field-caption")
-                        from ng_config import load_trans_cfg as _ltc_gg, save_trans_cfg as _stc_gg
-                        _gg_cfg = _ltc_gg()
-                        with ui.element("div").classes("nx-inline-4e330d89"):
-                            with ui.element("div"):
-                                ui.html('<div style="font-size:9px;font-weight:700;color:#93c5fd;margin-bottom:4px;letter-spacing:1px">🔑 GOOGLE API KEY</div>')
-                                gg_key_inp = ui.input(value="", password=True,
-                                                      placeholder="AIza... (mevcut değer gösterilmez)").classes("nx-inline-738d68ca")
-                                async def on_gg_key_change(e=None):
-                                    v = gg_key_inp.value.strip()
-                                    if v:
-                                        _cfg = _ltc_gg(); _cfg["google_api_key"] = v; _stc_gg(_cfg)
-                                        gg_key_inp.set_value("")
-                                        await _refresh_catalog("google", force=True)
-                                gg_key_inp.on("blur", on_gg_key_change)
-                                async def clear_gg_key():
-                                    _cfg = _ltc_gg(); _cfg["google_api_key"] = ""; _stc_gg(_cfg)
-                                    gg_key_inp.set_value("")
-                                    await _refresh_catalog("google", force=True)
-                                nbtn("Key'i kaldır", click=clear_gg_key, variant="ghost", size="sm")
-                            with ui.element("div"):
-                                ui.html('<div style="font-size:9px;font-weight:700;color:#93c5fd;margin-bottom:4px;letter-spacing:1px">🤖 MODEL (manuel / katalog)</div>')
-                                gg_model_inp = ui.input(value=_gg_cfg.get("google_model", "gemini-2.0-flash"),
-                                                        placeholder="örn. gemini-2.0-flash").classes("nx-inline-738d68ca")
-                                async def on_gg_model_change(e=None):
-                                    v = gg_model_inp.value.strip()
-                                    _cfg = _ltc_gg(); _cfg["google_model"] = v; _stc_gg(_cfg)
-                                    if v and _active_prov[0] == "google":
-                                        mid = "GAI:" + v
-                                        if mid not in _catalogs.get("google", ()):
-                                            _catalogs["google"] = tuple(list(_catalogs.get("google", ())) + [mid])
-                                        remember_model(prefs, "google", mid)
+                            def _apply_provider_mode(provider):
+                                prefs["simple_mode"] = provider != "antigravity"
+                                if provider == "antigravity":
+                                    prefs["batch_size"] = 10
+                                    prefs["batch_delay_seconds"] = 5.0
+                                    prefs["account_rpm_limit"] = 8
+                                    try:
+                                        from ng_config import load_trans_cfg as _ltc_agp, save_trans_cfg as _stc_agp
+                                        _tc_agp = _ltc_agp()
+                                        _tc_agp["batch_size"] = 10
+                                        _stc_agp(_tc_agp)
+                                    except Exception:
+                                        pass
+                                    if "batch_sl" in _pacing_refs:
+                                        _pacing_refs["batch_sl"].value = 10
+                                        _pacing_refs["batch_lbl"].set_text("10")
+                                    if "bdel_sl" in _pacing_refs:
+                                        _pacing_refs["bdel_sl"].value = 5.0
+                                        _pacing_refs["bdel_lbl"].set_text("5.0")
+                                    if "rpm_sl" in _pacing_refs:
+                                        _pacing_refs["rpm_sl"].value = 8
+                                        _pacing_refs["rpm_lbl"].set_text("8")
+                                save_prefs(prefs)
+
+                            async def _switch_provider(provider):
+                                _active_prov[0] = provider
+                                _render_provider_cards(provider)
+                                remember_model(prefs, provider, None, load_trans_cfg())
+                                save_prefs(prefs)
+                                await _refresh_catalog(provider)
+                                if _active_prov[0] != provider:
+                                    return
+                                if model_sel.value:
+                                    _apply_provider_mode(provider)
+                                    label = PROVIDER_LABELS.get(provider, provider)
+                                    ui.notify(f"{label} aktif", type="positive", timeout=2500)
+                                else:
+                                    ui.notify("Model listesi boş/erişilemiyor; ayarları kontrol edip yenileyin.",
+                                              type="warning", timeout=4000)
+
+                            # wire clicks
+                            for _meta in PROVIDER_UI:
+                                _pid = _meta["id"]
+                                async def _mk_click(e=None, p=_pid):
+                                    await _switch_provider(p)
+                                _prov_cards[_pid].on("click", _mk_click)
+
+                        with ui.expansion("Sağlayıcı ayarları", icon="tune").classes("nx-advanced-options"):
+                            # ── Sağlayıcıya özel ayar panelleri ─────────────────────────────────────
+                            # OpenRouter
+                            with ui.element("div").classes("nx-field-box") as _p_or:
+                                _config_panels["openrouter"] = _p_or
+                                ui.html('<div class="nx-provider-panel-title is-info">🌐 OpenRouter</div>')
+                                ui.label("OpenRouter modelleri için api_keys.txt içine sk-or-... anahtarlarınızı ekleyin (API Anahtarları sayfasından)."
+                                         ).classes("nx-field-caption")
+
+                            # Antigravity
+                            with ui.element("div").classes("nx-field-box is-pink") as _p_ag:
+                                _config_panels["antigravity"] = _p_ag
+                                _ag_status_dot  = [None]
+                                _ag_status_lbl  = [None]
+
+                                with ui.element("div").classes("nx-ag-head"):
+                                    ui.html(
+                                        '<span class="nx-ag-head-icon">⚡</span>'
+                                        '<span class="nx-ag-title">ANTIGRAVITY TOOLS</span>'
+                                    )
+                                    _ag_status_dot[0] = ui.html(
+                                        '<span class="nx-status-dot sm inline is-muted"></span>'
+                                    )
+                                    _ag_status_lbl[0] = ui.label("Kontrol ediliyor...").classes("nx-status-text is-muted")
+
+                                with ui.element("div").classes("nx-grid-2"):
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-pink">🌐 API URL</div>')
+                                        from ng_config import load_trans_cfg as _ltc_ag, save_trans_cfg as _stc_ag
+                                        _ag_cur_url = _ltc_ag().get("antigravity_url", "http://localhost:8045/v1/chat/completions")
+                                        ag_url_inp = ui.input(value=_ag_cur_url).classes("nx-provider-input")
+                                        async def on_ag_url_change(e=None):
+                                            v = ag_url_inp.value.strip()
+                                            if v:
+                                                _cfg = _ltc_ag(); _cfg["antigravity_url"] = v; _stc_ag(_cfg)
+                                                await _refresh_catalog("antigravity", force=True)
+                                        ag_url_inp.on("blur", on_ag_url_change)
+
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-pink">🔑 API KEY</div>')
+                                        ag_key_inp = ui.input(
+                                            value="", password=True,
+                                            placeholder="Yeni key girin (mevcut değer gösterilmez)"
+                                        ).classes("nx-provider-input")
+                                        async def on_ag_key_change(e=None):
+                                            v = ag_key_inp.value.strip()
+                                            if v:
+                                                _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = v; _stc_ag(_cfg)
+                                                ag_key_inp.set_value("")
+                                                await _refresh_catalog("antigravity", force=True)
+                                        ag_key_inp.on("blur", on_ag_key_change)
+                                        async def clear_ag_key():
+                                            _cfg = _ltc_ag(); _cfg["antigravity_api_key"] = ""; _stc_ag(_cfg)
+                                            ag_key_inp.set_value("")
+                                            await _refresh_catalog("antigravity", force=True)
+                                        nbtn("Key'i kaldır", click=clear_ag_key, variant="ghost", size="sm")
+
+                                ui.html('<div class="nx-field-label is-pink">🤖 AG MODEL HIZLI SEÇ</div>')
+                                ag_chip_box = ui.element("div").classes("nx-chip-wrap")
+
+                                async def _select_ag_chip(model_id):
+                                    if _active_prov[0] != "antigravity":
+                                        await _switch_provider("antigravity")
+                                    if _active_prov[0] != "antigravity":
+                                        return
+                                    if model_id not in _catalogs["antigravity"]:
+                                        ui.notify("Model artık proxy kataloğunda yok; listeyi yenileyin.", type="warning")
+                                        return
+                                    model_sel.set_value(model_id)
+                                    remember_model(prefs, "antigravity", model_id)
+                                    prefs["simple_mode"] = False
+                                    save_prefs(prefs)
+                                    _render_ag_chips()
+
+                                def _render_ag_chips():
+                                    import html
+                                    ag_chip_box.clear()
+                                    models_ag = _catalogs.get("antigravity", ())
+                                    with ag_chip_box:
+                                        if not models_ag:
+                                            ui.label("AG proxy modeli yok — proxy'yi açıp listeyi yenileyin.").classes("nx-field-caption")
+                                            return
+                                        quick = list(models_ag[:12])
+                                        current = model_sel.value if 'model_sel' in locals() or 'model_sel' in globals() else None
+                                        try:
+                                            current = model_sel.value
+                                        except Exception:
+                                            current = None
+                                        if current in models_ag and current not in quick:
+                                            quick[-1] = current
+                                        for mid in quick:
+                                            selected = (_active_prov[0] == "antigravity" and current == mid)
+                                            chip_cls = "nx-chip" + (" is-active" if selected else "")
+                                            chip = ui.html(
+                                                f'<div class="{chip_cls}">{html.escape(display_model_name(mid))}</div>'
+                                            )
+                                            async def on_chip_click(e, model_id=mid):
+                                                await _select_ag_chip(model_id)
+                                            chip.on("click", on_chip_click)
+                                        if len(models_ag) > len(quick):
+                                            ui.label(f"+{len(models_ag) - len(quick)} model üstteki listede").classes("nx-field-caption")
+
+                                # _render_ag_chips() will be called after model_sel is created / by timer.
+                                ui.html(
+                                    '<div class="nx-callout is-pink">'
+                                    '<strong>Sağlayıcı kuralları ve kota:</strong> '
+                                    'Yalnızca kullanmaya yetkili olduğunuz, doğrulanmış hesabı ve modeli kullanın. '
+                                    'Proxy kataloğunun açılması, sohbet erişiminin onaylandığı anlamına gelmez. '
+                                    '401/403 erişim, 404 model/yol veya 429 kota yanıtında bu işlem durur. '
+                                    'Sağlayıcının doğrulama, şartlar ve Retry-After yönergelerini izleyin. '
+                                    'Yerel batch gecikmesi veya KeyManager RPM ayarı AG/Google kotası garantisi değildir.'
+                                    '</div>'
+                                )
+                                with ui.element("div").classes("nx-row-end"):
+                                    async def _refresh_ag():
+                                        await _refresh_catalog("antigravity", force=True)
+                                    nbtn("🔄 Kataloğu Yenile", click=_refresh_ag, variant="ghost", size="sm")
+
+                            # Google Gemini
+                            with ui.element("div").classes("nx-field-box") as _p_gg:
+                                _config_panels["google"] = _p_gg
+                                ui.html('<div class="nx-provider-panel-title is-info">🔷 Google Gemini (AI Studio)</div>')
+                                ui.label("Google AI Studio API anahtarınızı (AIza...) girin. Key ayrıca api_keys.txt içine de yazılabilir.").classes("nx-field-caption")
+                                from ng_config import load_trans_cfg as _ltc_gg, save_trans_cfg as _stc_gg
+                                _gg_cfg = _ltc_gg()
+                                with ui.element("div").classes("nx-grid-2"):
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-info">🔑 GOOGLE API KEY</div>')
+                                        gg_key_inp = ui.input(value="", password=True,
+                                                              placeholder="AIza... (mevcut değer gösterilmez)").classes("nx-provider-input")
+                                        async def on_gg_key_change(e=None):
+                                            v = gg_key_inp.value.strip()
+                                            if v:
+                                                _cfg = _ltc_gg(); _cfg["google_api_key"] = v; _stc_gg(_cfg)
+                                                gg_key_inp.set_value("")
+                                                await _refresh_catalog("google", force=True)
+                                        gg_key_inp.on("blur", on_gg_key_change)
+                                        async def clear_gg_key():
+                                            _cfg = _ltc_gg(); _cfg["google_api_key"] = ""; _stc_gg(_cfg)
+                                            gg_key_inp.set_value("")
+                                            await _refresh_catalog("google", force=True)
+                                        nbtn("Key'i kaldır", click=clear_gg_key, variant="ghost", size="sm")
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-info">🤖 MODEL (manuel / katalog)</div>')
+                                        gg_model_inp = ui.input(value=_gg_cfg.get("google_model", "gemini-2.0-flash"),
+                                                                placeholder="örn. gemini-2.0-flash").classes("nx-provider-input")
+                                        async def on_gg_model_change(e=None):
+                                            v = gg_model_inp.value.strip()
+                                            _cfg = _ltc_gg(); _cfg["google_model"] = v; _stc_gg(_cfg)
+                                            if v and _active_prov[0] == "google":
+                                                mid = "GAI:" + v
+                                                if mid not in _catalogs.get("google", ()):
+                                                    _catalogs["google"] = tuple(list(_catalogs.get("google", ())) + [mid])
+                                                remember_model(prefs, "google", mid)
+                                                save_prefs(prefs)
+                                                _show_catalog("google")
+                                        gg_model_inp.on("blur", on_gg_model_change)
+
+                            # OpenAI Uyumlu (Özel endpoint)
+                            with ui.element("div").classes("nx-field-box") as _p_oai:
+                                _config_panels["openai_compatible"] = _p_oai
+                                ui.html('<div class="nx-provider-panel-title is-ok">🧩 OpenAI Uyumlu Sağlayıcı (Tüm API\'ler)</div>')
+                                ui.label("OpenAI, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, Perplexity, Qwen, Kimi, LM Studio vb. "
+                                         "tüm OpenAI-uyumlu API'ler için kullanın. Preset seçin veya özel URL girin.").classes("nx-field-caption")
+                                from ng_config import load_trans_cfg as _ltc_oai, save_trans_cfg as _stc_oai
+                                _oai_cfg = _ltc_oai()
+                                _preset_opts = {p["id"]: p["label"] for p in OPENAI_COMPAT_PRESETS}
+                                with ui.element("div").classes("nx-grid-2"):
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-ok">📦 HAZIR SAĞLAYICI (PRESET)</div>')
+                                        oai_preset_sel = ui.select(
+                                            options=_preset_opts,
+                                            value=_oai_cfg.get("custom_provider_preset", "custom"),
+                                        ).classes("nx-fill")
+                                        def on_oai_preset_change(e=None):
+                                            pid = oai_preset_sel.value or "custom"
+                                            preset = next((p for p in OPENAI_COMPAT_PRESETS if p["id"] == pid), None)
+                                            _cfg = _ltc_oai(); _cfg["custom_provider_preset"] = pid
+                                            if preset:
+                                                _cfg["custom_provider_name"] = preset["label"]
+                                                # Preset seçilince URL/model'i preset değerleriyle doldur (kullanıcı sonra değiştirebilir)
+                                                if preset["base_url"]:
+                                                    _cfg["custom_api_url"] = preset["base_url"]
+                                                    oai_url_inp.set_value(preset["base_url"])
+                                                if preset["model"]:
+                                                    _cfg["custom_model"] = preset["model"]
+                                                    oai_model_inp.set_value(preset["model"])
+                                            _stc_oai(_cfg)
+                                            asyncio.create_task(_refresh_catalog("openai_compatible", force=True))
+                                        oai_preset_sel.on("update:model-value", on_oai_preset_change)
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-ok">🌐 BASE URL</div>')
+                                        oai_url_inp = ui.input(value=_oai_cfg.get("custom_api_url", ""),
+                                                               placeholder="https://api.openai.com/v1").classes("nx-provider-input")
+                                        async def on_oai_url_change(e=None):
+                                            v = oai_url_inp.value.strip()
+                                            _cfg = _ltc_oai(); _cfg["custom_api_url"] = v; _stc_oai(_cfg)
+                                            await _refresh_catalog("openai_compatible", force=True)
+                                        oai_url_inp.on("blur", on_oai_url_change)
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-ok">🔑 API KEY</div>')
+                                        oai_key_inp = ui.input(value="", password=True,
+                                                               placeholder="API key (mevcut değer gösterilmez)").classes("nx-provider-input")
+                                        async def on_oai_key_change(e=None):
+                                            v = oai_key_inp.value.strip()
+                                            if v:
+                                                _cfg = _ltc_oai(); _cfg["custom_api_key"] = v; _stc_oai(_cfg)
+                                                oai_key_inp.set_value("")
+                                                await _refresh_catalog("openai_compatible", force=True)
+                                        oai_key_inp.on("blur", on_oai_key_change)
+                                        async def clear_oai_key():
+                                            _cfg = _ltc_oai(); _cfg["custom_api_key"] = ""; _stc_oai(_cfg)
+                                            oai_key_inp.set_value("")
+                                            await _refresh_catalog("openai_compatible", force=True)
+                                        nbtn("Key'i kaldır", click=clear_oai_key, variant="ghost", size="sm")
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-ok">🤖 MODEL ADI (manuel)</div>')
+                                        oai_model_inp = ui.input(value=_oai_cfg.get("custom_model", ""),
+                                                                 placeholder="örn. gpt-4o-mini / deepseek-chat").classes("nx-provider-input")
+                                        async def on_oai_model_set(e=None):
+                                            v = oai_model_inp.value.strip()
+                                            _cfg = _ltc_oai(); _cfg["custom_model"] = v; _stc_oai(_cfg)
+                                            if v:
+                                                mid = "OAI:" + v
+                                                if mid not in _catalogs.get("openai_compatible", ()):
+                                                    _catalogs["openai_compatible"] = tuple(list(_catalogs.get("openai_compatible", ())) + [mid])
+                                                remember_model(prefs, "openai_compatible", mid)
+                                                save_prefs(prefs)
+                                                _show_catalog("openai_compatible")
+                                        oai_model_inp.on("blur", on_oai_model_set)
+                                        nbtn("Modeli Kullan", click=on_oai_model_set, variant="ghost", size="sm")
+
+                                ui.html(
+                                    '<div class="nx-callout">'
+                                    '<strong>Desteklenenler (OpenAI uyumlu):</strong> OpenAI, Anthropic, Gemini (OpenAI endpoint), DeepSeek, Groq, Mistral, xAI, '
+                                    'Together, Fireworks, Perplexity, DeepInfra, Cerebras, SambaNova, Qwen/DashScope, Z.AI, Moonshot/Kimi, '
+                                    '01.AI, SiliconFlow, Novita, Hyperbolic, LM Studio, vLLM/LocalAI ve <code>/v1/chat/completions</code> uyumlu tüm endpointler.'
+                                    '</div>'
+                                )
+
+                            # Ollama
+                            with ui.element("div").classes("nx-field-box") as _p_ol:
+                                _config_panels["ollama"] = _p_ol
+                                ui.html('<div class="nx-provider-panel-title is-warn">🦙 Ollama (Yerel)</div>')
+                                ui.label("Yerel Ollama sunucunuzdaki modelleri kullanır. Ollama çalışıyorsa modeller otomatik listelenir.").classes("nx-field-caption")
+                                from ng_config import load_trans_cfg as _ltc_ol, save_trans_cfg as _stc_ol
+                                _ol_cfg = _ltc_ol()
+                                with ui.element("div").classes("nx-grid-2"):
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-warn">🌐 OLLAMA URL</div>')
+                                        ol_url_inp = ui.input(value=_ol_cfg.get("ollama_url", "http://localhost:11434"),
+                                                              placeholder="http://localhost:11434").classes("nx-provider-input")
+                                        async def on_ol_url_change(e=None):
+                                            v = ol_url_inp.value.strip()
+                                            _cfg = _ltc_ol(); _cfg["ollama_url"] = v; _stc_ol(_cfg)
+                                            await _refresh_catalog("ollama", force=True)
+                                        ol_url_inp.on("blur", on_ol_url_change)
+                                    with ui.element("div"):
+                                        ui.html('<div class="nx-field-label is-warn">🤖 MODEL (manuel)</div>')
+                                        ol_model_inp = ui.input(value=_ol_cfg.get("ollama_model", ""),
+                                                                placeholder="örn. llama3.2, qwen2.5:7b").classes("nx-provider-input")
+                                        async def on_ol_model_set(e=None):
+                                            v = ol_model_inp.value.strip()
+                                            _cfg = _ltc_ol(); _cfg["ollama_model"] = v; _stc_ol(_cfg)
+                                            if v:
+                                                mid = "OL:" + v
+                                                if mid not in _catalogs.get("ollama", ()):
+                                                    _catalogs["ollama"] = tuple(list(_catalogs.get("ollama", ())) + [mid])
+                                                remember_model(prefs, "ollama", mid)
+                                                save_prefs(prefs)
+                                                _show_catalog("ollama")
+                                        ol_model_inp.on("blur", on_ol_model_set)
+                        with ui.tab_panel(_llm_tab):
+                            with ui.element("div").classes("nx-setting-grid"):
+                                # Aktif Seri + AI Model + DİL SEÇİMİ (tam genişlik, sıkışma yok)
+                                with ui.element("div"):
+                                    ui.html('<div class="nx-field-label is-purple">🎯 AKTİF SERİ</div>')
+                                    g = load_glossary()
+                                    series_opts = ["(Seri Seçme)"] + list(g.keys())
+                                    series_sel = ui.select(options=series_opts, value=series_opts[0], label="").classes("nx-fill")
+                                    series_info = ui.label("Seri seçilmedi").classes("nx-field-caption")
+                                    def on_series_change(e):
+                                        sel = e.args if isinstance(e.args, str) else series_sel.value
+                                        if sel and sel != "(Seri Seçme)":
+                                            data = g.get(sel, {}); terms = data.get("terms", {})
+                                            count = sum(len(v) for v in terms.values())
+                                            series_info.set_text(f"✔ {count} terim hazır")
+                                            series_info.classes(replace="nx-field-caption nx-status-text is-ok")
+                                        else:
+                                            series_info.set_text("Seri seçilmedi")
+                                            series_info.classes(replace="nx-field-caption")
+                                    series_sel.on("update:model-value", on_series_change)
+                                with ui.element("div"):
+                                    _c2 = C["CYAN"]
+                                    ui.html('<div class="nx-field-label is-info">🤖 AI MODELİ</div>')
+                                    model_sel = ui.select(options={}, value=None, label="", with_input=True).classes("nx-fill")
+                                    model_sel.props("disable")  # Live catalog must arrive before selecting.
+                                    model_status = ui.label("Model kataloğu yükleniyor…").classes("nx-field-caption")
+                                    def on_model_change(e):
+                                        # NiceGUI's built-in handler maps the client's option
+                                        # *index* to the current list. An event queued before a
+                                        # provider switch can therefore map to a different model.
+                                        value = model_sel.value
+                                        event_args = e.args
+                                        if isinstance(event_args, dict):
+                                            label = event_args.get("label")
+                                        elif isinstance(event_args, str):
+                                            label = event_args
+                                        else:
+                                            label = value
+                                        provider = _active_prov[0]
+                                        options = _catalogs.get(provider, ())
+                                        # NiceGUI may map an event queued for the previous provider to an index in the current list.
+                                        # Reject a mismatched stale label before accepting the mapped value.
+                                        if isinstance(event_args, dict) and isinstance(event_args.get("value"), int):
+                                            if (isinstance(label, str) and label != value and
+                                                    display_model_name(str(value or "")) != label):
+                                                model_sel.set_value(preferred_model(provider, options, prefs, load_trans_cfg()))
+                                                return
+                                        # Resolve the event label against the active provider, not a stale option index.
+                                        if isinstance(event_args, dict) and label is not None:
+                                            match = next((mid for mid in options
+                                                          if display_model_name(mid) == label or mid == label), None)
+                                            if match is None:
+                                                model_sel.set_value(preferred_model(provider, options, prefs, load_trans_cfg()))
+                                                return
+                                            value = match
+                                            model_sel.set_value(match)
+                                        elif value not in options:
+                                            match = next((mid for mid in options
+                                                          if display_model_name(mid) == label or mid == label), None)
+                                            if match is not None:
+                                                value = match
+                                                model_sel.set_value(match)
+                                        if value not in options:
+                                            if value is not None:
+                                                model_sel.set_value(preferred_model(
+                                                    provider, options, prefs, load_trans_cfg()))
+                                            return  # Includes programmatic clears and stale client events.
+                                        remember_model(prefs, provider, value)
+                                        if provider == "antigravity":
+                                            prefs["simple_mode"] = False
                                         save_prefs(prefs)
-                                        _show_catalog("google")
-                                gg_model_inp.on("blur", on_gg_model_change)
-
-                    # OpenAI Uyumlu (Özel endpoint)
-                    with ui.element("div").classes("card").classes("nx-inline-fdf20b9a") as _p_oai:
-                        _config_panels["openai_compatible"] = _p_oai
-                        ui.html(f'<div style="font-size:11px;font-weight:700;color:{_oa_green}">🧩 OpenAI Uyumlu Sağlayıcı (Tüm API\'ler)</div>')
-                        ui.label("OpenAI, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, Perplexity, Qwen, Kimi, LM Studio vb. "
-                                 "tüm OpenAI-uyumlu API'ler için kullanın. Preset seçin veya özel URL girin.").classes("nx-field-caption")
-                        from ng_config import load_trans_cfg as _ltc_oai, save_trans_cfg as _stc_oai
-                        _oai_cfg = _ltc_oai()
-                        _preset_opts = {p["id"]: p["label"] for p in OPENAI_COMPAT_PRESETS}
-                        with ui.element("div").classes("nx-inline-4e330d89"):
+                                        _render_ag_chips()
+                                    model_sel.on("update:model-value", on_model_change)
+                                    nbtn("↻ Modelleri Yenile", click=lambda: _refresh_catalog(_active_prov[0], force=True),
+                                         variant="ghost", size="sm")
+                        with ui.tab_panel(_lang_tab):
+                            # ── DİL SEÇİMİ (sola taşındı) ───────────────────────────────
                             with ui.element("div"):
-                                ui.html('<div style="font-size:9px;font-weight:700;color:#6ee7b7;margin-bottom:4px;letter-spacing:1px">📦 HAZIR SAĞLAYICI (PRESET)</div>')
-                                oai_preset_sel = ui.select(
-                                    options=_preset_opts,
-                                    value=_oai_cfg.get("custom_provider_preset", "custom"),
-                                ).classes("nx-inline-0466783d")
-                                def on_oai_preset_change(e=None):
-                                    pid = oai_preset_sel.value or "custom"
-                                    preset = next((p for p in OPENAI_COMPAT_PRESETS if p["id"] == pid), None)
-                                    _cfg = _ltc_oai(); _cfg["custom_provider_preset"] = pid
-                                    if preset:
-                                        _cfg["custom_provider_name"] = preset["label"]
-                                        # Preset seçilince URL/model'i preset değerleriyle doldur (kullanıcı sonra değiştirebilir)
-                                        if preset["base_url"]:
-                                            _cfg["custom_api_url"] = preset["base_url"]
-                                            oai_url_inp.set_value(preset["base_url"])
-                                        if preset["model"]:
-                                            _cfg["custom_model"] = preset["model"]
-                                            oai_model_inp.set_value(preset["model"])
-                                    _stc_oai(_cfg)
-                                    asyncio.create_task(_refresh_catalog("openai_compatible", force=True))
-                                oai_preset_sel.on("update:model-value", on_oai_preset_change)
-                            with ui.element("div"):
-                                ui.html('<div style="font-size:9px;font-weight:700;color:#6ee7b7;margin-bottom:4px;letter-spacing:1px">🌐 BASE URL</div>')
-                                oai_url_inp = ui.input(value=_oai_cfg.get("custom_api_url", ""),
-                                                       placeholder="https://api.openai.com/v1").classes("nx-inline-fc97a4c1")
-                                async def on_oai_url_change(e=None):
-                                    v = oai_url_inp.value.strip()
-                                    _cfg = _ltc_oai(); _cfg["custom_api_url"] = v; _stc_oai(_cfg)
-                                    await _refresh_catalog("openai_compatible", force=True)
-                                oai_url_inp.on("blur", on_oai_url_change)
-                            with ui.element("div"):
-                                ui.html('<div style="font-size:9px;font-weight:700;color:#6ee7b7;margin-bottom:4px;letter-spacing:1px">🔑 API KEY</div>')
-                                oai_key_inp = ui.input(value="", password=True,
-                                                       placeholder="API key (mevcut değer gösterilmez)").classes("nx-inline-fc97a4c1")
-                                async def on_oai_key_change(e=None):
-                                    v = oai_key_inp.value.strip()
-                                    if v:
-                                        _cfg = _ltc_oai(); _cfg["custom_api_key"] = v; _stc_oai(_cfg)
-                                        oai_key_inp.set_value("")
-                                        await _refresh_catalog("openai_compatible", force=True)
-                                oai_key_inp.on("blur", on_oai_key_change)
-                                async def clear_oai_key():
-                                    _cfg = _ltc_oai(); _cfg["custom_api_key"] = ""; _stc_oai(_cfg)
-                                    oai_key_inp.set_value("")
-                                    await _refresh_catalog("openai_compatible", force=True)
-                                nbtn("Key'i kaldır", click=clear_oai_key, variant="ghost", size="sm")
-                            with ui.element("div"):
-                                ui.html('<div style="font-size:9px;font-weight:700;color:#6ee7b7;margin-bottom:4px;letter-spacing:1px">🤖 MODEL ADI (manuel)</div>')
-                                oai_model_inp = ui.input(value=_oai_cfg.get("custom_model", ""),
-                                                         placeholder="örn. gpt-4o-mini / deepseek-chat").classes("nx-inline-fc97a4c1")
-                                async def on_oai_model_set(e=None):
-                                    v = oai_model_inp.value.strip()
-                                    _cfg = _ltc_oai(); _cfg["custom_model"] = v; _stc_oai(_cfg)
-                                    if v:
-                                        mid = "OAI:" + v
-                                        if mid not in _catalogs.get("openai_compatible", ()):
-                                            _catalogs["openai_compatible"] = tuple(list(_catalogs.get("openai_compatible", ())) + [mid])
-                                        remember_model(prefs, "openai_compatible", mid)
-                                        save_prefs(prefs)
-                                        _show_catalog("openai_compatible")
-                                oai_model_inp.on("blur", on_oai_model_set)
-                                nbtn("Modeli Kullan", click=on_oai_model_set, variant="ghost", size="sm")
-
-                        ui.html(
-                            f'<div style="margin-top:8px;font-size:10px;color:{_muted};line-height:1.6">'
-                            f'<b>Desteklenenler (OpenAI uyumlu):</b> OpenAI, Anthropic, Gemini (OpenAI endpoint), DeepSeek, Groq, Mistral, xAI, '
-                            f'Together, Fireworks, Perplexity, DeepInfra, Cerebras, SambaNova, Qwen/DashScope, Z.AI, Moonshot/Kimi, '
-                            f'01.AI, SiliconFlow, Novita, Hyperbolic, LM Studio, vLLM/LocalAI ve <code>/v1/chat/completions</code> uyumlu tüm endpointler.'
-                            f'</div>'
-                        )
-
-                    # Ollama
-                    with ui.element("div").classes("card").classes("nx-inline-fdf20b9a") as _p_ol:
-                        _config_panels["ollama"] = _p_ol
-                        ui.html(f'<div style="font-size:11px;font-weight:700;color:{_ol_orange}">🦙 Ollama (Yerel)</div>')
-                        ui.label("Yerel Ollama sunucunuzdaki modelleri kullanır. Ollama çalışıyorsa modeller otomatik listelenir.").classes("nx-field-caption")
-                        from ng_config import load_trans_cfg as _ltc_ol, save_trans_cfg as _stc_ol
-                        _ol_cfg = _ltc_ol()
-                        with ui.element("div").classes("nx-inline-4e330d89"):
-                            with ui.element("div"):
-                                ui.html('<div style="font-size:9px;font-weight:700;color:#fcd34d;margin-bottom:4px;letter-spacing:1px">🌐 OLLAMA URL</div>')
-                                ol_url_inp = ui.input(value=_ol_cfg.get("ollama_url", "http://localhost:11434"),
-                                                      placeholder="http://localhost:11434").classes("nx-inline-adbd8bd9")
-                                async def on_ol_url_change(e=None):
-                                    v = ol_url_inp.value.strip()
-                                    _cfg = _ltc_ol(); _cfg["ollama_url"] = v; _stc_ol(_cfg)
-                                    await _refresh_catalog("ollama", force=True)
-                                ol_url_inp.on("blur", on_ol_url_change)
-                            with ui.element("div"):
-                                ui.html('<div style="font-size:9px;font-weight:700;color:#fcd34d;margin-bottom:4px;letter-spacing:1px">🤖 MODEL (manuel)</div>')
-                                ol_model_inp = ui.input(value=_ol_cfg.get("ollama_model", ""),
-                                                        placeholder="örn. llama3.2, qwen2.5:7b").classes("nx-inline-adbd8bd9")
-                                async def on_ol_model_set(e=None):
-                                    v = ol_model_inp.value.strip()
-                                    _cfg = _ltc_ol(); _cfg["ollama_model"] = v; _stc_ol(_cfg)
-                                    if v:
-                                        mid = "OL:" + v
-                                        if mid not in _catalogs.get("ollama", ()):
-                                            _catalogs["ollama"] = tuple(list(_catalogs.get("ollama", ())) + [mid])
-                                        remember_model(prefs, "ollama", mid)
-                                        save_prefs(prefs)
-                                        _show_catalog("ollama")
-                                ol_model_inp.on("blur", on_ol_model_set)
+                                ui.html('<div class="nx-field-label is-ok">🌍 DİL SEÇİMİ</div>')
+                                with ui.element("div").classes("nx-lang-grid"):
+                                    # 12 destekli dil — lang_registry'den gelir (sözlükler + dedektör hazır)
+                                    try:
+                                        from lang_registry import gui_options_en, resolve_code as _rlc
+                                        _SRC_LANGS = list(gui_options_en(for_target=False).values())
+                                        _TGT_LANGS = list(gui_options_en(for_target=True).values())
+                                    except Exception:
+                                        _SRC_LANGS = ["English","Japanese","Korean","Chinese","Turkish","German","French","Spanish","Portuguese","Italian","Russian","Arabic"]
+                                        _TGT_LANGS = ["Turkish","English","German","French","Spanish","Portuguese","Italian","Russian","Arabic","Japanese","Korean","Chinese"]
+                                        def _rlc(v, d="tr"): return d
+                                    _src_val = prefs.get("source_lang","English")
+                                    _tgt_val = prefs.get("target_lang","Turkish")
+                                    if _src_val not in _SRC_LANGS: _src_val = "English"
+                                    if _tgt_val not in _TGT_LANGS: _tgt_val = "Turkish"
+                                    src_sel = ui.select(_SRC_LANGS, value=_src_val, label="Kaynak").classes("nx-fill")
+                                    ui.html('<div class="nx-lang-arrow">→</div>')
+                                    tgt_sel = ui.select(_TGT_LANGS, value=_tgt_val, label="Hedef").classes("nx-fill")
+                                def on_src_change(e):
+                                    from ng_config import save_prefs as _sp
+                                    v = e.args if isinstance(e.args, str) else src_sel.value
+                                    if v: prefs["source_lang"] = v; _sp(prefs)
+                                def on_tgt_change(e):
+                                    from ng_config import save_prefs as _sp
+                                    v = e.args if isinstance(e.args, str) else tgt_sel.value
+                                    if not v: return
+                                    prefs["target_lang"] = v
+                                    prefs["target_language_code"] = _rlc(v, "tr")
+                                    _sp(prefs)
+                                src_sel.on("update:model-value", on_src_change)
+                                tgt_sel.on("update:model-value", on_tgt_change)
 
                 # İlk görünürlük
                 _render_provider_cards(_active_prov[0])
-
-                with ui.element("div").classes("nx-inline-a31ef565 card"):
-                    # Aktif Seri + AI Model + DİL SEÇİMİ (tam genişlik, sıkışma yok)
-                    with ui.element("div"):
-                        ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_purple};margin-bottom:6px">🎯 AKTİF SERİ</div>')
-                        g = load_glossary()
-                        series_opts = ["(Seri Seçme)"] + list(g.keys())
-                        series_sel = ui.select(options=series_opts, value=series_opts[0], label="").classes("nx-inline-0466783d")
-                        series_info = ui.label("Seri seçilmedi").classes("nx-field-caption")
-                        def on_series_change(e):
-                            sel = e.args if isinstance(e.args, str) else series_sel.value
-                            if sel and sel != "(Seri Seçme)":
-                                data = g.get(sel, {}); terms = data.get("terms", {})
-                                count = sum(len(v) for v in terms.values())
-                                series_info.set_text(f"✔ {count} terim hazır")
-                                series_info.style(f"font-size:10px;color:{_green};margin-top:3px")
-                            else:
-                                series_info.set_text("Seri seçilmedi")
-                                series_info.classes("nx-field-caption")
-                        series_sel.on("update:model-value", on_series_change)
-                    with ui.element("div"):
-                        _c2 = C["CYAN"]
-                        ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_c2};margin-bottom:6px">🤖 AI MODELİ</div>')
-                        model_sel = ui.select(options={}, value=None, label="", with_input=True).classes("nx-inline-0466783d")
-                        model_sel.props("disable")  # Live catalog must arrive before selecting.
-                        model_status = ui.label("Model kataloğu yükleniyor…").classes("nx-field-caption")
-                        def on_model_change(e):
-                            # NiceGUI's built-in handler maps the client's option
-                            # *index* to the current list. An event queued before a
-                            # provider switch can therefore map to a different model.
-                            value = model_sel.value
-                            event_args = e.args
-                            if isinstance(event_args, dict):
-                                label = event_args.get("label")
-                            elif isinstance(event_args, str):
-                                label = event_args
-                            else:
-                                label = value
-                            provider = _active_prov[0]
-                            options = _catalogs.get(provider, ())
-                            # NiceGUI may map an event queued for the previous provider to an index in the current list.
-                            # Reject a mismatched stale label before accepting the mapped value.
-                            if isinstance(event_args, dict) and isinstance(event_args.get("value"), int):
-                                if (isinstance(label, str) and label != value and
-                                        display_model_name(str(value or "")) != label):
-                                    model_sel.set_value(preferred_model(provider, options, prefs, load_trans_cfg()))
-                                    return
-                            # Resolve the event label against the active provider, not a stale option index.
-                            if isinstance(event_args, dict) and label is not None:
-                                match = next((mid for mid in options
-                                              if display_model_name(mid) == label or mid == label), None)
-                                if match is None:
-                                    model_sel.set_value(preferred_model(provider, options, prefs, load_trans_cfg()))
-                                    return
-                                value = match
-                                model_sel.set_value(match)
-                            elif value not in options:
-                                match = next((mid for mid in options
-                                              if display_model_name(mid) == label or mid == label), None)
-                                if match is not None:
-                                    value = match
-                                    model_sel.set_value(match)
-                            if value not in options:
-                                if value is not None:
-                                    model_sel.set_value(preferred_model(
-                                        provider, options, prefs, load_trans_cfg()))
-                                return  # Includes programmatic clears and stale client events.
-                            remember_model(prefs, provider, value)
-                            if provider == "antigravity":
-                                prefs["simple_mode"] = False
-                            save_prefs(prefs)
-                            _render_ag_chips()
-                        model_sel.on("update:model-value", on_model_change)
-                        nbtn("↻ Modelleri Yenile", click=lambda: _refresh_catalog(_active_prov[0], force=True),
-                             variant="ghost", size="sm")
-                    # ── DİL SEÇİMİ (sola taşındı) ───────────────────────────────
-                    with ui.element("div"):
-                        ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_green};margin-bottom:6px">🌍 DİL SEÇİMİ</div>')
-                        with ui.element("div").classes("nx-inline-f80bb0ad"):
-                            # 12 destekli dil — lang_registry'den gelir (sözlükler + dedektör hazır)
-                            try:
-                                from lang_registry import gui_options_en, resolve_code as _rlc
-                                _SRC_LANGS = list(gui_options_en(for_target=False).values())
-                                _TGT_LANGS = list(gui_options_en(for_target=True).values())
-                            except Exception:
-                                _SRC_LANGS = ["English","Japanese","Korean","Chinese","Turkish","German","French","Spanish","Portuguese","Italian","Russian","Arabic"]
-                                _TGT_LANGS = ["Turkish","English","German","French","Spanish","Portuguese","Italian","Russian","Arabic","Japanese","Korean","Chinese"]
-                                def _rlc(v, d="tr"): return d
-                            _src_val = prefs.get("source_lang","English")
-                            _tgt_val = prefs.get("target_lang","Turkish")
-                            if _src_val not in _SRC_LANGS: _src_val = "English"
-                            if _tgt_val not in _TGT_LANGS: _tgt_val = "Turkish"
-                            src_sel = ui.select(_SRC_LANGS, value=_src_val, label="Kaynak").classes("nx-inline-0466783d")
-                            ui.html('<div style="text-align:center;color:#555;padding-top:14px;font-size:14px">→</div>')
-                            tgt_sel = ui.select(_TGT_LANGS, value=_tgt_val, label="Hedef").classes("nx-inline-0466783d")
-                        def on_src_change(e):
-                            from ng_config import save_prefs as _sp
-                            v = e.args if isinstance(e.args, str) else src_sel.value
-                            if v: prefs["source_lang"] = v; _sp(prefs)
-                        def on_tgt_change(e):
-                            from ng_config import save_prefs as _sp
-                            v = e.args if isinstance(e.args, str) else tgt_sel.value
-                            if not v: return
-                            prefs["target_lang"] = v
-                            prefs["target_language_code"] = _rlc(v, "tr")
-                            _sp(prefs)
-                        src_sel.on("update:model-value", on_src_change)
-                        tgt_sel.on("update:model-value", on_tgt_change)
 
                 async def _load_initial_catalogs():
                     # Merely viewing an AG-only setup must not query OpenRouter.
@@ -853,9 +833,9 @@ def build_translate():
                 _sub = C["SUB"]
 
                 with ui.expansion("Çeviri ve Kalite Seçenekleri (25 ayar)", icon="tune").classes("nx-advanced-options"):
-                    with ui.element("div").classes("card").classes("nx-inline-fdf20b9a"):
-                        ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_sub};margin-bottom:8px">⚡ SEÇENEKLER</div>')
-                        with ui.element("div").classes("nx-inline-c21c70e3"):
+                    with ui.element("div").classes("nx-field-box"):
+                        ui.html('<div class="nx-section-title is-muted">⚡ SEÇENEKLER</div>')
+                        with ui.element("div").classes("nx-chip-wrap"):
                                 _opt_items = [
                                     ("use_fandom_glossary",    "📚 Fandom Sözlük",      True),
                                     ("generate_html_report",   "📊 HTML Rapor",          True),
@@ -885,35 +865,35 @@ def build_translate():
                                     ("fail_safe_translation",    "🛑 Fail-Safe (Batch Durdur)", False),
                                     ("hstream_mode",             "📥 HStream Hız Modu",       False),
                                 ]
-                                _act_s = "display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;cursor:pointer;transition:all 0.2s;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--accent1) 20%,transparent);border:1px solid color-mix(in srgb,var(--accent1) 55%,transparent);color:var(--accent1)"
-                                _ina_s = f"display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;cursor:pointer;transition:all 0.2s;font-size:12px;font-weight:600;background:{_panel};border:1px solid {_border};color:{_muted}"
                                 for opt_key, opt_lbl, opt_def in _opt_items:
                                     val = [prefs.get(opt_key, opt_def)]
-                                    def make_chip(k, v, lbl, a=_act_s, i=_ina_s):
-                                        da = '<span style="width:7px;height:7px;border-radius:50%;background:var(--accent1);flex-shrink:0"></span>'
-                                        di = f'<span style="width:7px;height:7px;border-radius:50%;background:{_muted};flex-shrink:0"></span>'
-                                        chip = ui.html(f'<div style="{a if v[0] else i}">{da if v[0] else di}{lbl}</div>')
-                                        def toggle(c=chip, k=k, v=v, a=a, i=i, da=da, di=di, l=lbl):
+                                    def make_chip(k, v, lbl):
+                                        def chip_html():
+                                            cls = "nx-chip" + (" is-active" if v[0] else "")
+                                            return (f'<div class="{cls}"><span class="nx-chip-dot"></span>'
+                                                    f'{lbl}</div>')
+                                        chip = ui.html(chip_html())
+                                        def toggle(c=chip, k=k, v=v):
                                             from ng_config import save_prefs as _sp2
                                             v[0] = not v[0]; prefs[k] = v[0]
                                             if k == "romaji_block":
                                                 prefs["skip_romaji_mode"] = v[0]
                                             _sp2(prefs)
-                                            c.set_content(f'<div style="{a if v[0] else i}">{da if v[0] else di}{l}</div>')
+                                            c.set_content(chip_html())
                                         chip.on("click", toggle)
                                     make_chip(opt_key, val, opt_lbl)
                     ui.label('Zamanlı karaoke satırları kayıpsız çeviride korunur; hece birleştirme uygulanmaz.').classes("nx-field-caption")
 
                 with ui.expansion("Gelişmiş Çeviri Seçenekleri", icon="tune").classes("nx-advanced-options"):
                     # ── 3a. Batch ve hız seçenekleri + AG OpenRouter yedeği ──────────────────────
-                    with ui.element("div").classes("card").classes("nx-inline-4aaebb04"):
-                        ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_purple};margin-bottom:6px">⚡ BATCH VE HIZ SEÇENEKLERİ</div>')
+                    with ui.element("div").classes("nx-field-box"):
+                        ui.html('<div class="nx-section-title is-purple">⚡ BATCH VE HIZ SEÇENEKLERİ</div>')
                         with ui.element("div").classes("nx-grid-3"):
                             with ui.element("div"):
-                                with ui.element("div").classes("nx-inline-87902e83"):
-                                    ui.html(f'<span style="font-size:10px;font-weight:700;color:{_purple}">⚙️ BATCH</span>')
-                                    batch_lbl = ui.label(str(prefs.get("batch_size", 10))).style(f"font-size:13px;font-weight:800;color:{_purple}")
-                                batch_sl = ui.slider(min=1, max=50, value=prefs.get("batch_size", 10)).classes("nx-inline-0466783d")
+                                with ui.element("div").classes("nx-range-head"):
+                                    ui.html('<span class="nx-field-label is-purple">⚙️ BATCH</span>')
+                                    batch_lbl = ui.label(str(prefs.get("batch_size", 10))).classes("nx-range-value is-purple")
+                                batch_sl = ui.slider(min=1, max=50, value=prefs.get("batch_size", 10)).classes("nx-fill")
                                 def on_batch_change(e):
                                     from ng_config import save_prefs as _sp, save_trans_cfg as _stc, load_trans_cfg as _ltc
                                     v = int(e.args); batch_lbl.set_text(str(v))
@@ -922,15 +902,14 @@ def build_translate():
                                 batch_sl.on("update:model-value", on_batch_change)
 
                             with ui.element("div"):
-                                with ui.element("div").classes("nx-inline-0d553132"):
+                                with ui.element("div").classes("nx-range-head"):
                                     ui.html(
-                                        '<span style="font-size:10px;font-weight:700;color:#f97316">🔄 BATCH GECİKMESİ (sn)</span>'
-                                        '<span title="Yalnızca çok parçalı çeviri batch isteklerinden önceki yerel bekleme. '
-                                        'Tek satır, MediaID, QA ve diğer işlemleri ya da sağlayıcı kotasını sınırlamaz." '
-                                        'style="font-size:11px;color:#888;cursor:help;margin-left:4px">ⓘ</span>'
+                                        '<span class="nx-field-label is-orange">🔄 BATCH GECİKMESİ (sn)</span>'
+                                        '<span class="nx-hint-icon" title="Yalnızca çok parçalı çeviri batch isteklerinden önceki yerel bekleme. '
+                                        'Tek satır, MediaID, QA ve diğer işlemleri ya da sağlayıcı kotasını sınırlamaz.">ⓘ</span>'
                                     )
-                                    bdel_lbl = ui.label(f'{prefs.get("batch_delay_seconds", 5.0):.1f}').classes("nx-inline-31ba91e0")
-                                bdel_sl = ui.slider(min=0, max=15, step=0.5, value=prefs.get("batch_delay_seconds", 5.0)).classes("nx-inline-0466783d")
+                                    bdel_lbl = ui.label(f'{prefs.get("batch_delay_seconds", 5.0):.1f}').classes("nx-range-value is-orange")
+                                bdel_sl = ui.slider(min=0, max=15, step=0.5, value=prefs.get("batch_delay_seconds", 5.0)).classes("nx-fill")
                                 def on_bdel_change(e):
                                     from ng_config import save_prefs as _sp
                                     v = float(e.args); bdel_lbl.set_text(f"{v:.1f}")
@@ -938,10 +917,10 @@ def build_translate():
                                 bdel_sl.on("update:model-value", on_bdel_change)
 
                             with ui.element("div"):
-                                with ui.element("div").classes("nx-inline-87902e83"):
-                                    ui.html(f'<span style="font-size:10px;font-weight:700;color:#ef4444">🔴 YEREL KEYMANAGER HEDEFİ (RPM)</span>')
-                                    rpm_lbl = ui.label(str(prefs.get("account_rpm_limit", 8))).classes("nx-inline-694934e1")
-                                rpm_sl = ui.slider(min=1, max=200, step=1, value=prefs.get("account_rpm_limit", 8)).classes("nx-inline-0466783d")
+                                with ui.element("div").classes("nx-range-head"):
+                                    ui.html('<span class="nx-field-label is-err">🔴 YEREL KEYMANAGER HEDEFİ (RPM)</span>')
+                                    rpm_lbl = ui.label(str(prefs.get("account_rpm_limit", 8))).classes("nx-range-value is-err")
+                                rpm_sl = ui.slider(min=1, max=200, step=1, value=prefs.get("account_rpm_limit", 8)).classes("nx-fill")
                                 def on_rpm_change(e):
                                     from ng_config import save_prefs as _sp
                                     v = int(e.args); rpm_lbl.set_text(str(v))
@@ -952,12 +931,12 @@ def build_translate():
                                     "bdel_sl": bdel_sl, "bdel_lbl": bdel_lbl,
                                     "rpm_sl": rpm_sl, "rpm_lbl": rpm_lbl,
                                 })
-                        ui.html('<span style="font-size:9px;color:#888;margin-top:2px;display:block">Yalnızca NEXUS KeyManager doğrudan API istekleri; AG proxy/hesapları için geçerli değil. Sağlayıcı kotası garantisi vermez.</span>')
+                        ui.html('<span class="nx-field-caption-sm">Yalnızca NEXUS KeyManager doğrudan API istekleri; AG proxy/hesapları için geçerli değil. Sağlayıcı kotası garantisi vermez.</span>')
 
                     # Çeviri modelinden bağımsız, AG hazırlığı için açık bir opt-in.
-                    with ui.element("div").classes("card").classes("nx-inline-fdf20b9a"):
-                        ui.html(f'<div style="font-size:11px;font-weight:700;color:{_or_blue}">'
-                                f'🌐 AG HAZIRLIĞINDA OPENROUTER YEDEĞİ</div>')
+                    with ui.element("div").classes("nx-field-box"):
+                        ui.html('<div class="nx-provider-panel-title is-info">'
+                                '🌐 AG HAZIRLIĞINDA OPENROUTER YEDEĞİ</div>')
                         or_prep_switch = ui.switch(
                             "OpenRouter hazırlık yedeğine izin ver",
                             value=prefs.get("allow_openrouter_preparation") is True,
@@ -974,18 +953,16 @@ def build_translate():
                         ).classes("nx-field-caption")
 
                     # ── 3b. GELİŞMİŞ AYARLAR (max_byte_batch, max_retries, line_merge_mode) ──────
-                    _orange = C.get("ORANGE", "#f97316")
-                    with ui.element("div").classes("card").classes("nx-inline-fdf20b9a"):
-                        ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{_orange};margin-bottom:10px">🔧 GELİŞMİŞ AYARLAR</div>')
-                        with ui.element("div").classes("nx-inline-49a64696"):
+                    with ui.element("div").classes("nx-field-box"):
+                        ui.html('<div class="nx-section-title is-orange">🔧 GELİŞMİŞ AYARLAR</div>')
+                        with ui.element("div").classes("nx-adv-row"):
 
                             # max_byte_batch slider
-                            with ui.element("div").classes("nx-inline-8a9bbf0e"):
-                                with ui.element("div").classes("nx-inline-ec28a1f3"):
-                                    ui.html(f'<span style="font-size:10px;font-weight:700;color:{_purple}">📦 BYTE BATCH</span>')
-                                    mbb_lbl = ui.label(str(prefs.get("max_byte_batch", 1500))).style(
-                                        f"font-size:12px;font-weight:800;color:{_purple}")
-                                mbb_sl = ui.slider(min=500, max=6000, step=500, value=prefs.get("max_byte_batch", 1500)).classes("nx-inline-2acaf3b5")
+                            with ui.element("div").classes("nx-adv-col wide"):
+                                with ui.element("div").classes("nx-range-head"):
+                                    ui.html('<span class="nx-field-label is-purple">📦 BYTE BATCH</span>')
+                                    mbb_lbl = ui.label(str(prefs.get("max_byte_batch", 1500))).classes("nx-range-value is-purple sm")
+                                mbb_sl = ui.slider(min=500, max=6000, step=500, value=prefs.get("max_byte_batch", 1500)).classes("nx-slider-w200")
                                 def on_mbb_change(e):
                                     from ng_config import save_prefs as _sp5
                                     v = int(e.args); mbb_lbl.set_text(str(v))
@@ -993,12 +970,11 @@ def build_translate():
                                 mbb_sl.on("update:model-value", on_mbb_change)
 
                             # max_retries slider
-                            with ui.element("div").classes("nx-inline-542313ea"):
-                                with ui.element("div").classes("nx-inline-ec28a1f3"):
-                                    ui.html(f'<span style="font-size:10px;font-weight:700;color:{_yellow}">🔁 MAX RETRY</span>')
-                                    mrt_lbl = ui.label(str(prefs.get("max_retries", 6))).style(
-                                        f"font-size:12px;font-weight:800;color:{_yellow}")
-                                mrt_sl = ui.slider(min=1, max=15, step=1, value=prefs.get("max_retries", 6)).classes("nx-inline-830eb986")
+                            with ui.element("div").classes("nx-adv-col"):
+                                with ui.element("div").classes("nx-range-head"):
+                                    ui.html('<span class="nx-field-label is-warn">🔁 MAX RETRY</span>')
+                                    mrt_lbl = ui.label(str(prefs.get("max_retries", 6))).classes("nx-range-value is-warn sm")
+                                mrt_sl = ui.slider(min=1, max=15, step=1, value=prefs.get("max_retries", 6)).classes("nx-slider-w140")
                                 def on_mrt_change(e):
                                     from ng_config import save_prefs as _sp6
                                     v = int(e.args); mrt_lbl.set_text(str(v))
@@ -1013,14 +989,14 @@ def build_translate():
                                 mrt_sl.on("update:model-value", on_mrt_change)
 
                             # line_merge_mode dropdown
-                            with ui.element("div").classes("nx-inline-28e216c7"):
-                                ui.html(f'<span style="font-size:10px;font-weight:700;color:{_green}">🔀 SATIR BİRLEŞTİRME</span>')
+                            with ui.element("div").classes("nx-field-group nx-min-w-160"):
+                                ui.html('<span class="nx-field-label is-ok">🔀 SATIR BİRLEŞTİRME</span>')
                                 _lmm_opts = ["default", "aggressive", "conservative", "none"]
                                 lmm_sel = ui.select(
                                     options=_lmm_opts,
                                     value=prefs.get("line_merge_mode", "default"),
                                     label=""
-                                ).classes("nx-inline-94253f99")
+                                ).classes("nx-fill")
                                 def on_lmm_change(e):
                                     from ng_config import save_prefs as _sp7
                                     v = e.args if isinstance(e.args, str) else lmm_sel.value
@@ -1031,15 +1007,15 @@ def build_translate():
                     # Kod tarafında okunan ama GUI'den girilemeyen bağlam anahtarları:
                     # series_title, season, episode (+ season_number/episode_number rapor için).
                     # "Sabitle" derseniz otomatik tespit (TMDB/bağlam) bu alanlara dokunmaz.
-                    with ui.element("div").classes("card").classes("nx-inline-fdf20b9a"):
-                        ui.html(f'<div style="font-size:10px;font-weight:700;letter-spacing:1.2px;color:{C["CYAN"]};margin-bottom:8px">🎬 MEDYA BAĞLAMI (Manuel)</div>')
-                        with ui.element("div").classes("nx-inline-b68cd930"):
+                    with ui.element("div").classes("nx-field-box"):
+                        ui.html('<div class="nx-section-title is-info">🎬 MEDYA BAĞLAMI (Manuel)</div>')
+                        with ui.element("div").classes("nx-grid-auto"):
                             def _ctx_field(label, key, placeholder, width="100%"):
-                                with ui.element("div").classes("nx-inline-28e216c7"):
-                                    ui.html(f'<span style="font-size:10px;font-weight:700;color:{C["MUTED"]}">{label}</span>')
+                                with ui.element("div").classes("nx-field-group"):
+                                    ui.html(f'<span class="nx-field-label">{label}</span>')
                                     _cur = prefs.get(key) or ""
                                     inp = ui.input(value=str(_cur) if _cur != "" else "",
-                                                   placeholder=placeholder).style(f"width:{width}")
+                                                   placeholder=placeholder).classes("nx-fill")
                                 return inp
                             mb_title  = _ctx_field("BAŞLIK (Seri/Anime)", "series_title", "örn. Fullmetal Alchemist")
                             mb_season = _ctx_field("SEZON", "season", "1")
@@ -1051,8 +1027,8 @@ def build_translate():
                             mb_type   = ui.select(
                                 options={"unknown": "Otomatik", "anime": "Anime", "series": "Dizi", "movie": "Film"},
                                 value=_saved_manual_type, label="TÜR",
-                            ).classes("nx-inline-651945a0")
-                            with ui.element("div").classes("nx-inline-f50344d2"):
+                            ).classes("nx-fill")
+                            with ui.element("div").classes("nx-ctx-actions"):
                                 def _save_ctx():
                                     from ng_config import save_prefs as _spc
                                     _t = (mb_title.value or "").strip()[:200]
@@ -1114,41 +1090,34 @@ def build_translate():
                                     ui.notify("Otomatik moda dönüldü — tespit yeniden etkin", type="info")
                                 nbtn("📌 Sabitle", click=_save_ctx, size="sm")
                                 nbtn("🤖 Otomatik", click=_reset_ctx, size="sm", variant="ghost")
-                        ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:6px">Otomatik tespit (TMDB/bağlam) başlığı, sezon/bölümü ve sezon adını doldurur; <b>Sabitle</b> derseniz bu değerler korunur — çeviri raporu, glossary ve bölüm bağlamı bu alanları kullanır.</div>')
+                        ui.html('<div class="nx-field-caption mt">Otomatik tespit (TMDB/bağlam) başlığı, sezon/bölümü ve sezon adını doldurur; <b>Sabitle</b> derseniz bu değerler korunur — çeviri raporu, glossary ve bölüm bağlamı bu alanları kullanır.</div>')
 
                     # ── 3c. ÇIKTI FORMAT + DOSYA ARASI GECİKME ──────────────────────────────
-                    with ui.element("div").classes("card").classes("nx-inline-8bfeea65"):
-                        with ui.element("div").classes("nx-inline-f6c797b5"):
+                    with ui.element("div").classes("nx-field-box"):
+                        with ui.element("div").classes("nx-toolbar-row"):
                             # Sub format buton grubu
-                            ui.html(f'<span style="font-size:10px;font-weight:700;color:{_muted};letter-spacing:1px">📁 ÇIKTI</span>')
+                            ui.html('<span class="nx-field-label">📁 ÇIKTI</span>')
                             _fmt_cur = [prefs.get("sub_format", "ASS")]
                             _fmt_btns = {}
                             for _fmt in ["ASS", "SRT", "VTT", "ALL"]:
                                 _is_sel = _fmt_cur[0].upper() == _fmt
-                                _fs = (f"padding:4px 12px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;"
-                                       f"background:{'color-mix(in srgb,var(--accent1) 22%,transparent)' if _is_sel else _panel};"
-                                       f"border:1px solid {'var(--accent1)' if _is_sel else _border};"
-                                       f"color:{'var(--accent1)' if _is_sel else _muted}")
-                                _btn = ui.html(f'<div style="{_fs}">{_fmt}</div>')
+                                _cls = "nx-chip nx-chip-sm" + (" is-active" if _is_sel else "")
+                                _btn = ui.html(f'<div class="{_cls}">{_fmt}</div>')
                                 _fmt_btns[_fmt] = _btn
                             def _set_fmt(f, cur=_fmt_cur, btns=_fmt_btns):
                                 from ng_config import save_prefs as _sp3
                                 cur[0] = f; prefs["sub_format"] = f; _sp3(prefs)
                                 for _f2, _b2 in btns.items():
-                                    _sel2 = _f2 == f
-                                    _fs2 = (f"padding:4px 12px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;"
-                                            f"background:{'color-mix(in srgb,var(--accent1) 22%,transparent)' if _sel2 else _panel};"
-                                            f"border:1px solid {'var(--accent1)' if _sel2 else _border};"
-                                            f"color:{'var(--accent1)' if _sel2 else _muted}")
-                                    _b2.set_content(f'<div style="{_fs2}">{_f2}</div>')
+                                    _c2 = "nx-chip nx-chip-sm" + (" is-active" if _f2 == f else "")
+                                    _b2.set_content(f'<div class="{_c2}">{_f2}</div>')
                             for _fmt in ["ASS", "SRT", "VTT", "ALL"]:
                                 _fmt_btns[_fmt].on("click", lambda e, f=_fmt: _set_fmt(f))
 
                             # Dosya arası gecikme slider
-                            ui.html(f'<span style="font-size:10px;font-weight:700;color:{_muted};letter-spacing:1px;margin-left:8px">⏱ DOSYA ARASI</span>')
+                            ui.html('<span class="nx-field-label">⏱ DOSYA ARASI</span>')
                             _pfd_cur = [prefs.get("per_file_delay", 15)]
-                            pfd_lbl = ui.label(str(int(_pfd_cur[0])) + " sn").style(f"font-size:11px;font-weight:700;color:{C['GREEN']};min-width:36px")
-                            pfd_sl = ui.slider(min=0, max=120, step=5, value=_pfd_cur[0]).classes("nx-inline-465bfea3")
+                            pfd_lbl = ui.label(str(int(_pfd_cur[0])) + " sn").classes("nx-range-value is-ok xs")
+                            pfd_sl = ui.slider(min=0, max=120, step=5, value=_pfd_cur[0]).classes("nx-slider-w120")
                             def on_pfd_change(e, cur=_pfd_cur):
                                 from ng_config import save_prefs as _sp4
                                 v = int(e.args); cur[0] = v
@@ -1162,11 +1131,10 @@ def build_translate():
                     if _pp:
                         _pp_esc = _pp.replace("<","&lt;").replace(">","&gt;")
                         ui.html(
-                            f'<div style="width:100%;max-width:100%;min-width:0;box-sizing:border-box;background:#080912;border:1px solid {_border};border-radius:10px;'
-                            f'padding:8px 14px;display:flex;align-items:center;gap:10px;overflow:hidden">'
-                            f'<span style="font-size:10px;font-weight:700;color:{_muted};white-space:nowrap;flex-shrink:0">💬 PROMPT</span>'
-                            f'<span style="font-family:Consolas,monospace;font-size:11px;color:{_cyan2};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0">{_pp_esc}...</span>'
-                            f'<span style="font-size:10px;color:{_muted};white-space:nowrap;flex-shrink:0">→ Settings</span></div>'
+                            f'<div class="nx-prompt-bar">'
+                            f'<span class="nx-prompt-label">💬 PROMPT</span>'
+                            f'<span class="nx-prompt-text">{_pp_esc}...</span>'
+                            f'<span class="nx-prompt-hint">→ Settings</span></div>'
                         )
 
                 # ── 2. ADIM — AKSIYON BUTONLARI ──────────────────────────────────────────
@@ -1179,8 +1147,8 @@ def build_translate():
                         stop_btn  = nbtn("■  Durdur",      variant="ghost",   size="md")
                         stop_btn.classes("nx-btn-danger")
                         qa_btn    = nbtn("✅  QA Kontrol",  variant="success", size="md")
-                        reset_btn = nbtn("🔄", variant="danger", size="sm",
-                                         style="width:40px;height:40px;padding:0;border-radius:50%;flex-shrink:0")
+                        reset_btn = nbtn("🔄", variant="danger", size="sm")
+                        reset_btn.classes("nx-btn-round")
 
 
             with ui.element("aside").classes("nx-workspace-monitor"):
@@ -1189,15 +1157,13 @@ def build_translate():
                 ui.html(f'<div class="nx-card-header"><div><div class="nx-card-title">Canlı çeviri</div><div class="nx-card-desc">İlerlemeyi ve işçi çıktısını burada izleyin.</div></div><span id="nx-run-status" class="nx-badge {_status_tone}">{_status_label}</span></div>')
                 # ── Progress ──────────────────────────────────────────────────────────────
                 prog_wrap = ui.html(
-                    '<div id="nx-prog-wrap" style="display:none">'
-                    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">'
-                    f'<span style="font-size:10px;font-weight:700;letter-spacing:1px;color:{_muted}">İLERLEME</span>'
-                    '<span id="nx-prog-lbl" style="font-size:10px;color:{_muted}"></span>'
+                    '<div id="nx-prog-wrap" class="nx-progress">'
+                    '<div class="nx-progress-head">'
+                    '<span class="nx-progress-title">İLERLEME</span>'
+                    '<span id="nx-prog-lbl" class="nx-progress-label"></span>'
                     '</div>'
-                    '<div style="width:100%;height:8px;border-radius:4px;background:rgba(255,255,255,0.07);overflow:hidden">'
-                    '<div id="nx-prog-bar" style="height:100%;width:0%;border-radius:4px;'
-                    'background:linear-gradient(90deg,var(--accent1),var(--accent2));'
-                    'transition:width 0.4s ease;box-shadow:0 0 8px color-mix(in srgb,var(--accent1) 60%,transparent)">'
+                    '<div class="nx-progress-track">'
+                    '<div id="nx-prog-bar" class="nx-progress-bar">'
                     '</div></div></div>'
                 )
                 # Proxy nesnesi — do_start/do_stop/do_qa eski prog API'sini çağırıyor
@@ -1224,7 +1190,7 @@ def build_translate():
                     _CTX_OV_FILE_UI = None
                     _ov_exists = False
                 _ov_status = ui.html(
-                    f'<div style="font-size:11px;color:{C["GREEN"] if _ov_exists else C["MUTED"]};padding:2px 2px 0 2px">'
+                    f'<div class="nx-ov-status{" is-ok" if _ov_exists else ""}">'
                     f'{"🟢 Onaylı bağlam override aktif (çeviride kullanılacak)" if _ov_exists else "⚪ Onaylı bağlam override yok (otomatik tespit kullanılacak)"}'
                     f'</div>'
                 )
@@ -1234,7 +1200,7 @@ def build_translate():
                     except Exception:
                         _ex = False
                     _ov_status.content = (
-                        f'<div style="font-size:11px;color:{C["GREEN"] if _ex else C["MUTED"]};padding:2px 2px 0 2px">'
+                        f'<div class="nx-ov-status{" is-ok" if _ex else ""}">'
                         f'{"🟢 Onaylı bağlam override aktif (çeviride kullanılacak)" if _ex else "⚪ Onaylı bağlam override yok (otomatik tespit kullanılacak)"}'
                         f'</div>'
                     )
@@ -1248,7 +1214,7 @@ def build_translate():
 
                 with ui.element("div").classes("nx-terminal-shell"):
                     with ui.element("div").classes("nx-terminal-toolbar"):
-                        ui.html('<span class="nx-status-dot" style="background:#ef4444"></span><span class="nx-status-dot" style="background:#f59e0b"></span><span class="nx-status-dot" style="background:#10b981"></span><strong>Canlı işçi terminali · son 5.000 satır</strong>')
+                        ui.html('<span class="nx-status-dot is-err"></span><span class="nx-status-dot is-warn"></span><span class="nx-status-dot is-ok"></span><strong>Canlı işçi terminali · son 5.000 satır</strong>')
                         ui.space()
                         ui.button("Temizle", icon="delete_outline", on_click=lambda: log_box[0].clear() if log_box[0] else None).props("flat dense no-caps").classes("nx-terminal-btn")
                         ui.button("Kopyala", icon="content_copy", on_click=lambda: ui.run_javascript("navigator.clipboard.writeText((document.getElementById('nx-log-pre')||{}).textContent||'')")).props("flat dense no-caps").classes("nx-terminal-btn")
@@ -1714,42 +1680,39 @@ def build_translate():
             else:
                 _lq(f"[BAĞLAM] Metadata bulundu: {S['meta'].get('title','?')} ({S['meta'].get('source','?')})")
 
-            with ui.dialog() as dlg, ui.card().style(
-                f"min-width:min(980px,96vw);max-width:1180px;max-height:92vh;overflow:auto;"
-                f"background:{C['CARD']};border:1px solid {C['BORDER']};padding:20px 22px"
-            ):
-                ui.html(f'<div style="font-size:18px;font-weight:800;color:{C["TEXT"]};margin-bottom:4px">🔎 Çeviri Öncesi Bağlam Önizleme / Manuel Arama</div>')
-                ui.html(f'<div style="font-size:12px;color:{C["MUTED"]};margin-bottom:14px">Otomatik çekilen verileri kontrol edin; beğenmezseniz kaynak seçip manuel arayın. İstediğiniz alanları seçin/düzenleyin, bağlam metnini onaylayın.</div>')
+            with ui.dialog() as dlg, ui.card().classes("nx-dialog-card"):
+                ui.html('<div class="nx-dialog-title">🔎 Çeviri Öncesi Bağlam Önizleme / Manuel Arama</div>')
+                ui.html('<div class="nx-dialog-sub">Otomatik çekilen verileri kontrol edin; beğenmezseniz kaynak seçip manuel arayın. İstediğiniz alanları seçin/düzenleyin, bağlam metnini onaylayın.</div>')
 
                 # ── Dosya/Tespit özeti ──
-                info_box = ui.element("div").style(f"background:{C['PANEL']};border:1px solid {C['BORDER']};border-radius:10px;padding:12px 14px;margin-bottom:12px")
+                info_box = ui.element("div").classes("nx-info-box")
                 def _render_info():
                     _render_media_identity(S["meta"], S["ep"], S["media_type"])
                     info_box.clear()
                     with info_box:
                         meta = S["meta"]; ep = S["ep"]; mt = S["media_type"]; tp = S["target"]
-                        ui.html(f'<div style="font-size:12px;font-weight:700;color:{C["CYAN"]};margin-bottom:6px">Dosya / Tespit</div>')
-                        ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};word-break:break-all">{_html_mod.escape(os.path.basename(tp))}</div>')
-                        ui.html(f'<div style="font-size:11px;color:{C["TEXT"]};margin-top:6px">Tür: <b>{_html_mod.escape(str(mt))}</b> &nbsp;|&nbsp; Sezon: <b>{_html_mod.escape(str(ep.get("season") or meta.get("season") or "-"))}</b> &nbsp;|&nbsp; Bölüm: <b>{_html_mod.escape(str(ep.get("episode") or meta.get("episode") or "-"))}</b></div>')
-                        ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};margin-top:4px">Kaynak: <b style="color:{C["GREEN"]}">{_html_mod.escape(str(meta.get("source") or "-"))}</b> &nbsp;|&nbsp; ID: <span style="color:{C["MUTED"]}">{_html_mod.escape(str(meta.get("id") or meta.get("mal_id") or meta.get("tmdb_id") or meta.get("anilist_id") or meta.get("kitsu_id") or meta.get("tvmaze_id") or "-"))}</span></div>')
+                        ui.html('<div class="nx-info-title">Dosya / Tespit</div>')
+                        ui.html(f'<div class="nx-info-path">{_html_mod.escape(os.path.basename(tp))}</div>')
+                        ui.html(f'<div class="nx-kv-row">Tür: <b>{_html_mod.escape(str(mt))}</b> Sezon: <b>{_html_mod.escape(str(ep.get("season") or meta.get("season") or "-"))}</b> Bölüm: <b>{_html_mod.escape(str(ep.get("episode") or meta.get("episode") or "-"))}</b></div>')
+                        ui.html(f'<div class="nx-kv-row">Kaynak: <b class="is-ok">{_html_mod.escape(str(meta.get("source") or "-"))}</b> ID: <span class="is-muted">{_html_mod.escape(str(meta.get("id") or meta.get("mal_id") or meta.get("tmdb_id") or meta.get("anilist_id") or meta.get("kitsu_id") or meta.get("tvmaze_id") or "-"))}</span></div>')
                 _render_info()
 
                 # ── Manuel arama ──
-                with ui.element("div").style(f"background:{C['PANEL']};border:1px solid {C['BORDER']};border-radius:10px;padding:12px 14px;margin-bottom:12px"):
-                    ui.html(f'<div style="font-size:12px;font-weight:700;color:{C["CYAN"]};margin-bottom:8px">Manuel Arama / Kaynak Seç</div>')
-                    ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};margin-bottom:8px">Otomatik sonuç uymadıysa kaynağı ve arama metnini seçip manuel getir. TMDB için API key gerekir (Veri Kaynakları / TMDB ayarı).</div>')
-                    with ui.element("div").classes("nx-inline-ab5286f7"):
+                with ui.element("div").classes("nx-info-box"):
+                    ui.html('<div class="nx-info-title mb">Manuel Arama / Kaynak Seç</div>')
+                    ui.html('<div class="nx-dialog-hint mb">Otomatik sonuç uymadıysa kaynağı ve arama metnini seçip manuel getir. TMDB için API key gerekir (Veri Kaynakları / TMDB ayarı).</div>')
+                    with ui.element("div").classes("nx-search-grid"):
                         src_sel = ui.select(
                             options=["Auto (yeniden çek)", "Jikan (MAL)", "AniList", "Kitsu", "TVMaze", "TMDB", "Offline DB (Anime)", "Offline DB (Film/Dizi)"],
                             value="Auto (yeniden çek)",
                             label="Kaynak"
-                        ).props('outlined dense').classes("nx-inline-0466783d")
-                        q_inp = ui.input(label="Arama metni (başlık / isim / URL / ID)", value=str((S["meta"] or {}).get("title") or "")).props('outlined dense').classes("nx-inline-0466783d")
-                        season_inp = ui.input(label="Sezon", value=str((S["ep"] or {}).get("season") or "")).props('outlined dense').classes("nx-inline-0466783d")
-                        episode_inp = ui.input(label="Bölüm", value=str((S["ep"] or {}).get("episode") or "")).props('outlined dense').classes("nx-inline-0466783d")
-                        search_btn = ui.button("Ara / Getir").props("no-caps").style(f"background:{C['PURPLE']};color:white;font-weight:700")
+                        ).props('outlined dense').classes("nx-fill")
+                        q_inp = ui.input(label="Arama metni (başlık / isim / URL / ID)", value=str((S["meta"] or {}).get("title") or "")).props('outlined dense').classes("nx-fill")
+                        season_inp = ui.input(label="Sezon", value=str((S["ep"] or {}).get("season") or "")).props('outlined dense').classes("nx-fill")
+                        episode_inp = ui.input(label="Bölüm", value=str((S["ep"] or {}).get("episode") or "")).props('outlined dense').classes("nx-fill")
+                        search_btn = nbtn("Ara / Getir", size="sm")
 
-                    with ui.element("div").classes("nx-inline-bac2d878"):
+                    with ui.element("div").classes("nx-tmdb-row"):
                         _prefill_tmdb = ""
                         try:
                             from ng_config import load_trans_cfg as _ltc2
@@ -1757,11 +1720,11 @@ def build_translate():
                             _prefill_tmdb = (_cfg2.get("tmdb_api_key") or "")
                         except Exception:
                             _prefill_tmdb = ""
-                        tmdb_key_inp = ui.input(label="TMDB API Key (opsiyonel, TMDB seçiliyse)", value=_prefill_tmdb).props('outlined dense type=password').classes("nx-inline-0466783d")
-                        ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};padding-bottom:8px">İpucu: Sezonlu anime için AniList + sezon no kullan. URL/ID yapıştırırsan sadece numarayı/adı yazman yeterli.</div>')
+                        tmdb_key_inp = ui.input(label="TMDB API Key (opsiyonel, TMDB seçiliyse)", value=_prefill_tmdb).props('outlined dense type=password').classes("nx-fill")
+                        ui.html('<div class="nx-tmdb-tip">İpucu: Sezonlu anime için AniList + sezon no kullan. URL/ID yapıştırırsan sadece numarayı/adı yazman yeterli.</div>')
 
                 # ── Alanlar ──
-                ui.html(f'<div style="font-size:13px;font-weight:700;color:{C["TEXT"]};margin:8px 0 8px">Dahil edilecek veriler</div>')
+                ui.html('<div class="nx-dialog-section-title">Dahil edilecek veriler</div>')
 
                 field_refs = {}
 
@@ -1770,13 +1733,13 @@ def build_translate():
                     if isinstance(val, list):
                         val = ', '.join(str(x) for x in val)
                     val = str(val)
-                    with ui.element("div").style(f"display:grid;grid-template-columns:180px 34px 1fr;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid {C['BORDER']}"):
-                        ui.html(f'<div style="font-size:12px;font-weight:700;color:{C["TEXT"]};padding-top:6px">{_html_mod.escape(label)}</div>')
+                    with ui.element("div").classes("nx-form-row"):
+                        ui.html(f'<div class="nx-form-label">{_html_mod.escape(label)}</div>')
                         cb = ui.checkbox(value=bool(val.strip()))
                         if multiline:
-                            inp = ui.textarea(value=val).props('outlined dense autogrow').classes("nx-inline-a1fa259e")
+                            inp = ui.textarea(value=val).props('outlined dense autogrow').classes("nx-textarea-wide")
                         else:
-                            inp = ui.input(value=val).props('outlined dense').classes("nx-inline-0466783d")
+                            inp = ui.input(value=val).props('outlined dense').classes("nx-fill")
                     field_refs[key] = (cb, inp)
                     return cb, inp
 
@@ -1792,9 +1755,9 @@ def build_translate():
                 _row('characters', 'Karakterler', '', multiline=True)
                 _row('synopsis', 'Özet / Synopsis', '', multiline=True)
 
-                ui.html(f'<div style="font-size:13px;font-weight:700;color:{C["TEXT"]};margin:14px 0 8px">Çeviriye gidecek bağlam metni (önizleme)</div>')
-                ctx_preview = ui.textarea(value=S["context"]).props('outlined dense autogrow').classes("nx-inline-dbe76bc9")
-                ui.label("Bu metni düzenleyebilirsiniz. Onaylarsanız çeviri bunu kullanır (temizleyene/yenisini onaylayana kadar).").style(f"font-size:11px;color:{C['MUTED']};margin-top:6px")
+                ui.html('<div class="nx-dialog-section-title mt">Çeviriye gidecek bağlam metni (önizleme)</div>')
+                ctx_preview = ui.textarea(value=S["context"]).props('outlined dense autogrow').classes("nx-ctx-textarea")
+                ui.label("Bu metni düzenleyebilirsiniz. Onaylarsanız çeviri bunu kullanır (temizleyene/yenisini onaylayana kadar).").classes("nx-dialog-hint")
 
                 def _meta_value(meta, key):
                     if key == 'title_jp':
@@ -1990,14 +1953,14 @@ def build_translate():
                     except Exception as e:
                         ui.notify(f"Yüklenemedi: {e}", type="negative")
 
-                with ui.element("div").classes("nx-inline-b1fa5601"):
-                    ui.html(f'<div style="font-size:11px;color:{C["MUTED"]}">İpucu: Sonuç yanlışsa kaynak+arama metnini değiştirip tekrar “Ara / Getir” de. Onaylanan bağlam bir sonraki çeviri(ler)de kullanılır.</div>')
-                    with ui.element("div").classes("nx-inline-99f9ff4b"):
-                        ui.button("Mevcut Onayı Yükle", on_click=_load_existing_override).props("outline no-caps").style(f"color:{C['TEXT']};border-color:{C['BORDER']}")
-                        ui.button("Önizlemeyi Yenile", on_click=_rebuild_context).props("outline no-caps").style(f"color:{C['CYAN']};border-color:{C['BORDER']}")
-                        ui.button("Onayı Temizle", on_click=_clear_override).props("outline no-caps").style(f"color:{C['YELLOW']};border-color:{C['BORDER']}")
-                        ui.button("Vazgeç", on_click=dlg.close).props("flat no-caps").style(f"color:{C['MUTED']}")
-                        ui.button("✅ Bu Veriyi Kullan (Onayla)", on_click=_approve).props("no-caps").style(f"background:{C['GREEN']};color:#111;font-weight:700")
+                with ui.element("div").classes("nx-dialog-actions-bar"):
+                    ui.html('<div class="nx-dialog-hint">İpucu: Sonuç yanlışsa kaynak+arama metnini değiştirip tekrar “Ara / Getir” de. Onaylanan bağlam bir sonraki çeviri(ler)de kullanılır.</div>')
+                    with ui.element("div").classes("nx-dialog-actions"):
+                        nbtn("Mevcut Onayı Yükle", click=_load_existing_override, variant="ghost", size="sm")
+                        nbtn("Önizlemeyi Yenile", click=_rebuild_context, variant="ghost", size="sm")
+                        nbtn("Onayı Temizle", click=_clear_override, variant="ghost", size="sm")
+                        nbtn("Vazgeç", click=dlg.close, variant="ghost", size="sm")
+                        nbtn("✅ Bu Veriyi Kullan (Onayla)", click=_approve, variant="primary", size="sm")
 
             # Mevcut override varsa bilgi ver
             try:
@@ -2438,52 +2401,44 @@ def build_translate():
             }
 
             dlg = ui.dialog().props("persistent")
-            with dlg, ui.card().style(
-                "width:780px;max-width:95vw;max-height:90vh;overflow-y:auto;"
-                "background:#0f1224 !important;opacity:1 !important;"
-                "border:1px solid rgba(124,58,237,0.55);border-radius:16px;padding:22px;"
-                "box-shadow:0 24px 72px rgba(0,0,0,0.92);"
-            ):
+            with dlg, ui.card().classes("nx-dialog-card nx-dialog-card-gate"):
                 ui.html(
-                    f'<div style="font-size:17px;font-weight:800;color:{C["TEXT"]}">'
-                    f'⏸️ Çeviri Duraklatıldı — Medya Doğrulama &amp; Toplu Seçim</div>'
-                    f'<div style="font-size:12px;color:{C["YELLOW"]};margin-top:4px">'
-                    f'{_h_gate.escape(assessment.get("reason", ""))}</div>'
+                    '<div class="nx-gate-title">'
+                    '⏸️ Çeviri Duraklatıldı — Medya Doğrulama &amp; Toplu Seçim</div>'
+                    f'<div class="nx-dialog-reason">{_h_gate.escape(assessment.get("reason", ""))}</div>'
                     + (
-                        f'<div style="font-size:11px;color:{C["MUTED"]};margin-top:4px">'
+                        f'<div class="nx-dialog-hint">'
                         f'Bölüm ipucu: <b>{_h_gate.escape(ep_hint)}</b></div>'
                         if ep_hint else ""
                     )
                 )
 
-                with ui.element("div").classes("nx-inline-1282a94e"):
+                with ui.element("div").classes("nx-gate-grid"):
                     q_inp = ui.input(
                         label="Seri / Film Adı",
                         placeholder="örn. Sword Art Online II",
                         value="",
-                    ).props("dense outlined dark")
-                    s_inp = ui.input(label="Sezon", value=init_season, placeholder="2").props("dense outlined dark")
-                    e_inp = ui.input(label="Bölüm", value=init_ep, placeholder="21").props("dense outlined dark")
+                    ).props("dense outlined dark").classes("nx-fill")
+                    s_inp = ui.input(label="Sezon", value=init_season, placeholder="2").props("dense outlined dark").classes("nx-fill")
+                    e_inp = ui.input(label="Bölüm", value=init_ep, placeholder="21").props("dense outlined dark").classes("nx-fill")
                     t_sel = ui.select(
                         options={"anime": "Anime", "series": "Dizi", "movie": "Film", "unknown": "Otomatik"},
                         value=init_mtype,
                         label="Tür",
-                    ).props("dense outlined dark")
+                    ).props("dense outlined dark").classes("nx-fill")
 
-                with ui.element("div").classes("nx-inline-634aa585"):
+                with ui.element("div").classes("nx-gate-status-row"):
                     search_spinner = ui.spinner(size="sm", color="cyan")
                     search_spinner.set_visibility(False)
-                    search_status = ui.label("Seri adını girip 'Tüm Kaynaklarda Ara' butonuna basın.").style(
-                        f"font-size:11px;color:{C['MUTED']}"
-                    )
-                cand_box = ui.element("div").classes("nx-inline-322ed0e6")
-                items_header = ui.element("div").classes("nx-inline-6a1b0447")
-                items_box = ui.element("div").classes("nx-inline-2452e3dc")
+                    search_status = ui.label("Seri adını girip 'Tüm Kaynaklarda Ara' butonuna basın.").classes("nx-field-caption")
+                cand_box = ui.element("div").classes("nx-candidate-list")
+                items_header = ui.element("div").classes("nx-candidate-header")
+                items_box = ui.element("div").classes("nx-items-grid")
 
                 folder_chk = ui.checkbox(
                     "Bu seçimi bu klasördeki tüm bölümler için kalıcı kaydet",
                     value=bool(assessment.get("default_save_for_folder", False)),
-                ).style(f"font-size:12px;color:{C['TEXT']};margin-top:10px")
+                ).classes("nx-check-row")
 
                 async def _render_selectable_items(cand):
                     modal_state["selected_cand"] = cand
@@ -2495,10 +2450,8 @@ def build_translate():
                         f"⏳ '{cand.get('title', '')}' için Wiki, Fandom, AniList ve terimler çekiliyor..."
                     )
                     with items_header:
-                        ui.html(
-                            f'<div style="font-size:12px;font-weight:700;color:{C["CYAN"]}">'
-                            f'⏳ Karakterler, Terimler &amp; Bölüm Notları Yükleniyor...</div>'
-                        )
+                        ui.html('<div class="nx-info-title">'
+                                '⏳ Karakterler, Terimler &amp; Bölüm Notları Yükleniyor...</div>')
                     s_cur = s_inp.value.strip() or None
                     e_cur = e_inp.value.strip() or None
                     try:
@@ -2520,11 +2473,9 @@ def build_translate():
                     items_header.clear()
                     items_box.clear()
                     with items_header:
-                        ui.html(
-                            f'<div style="font-size:12px;font-weight:700;color:{C["CYAN"]}">'
-                            f'📋 Bulunan Karakterler, Terimler &amp; Notlar ({len(modal_state["items"])} öğe)</div>'
-                        )
-                        with ui.element("div").classes("nx-inline-49cd0921"):
+                        ui.html('<div class="nx-info-title">'
+                                f'📋 Bulunan Karakterler, Terimler &amp; Notlar ({len(modal_state["items"])} öğe)</div>')
+                        with ui.element("div").classes("nx-candidate-actions"):
                             def _set_all(val: bool):
                                 for it, cb in modal_state["checkboxes"]:
                                     it["selected"] = val
@@ -2533,17 +2484,13 @@ def build_translate():
                             nbtn("Temizle", click=lambda: _set_all(False), variant="ghost", size="sm")
                     with items_box:
                         if not modal_state["items"]:
-                            ui.label("Ek karakter/terim bulunamadı; yine de seri başlığı ve türü kullanılacak.").style(
-                                f"font-size:11px;color:{C['MUTED']}"
-                            )
+                            ui.label("Ek karakter/terim bulunamadı; yine de seri başlığı ve türü kullanılacak.").classes("nx-field-caption")
                         for it in modal_state["items"]:
                             cat = it.get("category", "term")
                             lbl = f"[{cat}] {it.get('source_name', '')}"
                             if it.get("suggested_tr"):
                                 lbl += f" → {it['suggested_tr']}"
-                            cb = ui.checkbox(lbl, value=bool(it.get("selected", True))).style(
-                                f"font-size:11px;color:{C['TEXT']}"
-                            )
+                            cb = ui.checkbox(lbl, value=bool(it.get("selected", True))).classes("nx-check-item")
                             def _on_cb(e, _item=it):
                                 _item["selected"] = bool(e.value)
                             cb.on_value_change(_on_cb)
@@ -2603,23 +2550,23 @@ def build_translate():
                             async def _pick_cand(_e=None, c=cand):
                                 ui.notify(f"Seçildi: {c.get('title')} — terimler yükleniyor...", type="info")
                                 await _render_selectable_items(c)
-                            with ui.element("div").classes("nx-inline-29ce15ae").on("click", _pick_cand):
+                            with ui.element("div").classes("nx-candidate-card").on("click", _pick_cand):
                                 ui.html(
                                     f'<div>'
-                                    f'<div style="font-size:13px;font-weight:700;color:{C["TEXT"]}">'
+                                    f'<div class="nx-candidate-title">'
                                     f'{_h_gate.escape(str(cand.get("title", "")))} ({yr})</div>'
-                                    f'<div style="font-size:11px;color:{C["MUTED"]}">'
+                                    f'<div class="nx-candidate-meta">'
                                     f'Kaynak: {_h_gate.escape(srcs)} · Güven: %{conf_pct}'
                                     + (f' · {_h_gate.escape(genres_txt)}' if genres_txt else '')
                                     + f'</div></div>'
                                 )
                                 ui.html(
-                                    f'<span style="font-size:11px;font-weight:700;color:{C["CYAN"]}">'
+                                    f'<span class="nx-candidate-pick">'
                                     f'{"✓ Seçili" if idx == 0 else "Seç →"}</span>'
                                 )
                     await _render_selectable_items(results[0])
 
-                with ui.element("div").classes("nx-inline-44ef2963"):
+                with ui.element("div").classes("nx-gate-actions"):
                     nbtn("🔍 Tüm Kaynaklarda Ara", click=_do_search, variant="ghost", size="md")
 
                     def _confirm_and_resume():

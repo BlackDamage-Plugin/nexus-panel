@@ -592,15 +592,7 @@ def main_page():
 
 
     # ── Arka plan katmanları (en alt z-index) ──
-    ui.add_body_html("""<div id="bg-image-layer" style="
-        display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:1;
-        background-size:cover;background-position:center;background-repeat:no-repeat;
-        transition:filter 0.4s ease;
-    "></div>
-    <div id="bg-dark-overlay" style="
-        display:block;position:fixed;inset:0;z-index:2;pointer-events:none;
-        background:rgba(0,0,0,0);transition:background 0.4s ease;
-    "></div>""")
+    ui.add_body_html('<div id="bg-image-layer"></div><div id="bg-dark-overlay"></div>')
     ui.add_body_html("""<button id="nx-sb-toggle" onclick="nxSidebarToggle()" title="Sidebar (Ctrl+B)">&#9664;</button>""")
 
     # ── Floating Nav: ⬆ (sağ üst) + A-Z strip (sağ orta) + ⬇ (sağ alt) ───────
@@ -825,16 +817,10 @@ def main_page():
     </script>""")
 
 
-    with ui.element("div").style(
-        "display:flex;width:100vw;height:100vh;overflow:hidden;"
-        "position:relative;z-index:10"
-    ):
+    with ui.element("div").classes("nx-app-shell"):
         _sidebar()
-        with ui.element("div").style(
-            "flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden;"
-            "position:relative;z-index:10"
-        ):
-            with ui.element("div").style("flex:1;overflow-y:auto;position:relative;z-index:10").props('id="nx-main-scroll"'):
+        with ui.element("div").classes("nx-app-main"):
+            with ui.element("div").classes("nx-app-scroll").props('id="nx-main-scroll"'):
                 _content()
             _statusbar()
 
@@ -899,12 +885,12 @@ def _sidebar():
                     ).props(f'id="nav-btn-{key}"').on("click", on_nav)
                     with btn:
                         ui.html(f'<span class="nav-icon">{icon}</span>')
-                        ui.html(f'<span class="nx-nav-text" style="flex:1">{name}</span>')
+                        ui.html(f'<span class="nx-nav-text">{name}</span>')
                         if extra:
                             ui.html(extra)
 
         # Kücük sabit bosluk
-        ui.element("div").style("min-height:10px;max-height:10px")
+        ui.element("div").classes("nx-sidebar-spacer")
 
         # ── Aktif Tema ──────────────────────────────────────────────────────
         def go_theme():
@@ -915,37 +901,23 @@ def _sidebar():
             _play("pageTransition")
 
         # Full mod: mevcut kart
-        ui.html(f'<div class="nx-mini-hide" style="padding:4px 14px 4px;font-size:9px;font-weight:700;letter-spacing:2px;color:var(--muted);text-transform:uppercase">AKT&#304;F TEMA</div>')
-        with ui.element("div").classes("nx-mini-hide").style("padding:0 10px 8px"):
-            with ui.element("div").style(
-                f"border-radius:10px;overflow:hidden;cursor:pointer;"
-                f"border:1px solid {td_cur['border']};"
-                f"box-shadow:0 0 12px {td_cur['badge']};transition:all 0.25s"
-            ).props('id="active-theme-badge"').on("click", go_theme):
+        ui.html('<div class="nx-mini-hide nx-sidebar-caption">AKT&#304;F TEMA</div>')
+        with ui.element("div").classes("nx-mini-hide nx-sidebar-theme-wrap"):
+            with ui.element("div").classes("nx-theme-badge").props('id="active-theme-badge"').on("click", go_theme):
                 ui.html(
-                    f'<div id="active-theme-gradient" style="height:14px;background:linear-gradient(135deg,{td_cur["g1"]},{td_cur["g2"]})"></div>'
-                    f'<div id="active-theme-bg" style="padding:7px 10px;background:{td_cur["g3"]};display:flex;align-items:center;gap:8px">'
-                    f'<span id="active-theme-icon" style="font-size:15px">{td_cur["icon"]}</span>'
-                    f'<div><div id="active-theme-name" style="font-size:11px;font-weight:700;color:#e2e8f0">{td_cur["name"]}</div>'
-                    f'<div style="font-size:9px;color:#4a4f7a">Tema &amp; Ses &rarr;</div></div>'
+                    f'<div id="active-theme-gradient" class="nx-theme-strip"></div>'
+                    f'<div id="active-theme-bg" class="nx-theme-body">'
+                    f'<span id="active-theme-icon" class="nx-theme-icon">{td_cur["icon"]}</span>'
+                    f'<div><div id="active-theme-name" class="nx-theme-name">{td_cur["name"]}</div>'
+                    f'<div class="nx-theme-arrow">Tema &amp; Ses &rarr;</div></div>'
                     f'</div>'
                 )
 
         # Mini mod: kompakt gradient buton — ikon + kısa isim
-        with ui.element("div").classes("nx-mini-only").style(
-            "display:none;flex-direction:column;align-items:center;"
-            "padding:6px 0 10px;gap:0"
-        ).on("click", go_theme):
+        with ui.element("div").classes("nx-mini-only").on("click", go_theme):
             ui.html(
-                f'<div title="Tema: {td_cur["name"]}" style="'
-                f'width:40px;height:40px;border-radius:12px;cursor:pointer;'
-                f'background:linear-gradient(135deg,{td_cur["g1"]},{td_cur["g2"]});'
-                f'display:flex;align-items:center;justify-content:center;'
-                f'font-size:18px;'
-                f'box-shadow:0 0 14px {td_cur["badge"]},0 2px 8px rgba(0,0,0,0.5);'
-                f'border:2px solid {td_cur["border"]};'
-                f'transition:all 0.25s;position:relative;overflow:hidden">'
-                f'<span style="position:relative;z-index:1;filter:drop-shadow(0 1px 3px rgba(0,0,0,0.6))">{td_cur["icon"]}</span>'
+                f'<div title="Tema: {td_cur["name"]}" class="nx-mini-theme-btn">'
+                f'<span class="nx-mini-theme-icon">{td_cur["icon"]}</span>'
                 f'</div>'
             )
 
@@ -953,23 +925,22 @@ def _sidebar():
         # ── Sistem Durumu ──
         ui.html(f"""
         <div class="sidebar-footer">
-          <div style="font-size:9px;font-weight:700;letter-spacing:1.5px;
-               color:var(--muted);text-transform:uppercase;margin-bottom:8px">
+          <div class="nx-sidebar-caption">
             S&#304;STEM DURUMU
           </div>
           <div class="api-stat">
-            <span class="api-dot" style="background:var(--green)"></span>
+            <span class="api-dot nx-api-dot-ok"></span>
             {api_ok} aktif API anahtar&#305;
           </div>
           <div class="api-stat">
-            <span class="api-dot" style="background:var(--red)"></span>
+            <span class="api-dot nx-api-dot-err"></span>
             {api_ex} t&#252;kenmi&#351; anahtar
           </div>
           <div class="api-stat">
-            <span class="api-dot" style="background:var(--accent2)"></span>
+            <span class="api-dot nx-api-dot-accent"></span>
             {nt} s&#246;zl&#252;k terimi
           </div>
-          <div style="font-size:9px;color:var(--muted);margin-top:8px;font-family:Consolas,monospace">
+          <div class="nx-sidebar-meta">
             NiceGUI {__import__("nicegui").__version__} &middot; Python {sys.version[:6]}
           </div>
         </div>""")
@@ -991,7 +962,7 @@ def _statusbar():
     now = datetime.now().strftime("%d.%m.%Y %H:%M")
     with ui.element("div").classes("status-bar"):
         ui.html('<span class="status-dot"></span>')
-        ui.html(f'<span style="color:var(--green)">Sistem Haz&#305;r</span>')
+        ui.html('<span class="nx-status-ready">Sistem Haz&#305;r</span>')
         ui.html('<span class="status-sep"></span>')
         ui.html(f'<span>&#128273; {api_ok} aktif anahtar</span>')
         ui.html('<span class="status-sep"></span>')
@@ -999,8 +970,7 @@ def _statusbar():
         _term_lbl = ui.html(f'<span>&#128218; {nt} terim</span>')
         state["_status_term_lbl"] = _term_lbl   # diğer sayfalar güncelleyebilsin
         ui.html(
-            f'<span id="nx-clock" style="margin-left:auto;font-family:Consolas,monospace;font-size:11px">'
-            f'{now}</span>'
+            f'<span id="nx-clock" class="nx-status-clock">{now}</span>'
         )
         # Canlı saat — her saniye güncelle
         ui.run_javascript("""

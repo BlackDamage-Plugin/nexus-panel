@@ -291,6 +291,51 @@ class NavigationAndDesignContractTests(unittest.TestCase):
                        and node.func.attr == "style"]
         self.assertLess(len(style_calls), 35)
 
+    def test_translation_has_no_inline_style_calls_left(self):
+        tree = _parse(UI_DIR / "pages" / "translate.py")
+        style_calls = [node for node in ast.walk(tree)
+                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                       and node.func.attr == "style"]
+        self.assertEqual([], [c.lineno for c in style_calls])
+
+    def test_no_inline_nx_hash_classes_are_referenced(self):
+        for path in SOURCE_FILES:
+            source = path.read_text(encoding="utf-8")
+            with self.subTest(file=path.name):
+                self.assertNotIn("nx-inline-", source)
+
+    def test_app_shell_has_no_inline_style_or_style_attributes(self):
+        source = (UI_DIR / "ng_app.py").read_text(encoding="utf-8")
+        self.assertNotIn(".style(", source)
+        self.assertNotIn("style=", source)
+
+    def test_settings_page_has_no_inline_style_attributes(self):
+        source = (UI_DIR / "pages" / "settings.py").read_text(encoding="utf-8")
+        self.assertNotIn(".style(", source)
+        self.assertNotIn("style=", source)
+
+    def test_every_referenced_nx_class_is_declared_in_stylesheet(self):
+        import re
+        css = (UI_DIR / "ng_styles.py").read_text(encoding="utf-8")
+        defined = set(re.findall(r"\.(nx-[a-z0-9-]+)", css))
+        checked = (
+            UI_DIR / "ng_app.py",
+            UI_DIR / "pages" / "theme.py",
+            UI_DIR / "pages" / "translate.py",
+            UI_DIR / "pages" / "settings.py",
+            UI_DIR / "pages" / "dashboard.py",
+            UI_DIR / "pages" / "about.py",
+        )
+        for path in checked:
+            source = path.read_text(encoding="utf-8")
+            for match in re.finditer(r'classes\(([^)]*)\)', source):
+                for literal in re.findall(r'["\']([^"\']*)["\']', match.group(1)):
+                    for token in literal.replace("{", " ").replace("}", " ").split():
+                        if not token.startswith("nx-"):
+                            continue
+                        with self.subTest(file=path.name, cls=token):
+                            self.assertIn(token, defined)
+
     def test_translation_uses_two_column_studio_layout(self):
         source = (UI_DIR / "pages" / "translate.py").read_text(encoding="utf-8")
         self.assertIn('classes("nx-grid-workspace")', source)
