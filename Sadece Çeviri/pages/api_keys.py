@@ -36,9 +36,9 @@ def build_api_keys():
         # ── Bilgi notu ─────────────────────────────────────────────────────────
         with ui.element("div").style("padding:0 28px 14px"):
             ui.html(
-                '<div style="padding:10px 14px;border-radius:10px;'
+                f'<div style="padding:10px 14px;border-radius:10px;'
                 'background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.25);'
-                'font-size:11px;color:#bfdbfe;line-height:1.7">'
+                f'font-size:11px;color:{C["CYAN"]};line-height:1.7">'
                 '<b>🔑 Sağlayıcı anahtarları:</b> '
                 'Bu sayfa <b>OpenRouter</b> (<code>sk-or-...</code>) ve <b>Google Gemini</b> (<code>AIza...</code>) anahtarlarını yönetir (api_keys.txt). '
                 'OpenAI Uyumlu / özel endpoint anahtarlarını ve model ayarlarını <b>Çeviri</b> sayfasındaki sağlayıcı panelinden girin. '
@@ -48,7 +48,7 @@ def build_api_keys():
 
         # ── Stat kartları ──────────────────────────────────────────────────────
         with ui.element("div").style(
-            "display:grid;grid-template-columns:repeat(4,1fr);gap:16px;"
+            "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;"
             "padding:0 28px 20px"
         ):
             # Aktif
@@ -60,8 +60,8 @@ def build_api_keys():
             ):
                 ui.html(
                     f'<div style="font-size:11px;font-weight:700;letter-spacing:1.5px;'
-                    f'color:#10b981;text-transform:uppercase;margin-bottom:8px">✅ Aktif Anahtarlar</div>'
-                    f'<div style="font-size:36px;font-weight:900;color:#10b981;line-height:1">{len(active_keys)}</div>'
+                    f'color:{C["GREEN"]};text-transform:uppercase;margin-bottom:8px">✅ Aktif Anahtarlar</div>'
+                    f'<div style="font-size:36px;font-weight:900;color:{C["GREEN"]};line-height:1">{len(active_keys)}</div>'
                     f'<div style="font-size:11px;color:rgba(16,185,129,0.7);margin-top:6px">Kullanıma hazır</div>'
                 )
             # Tükenmiş
@@ -73,8 +73,8 @@ def build_api_keys():
             ):
                 ui.html(
                     f'<div style="font-size:11px;font-weight:700;letter-spacing:1.5px;'
-                    f'color:#ef4444;text-transform:uppercase;margin-bottom:8px">❌ Tükenmiş</div>'
-                    f'<div style="font-size:36px;font-weight:900;color:#ef4444;line-height:1">{len(exhaust_keys)}</div>'
+                    f'color:{C["RED"]};text-transform:uppercase;margin-bottom:8px">❌ Tükenmiş</div>'
+                    f'<div style="font-size:36px;font-weight:900;color:{C["RED"]};line-height:1">{len(exhaust_keys)}</div>'
                     f'<div style="font-size:11px;color:rgba(239,68,68,0.7);margin-top:6px">Kota doldu</div>'
                 )
             # Toplam
@@ -89,7 +89,7 @@ def build_api_keys():
                     f'<div style="font-size:11px;color:var(--muted);margin-top:6px">Kayıtlı anahtar</div>'
                 )
             # Sağlık
-            health_col = "#10b981" if health_pct >= 60 else ("#f59e0b" if health_pct >= 30 else "#ef4444")
+            health_col = C["GREEN"] if health_pct >= 60 else (C["YELLOW"] if health_pct >= 30 else C["RED"])
             with ui.element("div").style(
                 "border-radius:14px;padding:20px;"
                 f"background:linear-gradient(135deg,rgba(0,0,0,0.30),rgba(0,0,0,0.18));"
@@ -107,14 +107,14 @@ def build_api_keys():
 
         # ── Ana içerik: 2 sütun ────────────────────────────────────────────────
         with ui.element("div").style(
-            "display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:0 28px 28px"
+            "display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;padding:0 28px 28px"
         ):
             # ── SOL: Aktif anahtarlar listesi ──
             with ui.element("div").style("display:flex;flex-direction:column;gap:16px"):
 
                 with ui.element("div").classes("card card-green"):
                     with ui.element("div").style("display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"):
-                        ui.html(f'<div class="card-title" style="color:#10b981;margin-bottom:0">✅ AKTİF ANAHTARLAR ({len(active_keys)})</div>')
+                        ui.html(f'<div class="card-title" style="color:{C["GREEN"]};margin-bottom:0">✅ AKTİF ANAHTARLAR ({len(active_keys)})</div>')
                         def _copy_all_active(keys=active_keys):
                             txt = "\n".join(keys)
                             ui.run_javascript(f'navigator.clipboard.writeText({json.dumps(txt, ensure_ascii=True)})')
@@ -132,9 +132,9 @@ def build_api_keys():
                                     "border-radius:9px;background:rgba(16,185,129,0.08);"
                                     "border:1px solid rgba(16,185,129,0.20)"
                                 ):
-                                    ui.html(f'<span style="width:8px;height:8px;border-radius:50%;background:#10b981;flex-shrink:0;box-shadow:0 0 6px #10b981"></span>')
+                                    ui.html(f'<span style="width:8px;height:8px;border-radius:50%;background:{C["GREEN"]};flex-shrink:0;box-shadow:0 0 6px {C["GREEN"]}"></span>')
                                     ui.html(
-                                        f'<span style="flex:1;font-size:11px;color:#a7f3d0;'
+                                        f'<span style="flex:1;font-size:11px;color:{C["GREEN"]};'
                                         f'font-family:Consolas,monospace;overflow:hidden;'
                                         f'text-overflow:ellipsis;white-space:nowrap">{html.escape(masked)}</span>'
                                     )
@@ -146,8 +146,8 @@ def build_api_keys():
                                         _page_body.refresh()
                                     with ui.element("button").style(
                                         "padding:2px 7px;border-radius:5px;font-size:10px;"
-                                        "background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);"
-                                        "color:#ef4444;cursor:pointer;flex-shrink:0"
+                                        f"background:rgba(239,68,68,0.15);border:1px solid color-mix(in srgb,{C['RED']} 30%,transparent);"
+                                        f"color:{C['RED']};cursor:pointer;flex-shrink:0"
                                     ).on("click", _del_active):
                                         ui.html("✕")
 
@@ -156,10 +156,10 @@ def build_api_keys():
                     ui.html(f'<div class="card-title" style="color:var(--accent1)">➕ YENİ ANAHTAR EKLE</div>')
 
                     new_key_inp = ui.input(
-                        placeholder="Enter provider API key"
+                        placeholder="Enter provider API key", password=True
                     ).style(
                         f"width:100%;background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.14);"
-                        f"border-radius:9px;padding:10px 14px;color:#e2e8f0;"
+                        f"border-radius:9px;padding:10px 14px;color:{C['TEXT']};"
                         f"font-family:Consolas,monospace;font-size:12px;margin-bottom:10px"
                     )
 
@@ -184,7 +184,7 @@ def build_api_keys():
                         placeholder="Enter provider API key"
                     ).style(
                         f"width:100%;background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.14);"
-                        f"border-radius:9px;padding:10px 14px;color:#e2e8f0;"
+                        f"border-radius:9px;padding:10px 14px;color:{C['TEXT']};"
                         f"font-family:Consolas,monospace;font-size:11px;min-height:80px;margin-bottom:10px"
                     )
 
@@ -211,7 +211,7 @@ def build_api_keys():
 
                 with ui.element("div").classes("card"):
                     with ui.element("div").style("display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"):
-                        ui.html(f'<div class="card-title" style="color:#ef4444;margin-bottom:0">❌ TÜKENMİŞ ANAHTARLAR ({len(exhaust_keys)})</div>')
+                        ui.html(f'<div class="card-title" style="color:{C["RED"]};margin-bottom:0">❌ TÜKENMİŞ ANAHTARLAR ({len(exhaust_keys)})</div>')
 
                     if not exhaust_keys:
                         ui.html('<div style="text-align:center;padding:28px;color:var(--muted);font-size:13px">Tükenmiş anahtar yok 🎉</div>')
@@ -224,9 +224,9 @@ def build_api_keys():
                                     "border-radius:9px;background:rgba(239,68,68,0.07);"
                                     "border:1px solid rgba(239,68,68,0.18)"
                                 ):
-                                    ui.html(f'<span style="width:8px;height:8px;border-radius:50%;background:#ef4444;flex-shrink:0;opacity:0.6"></span>')
+                                    ui.html(f'<span style="width:8px;height:8px;border-radius:50%;background:{C["RED"]};flex-shrink:0;opacity:0.6"></span>')
                                     ui.html(
-                                        f'<span style="flex:1;font-size:11px;color:#fca5a5;opacity:0.7;'
+                                        f'<span style="flex:1;font-size:11px;color:{C["RED"]};opacity:0.7;'
                                         f'font-family:Consolas,monospace;overflow:hidden;'
                                         f'text-overflow:ellipsis;white-space:nowrap">{html.escape(masked)}</span>'
                                     )
@@ -281,10 +281,10 @@ def build_api_keys():
                                 f'Tükenmiş listesini kalıcı olarak temizler</div>')
 
                         with ui.element("div").style(
-                            "padding:10px;border-radius:9px;border:1px solid rgba(239,68,68,0.3);"
-                            "background:rgba(239,68,68,0.06);margin-top:4px"
+                            f"padding:10px;border-radius:9px;border:1px solid color-mix(in srgb,{C['RED']} 30%,transparent);"
+                            f"background:color-mix(in srgb,{C['RED']} 6%,transparent);margin-top:4px"
                         ):
-                            ui.html('<div style="font-size:10px;font-weight:700;color:#ef4444;margin-bottom:6px">⚠️ TEHLİKELİ BÖLGE</div>')
+                            ui.html(f'<div style="font-size:10px;font-weight:700;color:{C["RED"]};margin-bottom:6px">⚠️ TEHLİKELİ BÖLGE</div>')
                             nbtn("💣  Tüm Aktif Anahtarları Sil", click=_clear_all_active,
                                  full=True, variant="danger")
                             ui.html('<div style="font-size:9px;color:rgba(239,68,68,0.6);margin-top:4px">Bu işlem geri alınamaz!</div>')
@@ -302,7 +302,7 @@ def build_api_keys():
                             f'<div style="font-size:10px;font-family:Consolas,monospace;color:var(--accent2);'
                             f'word-break:break-all;padding:6px 8px;border-radius:6px;'
                             f'background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.08)">'
-                            f'{path}</div></div>'
+                            f'{html.escape(str(path), quote=True)}</div></div>'
                         )
 
         # ── FIX65: Özel API Anahtar Dosyası (custom_api_keys_path) ──────────

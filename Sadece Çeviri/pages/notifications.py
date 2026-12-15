@@ -24,7 +24,7 @@ def build_notifications():
         from notif_bus import get_history, clear_history, get_history_stats
         _hist_path = _os.path.join(PARENT_DIR, "_notif_history.jsonl")
     except ImportError:
-        ui.html('<div style="color:#ef4444;padding:40px">notif_bus modulu bulunamadi</div>')
+        ui.html(f'<div style="color:{C["RED"]};padding:40px">Bildirim modülü bulunamadı.</div>')
         return
 
     C2      = C
@@ -35,14 +35,14 @@ def build_notifications():
     _green  = C2.get("GREEN",  "#10b981")
     _yellow = C2.get("YELLOW", "#f59e0b")
     _red    = C2.get("RED",    "#ef4444")
-    _blue   = "#3b82f6"
+    _blue   = C2.get("CYAN", "#00d4ff")
     _cyan   = C2.get("CYAN",   "#00d4ff")
 
     TYPE_META = {
-        "positive": {"color": _green,  "bg": "rgba(16,185,129,0.12)",  "border_col": "rgba(16,185,129,0.35)",  "icon": "✅", "label": "Başarı"},
-        "warning":  {"color": _yellow, "bg": "rgba(245,158,11,0.12)",  "border_col": "rgba(245,158,11,0.35)",  "icon": "⚠️", "label": "Uyarı"},
-        "negative": {"color": _red,    "bg": "rgba(239,68,68,0.12)",   "border_col": "rgba(239,68,68,0.35)",   "icon": "❌", "label": "Hata"},
-        "info":     {"color": _blue,   "bg": "rgba(59,130,246,0.12)",  "border_col": "rgba(59,130,246,0.35)",  "icon": "ℹ️", "label": "Bilgi"},
+        "positive": {"color": _green,  "bg": f"color-mix(in srgb,{_green} 12%,transparent)",  "border_col": f"color-mix(in srgb,{_green} 35%,transparent)",  "icon": "✅", "label": "Başarı"},
+        "warning":  {"color": _yellow, "bg": f"color-mix(in srgb,{_yellow} 12%,transparent)",  "border_col": f"color-mix(in srgb,{_yellow} 35%,transparent)",  "icon": "⚠️", "label": "Uyarı"},
+        "negative": {"color": _red,    "bg": f"color-mix(in srgb,{_red} 12%,transparent)",   "border_col": f"color-mix(in srgb,{_red} 35%,transparent)",   "icon": "❌", "label": "Hata"},
+        "info":     {"color": _blue,   "bg": f"color-mix(in srgb,{_blue} 12%,transparent)",  "border_col": f"color-mix(in srgb,{_blue} 35%,transparent)",  "icon": "ℹ️", "label": "Bilgi"},
     }
 
     _filter = {"type": "all", "search": ""}
@@ -66,7 +66,7 @@ def build_notifications():
                 ("ℹ️", s["info"],     _blue,   "BİLGİ"),
                 ("🕐", last,          _muted,  "SON"),
             ]
-            rows = '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px">'
+            rows = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">'
             for ico, val, col, lbl in cards:
                 rows += (
                     f'<div style="background:{_panel};border:1px solid {_border};border-radius:12px;'
@@ -84,6 +84,7 @@ def build_notifications():
 
         # ── ARAÇ ÇUBUĞU ─────────────────────────────────────────────────
         with ui.element("div").classes("card").style("padding:12px 16px"):
+            ui.html(f'<div class="card-title" style="color:{C["CYAN"]};margin-bottom:10px">Filtreler ve İşlemler</div>')
             with ui.element("div").style("display:flex;align-items:center;gap:10px;flex-wrap:wrap"):
 
                 _fa = ("padding:5px 14px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;"
@@ -171,6 +172,7 @@ def build_notifications():
                 nbtn("🗑️ Tümünü Sil", click=_clear_all,   variant="danger", size="sm")
 
         # ── BİLDİRİM LİSTESİ ────────────────────────────────────────────
+        ui.html(f'<div class="card-title" style="color:{C["TEXT"]};margin:4px 0">Bildirimler</div>')
         _lw = ui.element("div").style("display:flex;flex-direction:column;gap:8px")
         list_wrap[0] = _lw
 
@@ -221,7 +223,7 @@ def build_notifications():
                         f'</div></div>'
                         f'<span style="font-size:9px;font-weight:700;color:{meta["color"]};'
                         f'background:{meta["border_col"]};border-radius:6px;padding:2px 8px;letter-spacing:0.5px;flex-shrink:0">'
-                        f'{ntype.upper()}</span>'
+                        f'{html.escape(str(ntype).upper())}</span>'
                         f'</div>'
                     )
 
