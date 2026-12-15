@@ -291,12 +291,12 @@ def _redaction_case(label, token):
 
 
 for _label, _token in (
-    ("sk_openai", "sk-abcdefghijklmnop"),
+    ("sk_openai", "sk-" + "abcdefghijklmnop"),
     ("sk_openrouter", "sk-" + "or-v1-" + "0123456789abcdef"),
     ("google_ai", "AIza" + "SyA1234567890123456789012345678901234"),
     ("oauth_ya29", "ya29." + "a0AfH6SMA-0123456789abcdef"),
     ("github_personal", "ghp_" + "1234567890abcdefghijklmnopqrstuv"),
-    ("github_fine_grained", "github_pat_1234567890abcdefghijklmnop"),
+    ("github_fine_grained", "github_pat_" + "1234567890abcdefghijklmnop"),
     ("bearer", "Bearer abcdef0123456789"),
     ("api_header", "x-api-key: abcdef0123456789"),
     ("authorization_header", "Authorization: Bearer abcdef0123456789"),
@@ -406,6 +406,66 @@ class BundleTests(unittest.TestCase):
             recorder.record_stage("save_output", "ok", "second")
             recorder.save_bundle(str(Path(tmp) / "out.ass"))
             self.assertEqual(len(json.loads(path.read_text(encoding="utf-8"))["timeline"]), 1)
+
+
+class PipelineWiringTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.main_source = (Path(__file__).resolve().parents[1] / "processor" / "pipeline" / "main.py").read_text(encoding="utf-8")
+
+    def test_main_pipeline_initializes_recorder(self):
+        self.assertIn("_PipelineFlightRecorder(", self.main_source)
+
+    def test_all_thirteen_stages_are_scheduled(self):
+        self.assertIn("for _stage_name in _FLIGHT_STAGE_ORDER", self.main_source)
+        for stage_name in STAGE_ORDER:
+            with self.subTest(stage=stage_name):
+                self.assertIn(f"'{stage_name}'", self.main_source)
+
+    def test_outline_stage_records_applied_style_values(self):
+        self.assertIn("'outline_fix'", self.main_source)
+        self.assertIn("'outline': _outline_values.get('outline')", self.main_source)
+
+    def test_termbase_stage_records_both_counts(self):
+        self.assertIn("'prescan_active_terms': _flight_active_term_count", self.main_source)
+        self.assertIn("'termbase_translated_terms': _flight_tb_term_count", self.main_source)
+
+    def test_dedup_and_framecollapse_stage_records_counts(self):
+        self.assertIn("'dedup_skipped_duplicates': _dedup_saved", self.main_source)
+        self.assertIn("'unique_lines': len(_unique_events)", self.main_source)
+        self.assertIn("'frame_collapse_groups': _frame_collapse_groups", self.main_source)
+
+    def test_main_batches_are_timed_and_wrapped(self):
+        self.assertIn("_flight_translate_batch, texts_to_translate", self.main_source)
+        self.assertIn("'total_batches': _flight_batch_indexes.get('main_translation', 0)", self.main_source)
+        self.assertIn("'translated_lines': stats_translated", self.main_source)
+
+    def test_retry_calls_are_marked(self):
+        self.assertIn("retry_attempt=1", self.main_source)
+
+    def test_song_batch_adapter_is_installed(self):
+        self.assertIn("def _song_tr_adapter", self.main_source)
+        self.assertIn("'song_engine', lines", self.main_source)
+
+    def test_rescue_and_safety_line_events_are_bound(self):
+        self.assertIn("'still_english'", self.main_source)
+        self.assertIn("'control_spans_changed', 'reverted_to_source'", self.main_source)
+
+    def test_qa_line_events_have_rescued_and_rejected_outcomes(self):
+        self.assertIn("'untranslated_in_main_or_song', _qa_outcome", self.main_source)
+        self.assertIn("_qa_outcome = 'rescued'", self.main_source)
+        self.assertIn("_qa_outcome = 'rejected'", self.main_source)
+
+    def test_validator_stage_records_cps_and_overlaps(self):
+        self.assertIn("'cps_warnings': _validator_warn_count", self.main_source)
+        self.assertIn("'timing_overlaps': _timing_overlap_count", self.main_source)
+
+    def test_output_saves_finalize_journal(self):
+        self.assertIn("_flight.save_bundle(output_path or filepath)", self.main_source)
+        self.assertIn("_flight.finalize(success=False", self.main_source)
+
+    def test_general_exception_captures_type_and_message(self):
+        self.assertIn("_flight.record_error(\"pipeline\", f\"{type(e).__name__}: {e}\")", self.main_source)
 
 
 class RobustnessAndThreadSafetyTests(unittest.TestCase):
