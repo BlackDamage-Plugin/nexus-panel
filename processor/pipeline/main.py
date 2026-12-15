@@ -2484,22 +2484,36 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
 
                         _final = None
                         if _dup_raw and _translated_clean:
+                            # 1. Per-character gradient duplicate (e.g. W{*\c&H...&}e...) -> smooth Turkish gradient!
                             try:
-                                _dup_prot = _protect_inline(_dup_raw, dialect='ass')
-                                if not _dup_prot.reason and len(_dup_prot.chunks) == 1:
-                                    _cand_final = _dup_prot.rebuild([_translated_clean])
-                                    if _cand_final and _cand_final != _dup_raw and _same_control_spans(_dup_raw, _cand_final):
-                                        _final = _cand_final
+                                from ass_gradient_interpolator import (
+                                    detect_per_char_gradient as _det_dup_grad,
+                                    reapply_gradient as _reapply_dup_grad,
+                                )
+                                _dg = _det_dup_grad(_dup_raw)
+                                if _dg is not None:
+                                    _cand_g = _reapply_dup_grad(_translated_clean, _dg)
+                                    if _cand_g and '\n' not in _cand_g and '\r' not in _cand_g:
+                                        _final = _cand_g
                             except Exception:
-                                _final = None
+                                pass
+                            # 2. Standard single-span ASS cue (\clip/\iclip/\pos/\fad) -> lossless rebuild
+                            if _final is None:
+                                try:
+                                    _dup_prot = _protect_inline(_dup_raw, dialect='ass')
+                                    if not _dup_prot.reason and len(_dup_prot.chunks) == 1:
+                                        _cand_final = _dup_prot.rebuild([_translated_clean])
+                                        if _cand_final and _cand_final != _dup_raw and _same_control_spans(_dup_raw, _cand_final):
+                                            _final = _cand_final
+                                except Exception:
+                                    _final = None
 
+                        # 3. Safe fallback: NEVER call legacy restore_tags() (which shreds multi-word \fn tags!).
+                        # Only preserve the intact leading {...} block verbatim.
                         if _final is None:
-                            _dup_tag_map = _dup.get("tag_map", {})
-                            _dup_tags   = _dup.get("tags", [])
-                            if _dup_tag_map:
-                                _final = restore_tags_from_placeholders(_translated_clean, _dup_tag_map)
-                            elif _dup_tags:
-                                _final = restore_tags(_translated_clean, _dup_tags)
+                            _lead_m = re.match(r'^((?:\{[^}]*\})+)', _dup_raw or '')
+                            if _lead_m and not _translated_clean.startswith('{'):
+                                _final = _lead_m.group(1) + _translated_clean
                             else:
                                 _final = _translated_clean
 
