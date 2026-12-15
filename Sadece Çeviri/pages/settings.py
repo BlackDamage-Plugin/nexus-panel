@@ -139,6 +139,8 @@ def build_settings():
                     ("only_english",          "Sadece İngilizce",    "Yalnızca İngilizce satırları çevir"),
                     ("nsfw_mode",             "NSFW Modu",           "Sansürsüz & jargon çevirisi"),
                     ("protect_positioning",   "Konum Koruması",      "ASS positioning tag'larını koru"),
+                    ("clean_complex_effects", "Efekt & Vektör Temizliği", "Karmaşık ASS efekt katmanlarını ve çevrilemeyen vektörleri temizle"),
+                    ("use_song_lyrics_pass",  "Şarkı Sözü Çevirisi", "OP/ED/Insert şarkı sözlerini ayrı lirik geçişte çevir"),
                 ]
                 saved_toggles_left = {}
                 for key, label, hint in toggles_left:

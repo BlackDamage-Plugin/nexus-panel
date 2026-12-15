@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "registry_version": 4,
-  "source_database_sha256": "e434212671f6f24e3e786e84b540ce2ed252393ab8539dcd0c8c3a447ec1fde5",
-  "family_registry_sha256": "9674bd12b954b53bda1fac1adcda4382ad66ec87f8f91db346cc52cb3e789119",
+  "source_database_sha256": "8669514441ec7fc9a02ba0d87f57de4a3f1bf9c7b2bdf248a803dee391f4e360",
+  "family_registry_sha256": "9cd3b6b3bd438ab331095c6b7ef245c661b785a70db23ed474d9a69ab5771b90",
   "known_ass_tag_count": 93,
   "grammar_family_count": 13,
   "entry_count": 106,

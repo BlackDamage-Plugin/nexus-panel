@@ -269,12 +269,97 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             record("worker_error", stage="translation", exc=_pe)
             return {'success': False, 'error': 'ASS/SSA parse failed; input untouched'}
 
+        # ── [AŞAMA 2: ASS EFFECT SANITIZER V2 — ÇEVİRİDEN HEMEN ÖNCE] ──────
+        # Karmaşık \iclip/\clip katmanlarını, kare-kare animasyonları ve
+        # çevrilemeyen TÜM \p1..\p99 / \pbo vektör çizimlerini çeviriden
+        # önce tek temiz satıra indirger (normal diyaloglara dokunmaz).
+        _sanitized_ass_bytes = None
+        if prefs.get('clean_complex_effects', False):
+            try:
+                from processor.ass_effect_sanitizer import (
+                    AssEventInput as _SanEventInput,
+                    sanitize_ass_events as _sanitize_ass_events,
+                )
+                import copy as _san_copy
+                _VEC_SWEEP_RE = re.compile(r'\\(?:p[1-9]\d*|pbo)', re.IGNORECASE)
+                _all_sub_events = list(_ass_reader._subs)
+                _dlg_indices = [
+                    i for i, ev in enumerate(_all_sub_events)
+                    if getattr(ev, 'type', 'Dialogue') == 'Dialogue'
+                ]
+                if _dlg_indices:
+                    _san_inputs = [
+                        _SanEventInput(
+                            index=pos,
+                            layer=int(getattr(_all_sub_events[i], 'layer', 0) or 0),
+                            start_ms=int(getattr(_all_sub_events[i], 'start', 0) or 0),
+                            end_ms=int(getattr(_all_sub_events[i], 'end', 0) or 0),
+                            style=str(getattr(_all_sub_events[i], 'style', 'Default') or 'Default'),
+                            text=str(getattr(_all_sub_events[i], 'text', '') or ''),
+                            actor=str(getattr(_all_sub_events[i], 'name', '') or ''),
+                            effect=str(getattr(_all_sub_events[i], 'effect', '') or ''),
+                        )
+                        for pos, i in enumerate(_dlg_indices)
+                    ]
+                    _san_res = _sanitize_ass_events(
+                        _san_inputs,
+                        enabled=True,
+                        drop_overlapping_vectors=True,
+                        drop_standalone_vectors=True,
+                    )
+                    _new_events = [
+                        ev for ev in _all_sub_events
+                        if getattr(ev, 'type', 'Dialogue') != 'Dialogue'
+                        and not _VEC_SWEEP_RE.search(getattr(ev, 'text', '') or '')
+                    ]
+                    _swept_extra_vec = 0
+                    for _sev in _san_res.events:
+                        if _sev.action.startswith('DROPPED_'):
+                            continue
+                        if _VEC_SWEEP_RE.search(_sev.text or ''):
+                            _swept_extra_vec += 1
+                            continue
+                        _rep_pos = _sev.source_indices[0] if _sev.source_indices else 0
+                        _rep_ev = _san_copy.copy(_all_sub_events[_dlg_indices[_rep_pos]])
+                        _rep_ev.start = int(_sev.start_ms)
+                        _rep_ev.end = int(_sev.end_ms)
+                        _rep_ev.style = _sev.style
+                        _rep_ev.text = _sev.text
+                        _new_events.append(_rep_ev)
+                    _new_events.sort(key=lambda e: (int(getattr(e, 'start', 0)), int(getattr(e, 'end', 0))))
+                    _before_cnt = len(_all_sub_events)
+                    _ass_reader._subs.events = _new_events
+                    from ass_file_reader import pysubs2_event_to_parts as _ev_to_parts
+                    _pysubs2_parts_list = []
+                    for _ev_n in _ass_reader._subs:
+                        _p_n = _ev_to_parts(_ev_n)
+                        _pysubs2_parts_list.append({
+                            'parts': _p_n,
+                            'line': _ev_n.type + ": " + ",".join(_p_n),
+                            'is_comment_event': (_ev_n.type == 'Comment'),
+                            '_ev': _ev_n,
+                        })
+                    _ext_fmt = 'ssa' if os.path.splitext(filepath)[1].lower() == '.ssa' else 'ass'
+                    _sanitized_ass_bytes = _ass_reader._subs.to_string(_ext_fmt).encode('utf-8-sig')
+                    encoding_used = 'utf-8-sig'
+                    _total_vec_dropped = _san_res.dropped_vectors + _swept_extra_vec
+                    if _san_res.dropped_layers or _total_vec_dropped or _san_res.collapsed_groups:
+                        print(
+                            f"{Fore.CYAN}   [Sanitizer-V2] {_before_cnt} -> {len(_new_events)} temiz satır "
+                            f"({_san_res.collapsed_groups} grup birleşti, {_san_res.dropped_layers} katman + "
+                            f"{_total_vec_dropped} vektör silindi){Style.RESET_ALL}"
+                        )
+            except Exception as _san_err:
+                print(f"{Fore.YELLOW}   [Sanitizer-V2] Atlandı ({type(_san_err).__name__}){Style.RESET_ALL}")
+        # ────────────────────────────────────────────────────────────────────
+
         # Check the parser against ALL source rows, their order and fixed-format
         # fields before creating a provider or sending any subtitle text. The
         # reader must not silently normalize/repair a cue that we then edit.
         _original_cues = {id(ev): ev.text for ev in _ass_reader._subs}
         with open(filepath, 'rb') as _source_stream:
-            _ass_source_bytes = _source_stream.read()
+            _disk_source_bytes = _source_stream.read()
+        _ass_source_bytes = _sanitized_ass_bytes if _sanitized_ass_bytes is not None else _disk_source_bytes
         try:
             _preflight = _save_ass_keeping_source(
                 filepath, output_path, _ass_reader._subs, _original_cues,
@@ -823,24 +908,44 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             total_dialogues += 1
 
             # ── [SONG PRE-RESERVE] Şarkı satırlarını SongPass'e ayır ──────────
-            # Eğer bu event İngilizce şarkı sözü ise (Opening-Eng, ED-EN vb.)
-            # normal çeviri döngüsünü ATLAMASI için skip_translation=True yapılır.
-            # SongPass bu satırları original_text üzerinden poetik prompt ile çevirir.
-            # Bu sayede "Vücuduma yük olacak..." yerine gerçek şiirsel çeviri gelir.
+            # song_classifier + song_translation_engine (ana çeviriden sonra
+            # lirik prompt + medya/wiki bağlamı + kod-kayıpsız geri yayım ile çevirir).
             _last_ev = structured_events[-1]
             if (not _last_ev.get('skip_translation')
-                    and _is_english_song_event(_last_ev)):
+                    and prefs.get('use_song_lyrics_pass', True)):
                 _raw_for_song = _last_ev.get('original_text', _last_ev.get('text', ''))
-                _songpass_complex = bool(re.search(
-                    r'\\(pos|move|org|clip|iclip|p[1-9]|t\s*\(|blur|bord|fad|fade|x?shad|be|fsc[xy]|fr[xyz]?|distort|k[fo]?\d+|K\d+)',
-                    _raw_for_song, re.IGNORECASE))
-                if not _songpass_complex:
+                _is_song_hit = False
+                _song_sec = 'OP'
+                try:
+                    from processor.song_classifier import (
+                        SongCueInput as _SCueIn,
+                        classify_song_cue as _classify_scue,
+                        is_translatable_song_line as _is_tr_song,
+                    )
+                    _sc_ev = _last_ev.get('_pysubs2_ev')
+                    _sc_in = _SCueIn(
+                        index=len(structured_events) - 1,
+                        start_ms=int(getattr(_sc_ev, 'start', 0) or 0),
+                        end_ms=int(getattr(_sc_ev, 'end', 0) or 0),
+                        style=str(_last_ev.get('style', '') or ''),
+                        text=str(_raw_for_song or ''),
+                        effect=str(_last_ev.get('effect', '') or ''),
+                        actor=str(_last_ev.get('actor', '') or ''),
+                    )
+                    _is_s, _sec_s, _ = _classify_scue(_sc_in)
+                    if _is_s and _is_tr_song(_raw_for_song, _last_ev.get('style', '')):
+                        _is_song_hit = True
+                        _song_sec = _sec_s or 'OP'
+                except Exception:
+                    if _is_english_song_event(_last_ev):
+                        _is_song_hit = True
+                        _song_sec = 'OP'
+                if _is_song_hit:
                     _last_ev['skip_translation'] = True
                     _last_ev['type']   = 'song_reserved'
-                    _last_ev['reason'] = 'song_reserved'
-                    # total_dialogues sayacından çıkar (song pass ayrı sayar)
+                    _last_ev['reason'] = 'song_en_phase2'
+                    _last_ev['song_section'] = _song_sec
                     total_dialogues -= 1
-                # else: karmaşık tag'li OP/ED satırı — normal çeviri yolunda kal
             # ─────────────────────────────────────────────────────────────────
 
             
@@ -2842,13 +2947,117 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 from notif_bus import push_notif as _pn
                 _pn('song_started', 'info', 3000)
             except Exception: pass
-            # SongPass historically strips {...} and reattaches only some
-            # leading tags; never let it see a styled, timed or unknown-code
-            # cue (nor an unsafe intermediate result). It remains available
-            # for plain untimed English lyric lines.
+
+            _song_count = 0
+            _song_rejected = 0
+            # ── [AŞAMA 5: YENİ ŞARKI ÇEVİRİ ORKESTRATÖRÜ] ────────────────────
+            # song_classifier tarafından ayrılan OP/ED/INSERT gruplarını
+            # lirik Türkçe prompt + medya/wiki bağlamı + ana çeviri pacing'i
+            # + kod-kayıpsız geri yayım (\pos/\fad/karaoke/gradient) ile çevirir.
+            try:
+                from processor.song_classifier import (
+                    SongCueInput as _SCue2,
+                    partition_dialogue_and_songs as _part_songs,
+                )
+                from processor.song_translation_engine import (
+                    SongGroupRequest as _SGrpReq,
+                    SongMediaContext as _SMediaCtx,
+                    SongPacingConfig as _SPacing,
+                    translate_song_groups as _tr_song_groups,
+                )
+                _reserved_song_ev_map = {}
+                _sc_inputs = []
+                for _se_i, _se_item in enumerate(structured_events):
+                    if _se_item.get('type') != 'song_reserved' and _se_item.get('reason') != 'song_en_phase2':
+                        continue
+                    _sref = _se_item.get('_pysubs2_ev')
+                    _sparts = _se_item.get('parts') or []
+                    if _sref is None or len(_sparts) < 10:
+                        continue
+                    _reserved_song_ev_map[_se_i] = _se_item
+                    _sc_inputs.append(_SCue2(
+                        index=_se_i,
+                        start_ms=int(getattr(_sref, 'start', 0) or 0),
+                        end_ms=int(getattr(_sref, 'end', 0) or 0),
+                        style=str(_se_item.get('style', '') or ''),
+                        text=str(_sparts[9] or ''),
+                        effect=str(_se_item.get('effect', '') or ''),
+                        actor=str(_se_item.get('actor', '') or ''),
+                    ))
+                if _sc_inputs:
+                    _spart = _part_songs(_sc_inputs, translate_songs=True)
+                    _sc_by_idx = {c.index: c.text for c in _sc_inputs}
+                    _sreqs = [
+                        _SGrpReq(
+                            group_id=g.group_id,
+                            section=g.section,
+                            canonical_text=g.canonical_text,
+                            raw_member_texts={
+                                m_idx: _sc_by_idx[m_idx]
+                                for m_idx in g.member_indices
+                                if m_idx in _sc_by_idx
+                            },
+                            has_karaoke=g.has_karaoke,
+                            has_gradient=g.has_gradient,
+                        )
+                        for g in _spart.song_groups
+                    ]
+                    if _sreqs:
+                        _sctx = _SMediaCtx(
+                            title=str(prefs.get('media_title', '') or prefs.get('series_title', '') or ''),
+                            media_type=str(prefs.get('content_type', 'anime') or 'anime'),
+                        )
+                        _sbatch = max(1, int(prefs.get('batch_size', 10) or 10))
+                        _sdelay = float(prefs.get('batch_delay_seconds', 3.0) if prefs.get('batch_delay_seconds') is not None else 3.0)
+                        _srpm = int(prefs.get('account_rpm_limit', 8) or 8)
+                        _spacing = _SPacing(batch_size=_sbatch, batch_delay_sec=_sdelay, max_rpm=_srpm)
+
+                        def _song_tr_adapter(lines, sys_prompt):
+                            _prev_ctx = getattr(translator, '_additional_context', '')
+                            try:
+                                if hasattr(translator, 'set_additional_context'):
+                                    translator.set_additional_context(sys_prompt)
+                                return translator.translate_batch(lines)
+                            finally:
+                                if hasattr(translator, 'set_additional_context'):
+                                    translator.set_additional_context(_prev_ctx)
+
+                        _sres = _tr_song_groups(
+                            _sreqs,
+                            _song_tr_adapter,
+                            enabled=True,
+                            media_ctx=_sctx,
+                            pacing=_spacing,
+                        )
+                        for _se_i, _new_song_txt in _sres.updated_texts.items():
+                            _se_item = _reserved_song_ev_map.get(_se_i)
+                            if not _se_item:
+                                continue
+                            _sref = _se_item['_pysubs2_ev']
+                            _orig_s = _original_cues.get(id(_sref))
+                            if (_new_song_txt and '\n' not in _new_song_txt and '\r' not in _new_song_txt
+                                    and (_orig_s is None or _same_control_spans(_orig_s, _new_song_txt))):
+                                _sref.text = _new_song_txt
+                                _se_item['parts'][9] = _new_song_txt
+                                _se_item['text'] = _new_song_txt
+                                _song_count += 1
+                            else:
+                                _song_rejected += 1
+                        if _sres.translated_groups:
+                            print(
+                                f"{Fore.MAGENTA}   [♫ SongEngine] {_sres.translated_groups} şarkı grubu → "
+                                f"{_song_count} satır çevrildi ({_sres.api_calls} API çağrısı){Style.RESET_ALL}"
+                            )
+            except Exception as _se_err:
+                print(f"{Fore.YELLOW}   [♫ SongEngine] Fallback ({type(_se_err).__name__}){Style.RESET_ALL}")
+            # ─────────────────────────────────────────────────────────────────
+
+            # Yedek: yeni motorun almadığı sade etiketsiz şarkı satırları
             _song_plain_events = []
             _song_before = {}
             for _song_ev in structured_events:
+                if _song_ev.get('type') == 'song_reserved' and _song_count > 0:
+                    continue
                 _song_ref = _song_ev.get('_pysubs2_ev')
                 _song_source = _original_cues.get(id(_song_ref))
                 _song_parts = _song_ev.get('parts') or []
@@ -2864,10 +3073,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     continue
                 _song_plain_events.append(_song_ev)
                 _song_before[id(_song_ev)] = (_song_current, _song_ev.get('text'))
-            _song_count = translate_song_lyrics_pass(
-                _song_plain_events, translator, _song_media_ctx
-            ) if _song_plain_events else 0
-            _song_rejected = 0
+            if _song_plain_events:
+                _song_count += translate_song_lyrics_pass(
+                    _song_plain_events, translator, _song_media_ctx
+                )
             for _song_ev in _song_plain_events:
                 _song_ref = _song_ev['_pysubs2_ev']
                 _was, _was_item = _song_before[id(_song_ev)]
@@ -3145,6 +3354,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                       if prefs.get('translate') and prefs.get('write_language_header', True)
                       else None),
             style_mode=font_size_mode, source_bytes=_ass_source_bytes,
+            disk_source_bytes=_disk_source_bytes,
             source_signatures=_source_signatures,
             allow_comment_promotion=(prefs.get('translate') and prefs.get('qa_rescue_pass', True)
                                      and prefs.get('qa_rescue_signs', True)),

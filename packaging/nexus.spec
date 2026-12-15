@@ -129,6 +129,9 @@ hiddenimports = [
     "processor.dialogue_continuity",
     "processor.turkish_subtitle_polish",
     "processor.translation_quality_report",
+    "processor.ass_effect_sanitizer",
+    "processor.song_classifier",
+    "processor.song_translation_engine",
     # UI page modules are assembled by compatibility shims.
     "pages",
     "pages.about",
