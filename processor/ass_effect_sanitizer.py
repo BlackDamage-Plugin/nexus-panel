@@ -463,6 +463,38 @@ def sanitize_ass_events(
     )
 
 
+def find_styles_needing_outline(
+    events: list[SanitizedEvent],
+    style_outlines: dict[str, float],
+    *,
+    min_outline: float = 1.5,
+) -> set[str]:
+    """Return active readability/effect styles whose outline is too thin.
+
+    A style is relevant when sanitization collapsed one of its events or its
+    name marks it as a song/opening/ending/sign style. Names are matched
+    case-insensitively against the supplied style table, while returned names
+    retain the spelling used by that table.
+    """
+    outlines = {str(name).casefold(): (str(name), value)
+                for name, value in style_outlines.items()}
+    relevant: set[str] = set()
+    style_hint = re.compile(r"(?:song|lyrics?|karaoke|(?<![A-Za-z])(?:op|ed)(?![A-Za-z])|sign)", re.I)
+    for event in events:
+        style_key = str(event.style or "").casefold()
+        style_row = outlines.get(style_key)
+        if style_row is None:
+            continue
+        style_name, outline = style_row
+        try:
+            too_thin = float(outline) < float(min_outline)
+        except (TypeError, ValueError):
+            continue
+        if too_thin and (event.action == "COLLAPSED_CLEAN" or style_hint.search(style_name)):
+            relevant.add(style_name)
+    return relevant
+
+
 def candidates_x(event: AssEventInput) -> float:
     position = _event_position(event)
     return position[0] if position is not None else float("inf")
@@ -470,7 +502,8 @@ def candidates_x(event: AssEventInput) -> float:
 
 __all__ = [
     "AssEventInput", "SanitizedEvent", "SanitizeResult", "classify_effect_risk",
-    "extract_safe_position_prefix", "sanitize_ass_events", "SAFE_KEEP_WHITELIST_TAGS",
+    "extract_safe_position_prefix", "sanitize_ass_events", "find_styles_needing_outline",
+    "SAFE_KEEP_WHITELIST_TAGS",
     "DIALOGUE_SAFE_INLINE_TAGS", "FRAGILE_EFFECT_TAGS", "SAFE_KEEP", "COLLAPSE_TO_CLEAN",
     "VECTOR_DRAWING", "KEEP_ORIGINAL", "DROPPED_OVERLAP_VECTOR",
     "DROPPED_STANDALONE_VECTOR", "PER_CHAR_REASSEMBLED",

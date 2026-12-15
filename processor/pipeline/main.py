@@ -18,6 +18,59 @@ from subtitle_document import (SubtitleDocumentError,
 from ass_lossless_writer import save_ass_keeping_source as _save_ass_keeping_source
 from provider_guard import ProviderHalt, require_translator
 from nexus_diagnostics import record
+import re
+
+_SONG_LIST_PREFIX_RE = re.compile(r'^\s*\d+[\.)]\s+')
+
+
+def _strip_unrequested_song_list_prefix(source_text, translated_text):
+    """Remove a provider-added list marker when the source had none."""
+    if _SONG_LIST_PREFIX_RE.match(_visible_text(str(source_text or ''))):
+        return translated_text
+    return _SONG_LIST_PREFIX_RE.sub('', translated_text, count=1)
+
+
+def _ass_color_to_text(color):
+    return '&H%02X%02X%02X%02X' % (color.a, color.b, color.g, color.r)
+
+
+def _patch_ass_style_outline_bytes(source_bytes, encoding, styles):
+    """Patch only Outline/Shadow/color fields in original ASS style rows."""
+    text = source_bytes.decode(encoding)
+    lines = text.splitlines(keepends=True)
+    in_styles = False
+    format_fields = None
+    style_values = {name.casefold(): value for name, value in styles.items()}
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith('[') and stripped.endswith(']'):
+            in_styles = stripped.casefold() in {'[v4+ styles]', '[v4 styles]'}
+            format_fields = None
+            continue
+        if not in_styles:
+            continue
+        if stripped.casefold().startswith('format:'):
+            format_fields = [field.strip().casefold() for field in stripped.split(':', 1)[1].split(',')]
+            continue
+        if not format_fields or not stripped.casefold().startswith('style:'):
+            continue
+        prefix, payload = line.split(':', 1)
+        ending = '\r\n' if payload.endswith('\r\n') else '\n' if payload.endswith('\n') else ''
+        fields = payload.rstrip('\r\n').split(',', len(format_fields) - 1)
+        if not fields:
+            continue
+        value = style_values.get(fields[0].strip().casefold())
+        if value is None or len(fields) != len(format_fields):
+            continue
+        for field_name, field_value in (
+            ('outline', str(value['outline'])), ('shadow', str(value['shadow'])),
+            ('outlinecolour', _ass_color_to_text(value['outlinecolor'])),
+            ('backcolour', _ass_color_to_text(value['backcolor'])),
+        ):
+            if field_name in format_fields:
+                fields[format_fields.index(field_name)] = field_value
+        lines[index] = prefix + ':' + ','.join(fields) + ending
+    return ''.join(lines).encode(encoding)
 
 # ── Processor alt modüllerini içe al ──────────────────────────────────────
 try:
@@ -287,6 +340,83 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             )
             _source_signatures = _preflight['source_signatures']
             print("[NEXUS] ASS/SSA kaynak-event preflight geçti; format alanları ve zamanlar sabit.")
+            if prefs.get('ass_sanitizer_v2', True):
+                try:
+                    from processor.ass_effect_sanitizer import (
+                        AssEventInput as _SanitizerInput,
+                        sanitize_ass_events as _sanitize_v2,
+                        find_styles_needing_outline as _find_outline_styles,
+                    )
+                    _style_map = _ass_reader.styles
+                    _outline_by_name = {name: style.outline for name, style in _style_map.items()}
+                    _sanitizer_inputs = [
+                        _SanitizerInput(
+                            index=_idx, layer=int(getattr(_ev, 'layer', 0) or 0),
+                            start_ms=int(_ev.start), end_ms=int(_ev.end),
+                            style=str(_ev.style or ''), text=str(_ev.text or ''),
+                            actor=str(getattr(_ev, 'name', '') or ''),
+                            effect=str(getattr(_ev, 'effect', '') or ''),
+                        )
+                        for _idx, _ev in enumerate(_ass_reader._subs)
+                        if getattr(_ev, 'type', 'Dialogue') == 'Dialogue'
+                    ]
+                    _sanitized_v2 = _sanitize_v2(_sanitizer_inputs)
+                    _targets = _find_outline_styles(_sanitized_v2.events, _outline_by_name)
+                    if _targets:
+                        _main_style_name = next(
+                            (candidate for candidate in ('Default', 'Main')
+                             if candidate.casefold() in {name.casefold() for name in _style_map}),
+                            None,
+                        )
+                        if _main_style_name is None:
+                            _dialogue_counts = {}
+                            for _ev in _ass_reader._subs:
+                                _style_name = str(getattr(_ev, 'style', '') or '')
+                                _style = _style_map.get(_style_name)
+                                if (getattr(_ev, 'type', 'Dialogue') == 'Dialogue' and
+                                        _style is not None and float(_style.outline) >= 1.5 and
+                                        _visible_text(str(_ev.text or '')).strip()):
+                                    _dialogue_counts[_style_name] = _dialogue_counts.get(_style_name, 0) + 1
+                            if _dialogue_counts:
+                                _main_style_name = max(_dialogue_counts, key=_dialogue_counts.get)
+                        _main_style = next((style for name, style in _style_map.items()
+                                            if _main_style_name and name.casefold() == _main_style_name.casefold()), None)
+                        if _main_style is None:
+                            _reference_style = next(iter(_style_map.values()), None)
+                            if _reference_style is not None:
+                                _fallback_black = type(_reference_style.outlinecolor)(0, 0, 0, 0)
+                                _outline_values = {
+                                    'outline': 3.0, 'shadow': 1.5,
+                                    'outlinecolor': _fallback_black,
+                                    'backcolor': _fallback_black,
+                                }
+                            else:
+                                _outline_values = None
+                        else:
+                            _outline_values = {
+                                'outline': _main_style.outline, 'shadow': _main_style.shadow,
+                                'outlinecolor': _main_style.outlinecolor,
+                                'backcolor': _main_style.backcolor,
+                            }
+                        if _outline_values is not None:
+                            _patched_styles = {}
+                            _target_lookup = {name.casefold() for name in _targets}
+                            for _name, _style in _style_map.items():
+                                if _name.casefold() not in _target_lookup:
+                                    continue
+                                for _field, _value in _outline_values.items():
+                                    setattr(_style, _field, _value)
+                                _patched_styles[_name] = _outline_values
+                            _ass_source_bytes = _patch_ass_style_outline_bytes(
+                                _ass_source_bytes, encoding_used, _patched_styles
+                            )
+                            _outline_log = _outline_values['outline']
+                            _applied_names = ', '.join(_patched_styles)
+                            print(f"[Sanitizer-V2] Okunabilirlik çerçevesi uygulandı: "
+                                  f"{_applied_names} (Outline={_outline_log}, "
+                                  f"Shadow={_outline_values['shadow']})")
+                except Exception as _outline_error:
+                    print(f"[Sanitizer-V2] Outline aktarımı atlandı ({type(_outline_error).__name__}).")
         except Exception as _preflight_error:
             record("worker_error", stage="translation", exc=_preflight_error)
             return {'success': False,
@@ -2863,15 +2993,16 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                        for check in _song_checks):
                     continue
                 _song_plain_events.append(_song_ev)
-                _song_before[id(_song_ev)] = (_song_current, _song_ev.get('text'))
+                _song_before[id(_song_ev)] = (_song_current, _song_ev.get('text'), _song_source)
             _song_count = translate_song_lyrics_pass(
                 _song_plain_events, translator, _song_media_ctx
             ) if _song_plain_events else 0
             _song_rejected = 0
             for _song_ev in _song_plain_events:
                 _song_ref = _song_ev['_pysubs2_ev']
-                _was, _was_item = _song_before[id(_song_ev)]
+                _was, _was_item, _song_source = _song_before[id(_song_ev)]
                 _now = _song_ev['parts'][9]
+                _now = _strip_unrequested_song_list_prefix(_song_source, _now)
                 _probe = _protect_inline(_now, dialect='ass')
                 if (_probe.reason or any(k == 'opaque' for k, _ in _probe.parts) or
                         not _now.strip() or '\n' in _now or '\r' in _now or
