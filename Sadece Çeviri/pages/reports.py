@@ -139,7 +139,7 @@ def read_artifact_text(path, max_bytes=_MAX_ARTIFACT_BYTES):
         with open(path, "rb") as handle:
             raw = handle.read(max_bytes + 1)
         truncated = len(raw) > max_bytes
-        return raw[:max_bytes].decode("utf-8-sig", errors="replace"), truncated
+        return raw[:max_bytes].decode("utf-8-sig", errors="replace").replace("\r\n", "\n"), truncated
     except (OSError, ValueError):
         return "", False
 
