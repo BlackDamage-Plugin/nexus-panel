@@ -37,7 +37,7 @@ def build_subtitle_syntax():
         rules_box = ui.element("div").classes("card")
 
         with ui.element("div").classes("card card-cyan"):
-            ui.label("Yerel, gizlilik odaklı çalışma").style("font-weight:800;color:" + C["CYAN"])
+            ui.label("Yerel, gizlilik odaklı çalışma").classes("card-title").style(f"color:{C['CYAN']}")
             ui.label(
                 "ASS/SSA biçim blokları ve satır kodları; SRT zamanlama yapısı; WebVTT cue, "
                 "etiket ve metadata blokları mevcut güvenli ayrıştırıcıyla korunur. "
@@ -79,7 +79,7 @@ def build_subtitle_syntax():
                 f"font-size:11px;color:{C['CYAN']};margin-left:4px")
 
         with ui.element("div").classes("card"):
-            ui.label("Bu bilgisayarda görülen özel kod belirteci").style("font-weight:800;color:" + C["PURPLE"])
+            ui.label("Bu bilgisayarda görülen özel kod belirteci").classes("card-title").style(f"color:{C['PURPLE2']}")
             ui.label(
                 "Örn. [[TOKEN_NAME]] biçim ailesi otomatik korunur; @@TOKEN_NAME@@ gibi bilinmeyen özel belirteçler "
             "buradan ekleyebilirsin. Yalnızca boşluksuz ve kod biçimindeki tam belirteçler kabul edilir. "
@@ -111,7 +111,7 @@ def build_subtitle_syntax():
             with status_box:
                 with ui.element("div").style("display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"):
                     with ui.element("div"):
-                        ui.label(f"Ortak kayıt v{status['version']}").style(f"font-size:20px;font-weight:900;color:{C['CYAN']}")
+                        ui.label(f"Ortak kayıt v{status['version']}").classes("card-title").style(f"font-size:20px;color:{C['CYAN']};margin-bottom:4px")
                         ui.label(f"Son güncelleme: {status['updated_utc'] or 'paketle gelen kayıt'}").style(f"font-size:11px;color:{C['MUTED']}")
                     for label, value in (("Kurallı biçim ailesi", status["rules"]),
                                          ("Ortak özel belirteç", status["community_markers"]),
@@ -123,7 +123,7 @@ def build_subtitle_syntax():
 
             markers_box.clear()
             with markers_box:
-                ui.label("Bu kurulumdaki özel belirteçler").style(f"font-weight:800;color:{C['TEXT']};margin-bottom:8px")
+                ui.label("Bu kurulumdaki özel belirteçler").classes("card-title").style(f"color:{C['TEXT']}")
                 markers = local_markers()
                 if not markers:
                     ui.label("Henüz kullanıcı tarafından eklenmiş belirteç yok.").style(f"color:{C['MUTED']};font-size:11px")
@@ -137,7 +137,7 @@ def build_subtitle_syntax():
             candidates_box.clear()
             with candidates_box:
                 with ui.element("div").style("display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"):
-                    ui.label("Otomatik saptanan belirteç adayları").style(f"font-weight:800;color:{C['TEXT']}")
+                    ui.label("Otomatik saptanan belirteç adayları").classes("card-title").style(f"color:{C['TEXT']};margin-bottom:0")
                     nbtn("Adayları temizle", click=clear_local_candidates, variant="ghost", size="sm")
                 candidate_items = local_candidates()
                 if not candidate_items:
@@ -157,7 +157,7 @@ def build_subtitle_syntax():
             observations_box.clear()
             with observations_box:
                 with ui.element("div").style("display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"):
-                    ui.label("Güvenlik nedeniyle çevrilmeden bırakılan örüntü türleri").style(f"font-weight:800;color:{C['TEXT']}")
+                    ui.label("Güvenlik nedeniyle çevrilmeden bırakılan örüntü türleri").classes("card-title").style(f"color:{C['TEXT']};margin-bottom:0")
                     nbtn("🧹 Yerel sayaçları temizle", click=clear_local, variant="ghost", size="sm")
                 items = local_observations()
                 if not items:
@@ -172,7 +172,7 @@ def build_subtitle_syntax():
 
             rules_box.clear()
             with rules_box:
-                ui.label("Merkezi kayıt: uygulanan güvenli ayrıştırma aileleri").style(f"font-weight:800;color:{C['TEXT']};margin-bottom:8px")
+                ui.label("Merkezi kayıt: uygulanan güvenli ayrıştırma aileleri").classes("card-title").style(f"color:{C['TEXT']}")
                 for rule in get_registry()["rules"]:
                     with ui.element("div").style(f"border-top:1px solid {C['BORDER']};padding:8px 0"):
                         ui.label(f"{rule['id']}  ·  {', '.join(rule['dialects']).upper()}").style(f"font-family:Consolas,monospace;font-size:11px;font-weight:700;color:{C['CYAN']}")

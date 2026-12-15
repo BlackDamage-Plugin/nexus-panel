@@ -3,7 +3,7 @@ pages/datasources.py
 ====================
 Veri kaynakları sayfası.
 """
-import os, json
+import os, json, html
 from nicegui import ui
 from ng_config import (
     C, load_prefs, save_prefs, load_trans_cfg, save_trans_cfg,
@@ -46,12 +46,12 @@ def build_datasources():
         # ── 1. Medya Kaynakları Toggle'ları ──────────────────────────────────
         SOURCES = [
             ("jikan",         "🎌 Jikan (MyAnimeList)",   "MAL'ın açık API'si — anime bilgisi, bölüm isimleri",          C["CYAN"]),
-            ("anilist",       "📊 AniList",               "Anime/manga veritabanı — popüler, hızlı GraphQL API",         C["PURPLE"]),
+            ("anilist",       "📊 AniList",               "Anime/manga veritabanı — popüler, hızlı GraphQL API",         C["PURPLE2"]),
             ("kitsu",         "🐱 Kitsu",                 "Anime/manga meta-verisi — başlık, açıklama, tür",             C["GREEN"]),
             ("tvmaze",        "📺 TVMaze",                "Dizi/TV bölüm bilgisi — özellikle yabancı diziler için",      C["YELLOW"]),
             ("tmdb",          "🎬 TMDB",                  "The Movie Database — film ve dizi meta-verisi (API key ister)",C["RED"]),
             ("ai_fill_gaps",  "🤖 AI Gap Doldur",         "Eksik meta-veriyi AI ile tamamla (ek token harcar)",          C["CYAN"]),
-            ("ai_fallback",   "🤖 Medya AI Tespiti",      "Dosya adını AI ile sınıflandırır; kaynaklar boşsa AI tekrar dener. Sağlayıcı değiştirmez.", C["PURPLE"]),
+            ("ai_fallback",   "🤖 Medya AI Tespiti",      "Dosya adını AI ile sınıflandırır; kaynaklar boşsa AI tekrar dener. Sağlayıcı değiştirmez.", C["PURPLE2"]),
         ]
 
         with ui.element("div").classes("card").style("padding:18px 22px"):
@@ -116,9 +116,9 @@ def build_datasources():
             with ui.element("div").style("display:flex;gap:10px;align-items:center"):
                 tmdb_inp = ui.input(
                     value=cfg.get("tmdb_api_key", ""),
-                    placeholder="TMDB API key..."
+                    placeholder="TMDB API key...", password=True
                 ).style(
-                    f"flex:1;background:{C['BG']};border:1px solid {C['BORDER']};"
+                    f"flex:1;min-width:180px;background:{C['BG']};border:1px solid {C['BORDER']};"
                     f"border-radius:9px;padding:9px 13px;color:{C['CYAN']};"
                     f"font-family:Consolas,monospace;font-size:12px"
                 )
@@ -130,7 +130,7 @@ def build_datasources():
 
         # ── 2b. Franchise Veritabanı API Anahtarları ─────────────────────────
         with ui.element("div").classes("card").style("padding:16px 20px"):
-            ui.html(f'<div class="card-title" style="color:{C["PURPLE"]}">🎬 FRANCHİSE VERİTABANI API ANAHTARLARI</div>')
+            ui.html(f'<div class="card-title" style="color:{C["PURPLE2"]}">🎬 FRANCHİSE VERİTABANI API ANAHTARLARI</div>')
             ui.html(f'<div style="font-size:11px;color:{C["MUTED"]};margin-bottom:14px">'
                     f'Belirli evrenler için özel karakter/büyü/lokasyon veritabanları. '
                     f'PotterDB ve SWAPI ücretsiz — auth gerektirmez. '
@@ -144,12 +144,12 @@ def build_datasources():
             ):
                 ui.html(
                     f'<div style="flex:1">'
-                    f'<div style="font-size:12px;font-weight:700;color:#f9c74f">⚗️ PotterDB (Harry Potter)</div>'
+                    f'<div style="font-size:12px;font-weight:700;color:{C["YELLOW"]}">⚗️ PotterDB (Harry Potter)</div>'
                     f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:2px">'
                     f'api.potterdb.com — Karakterler + Büyüler + İksirler · Ücretsiz, auth yok</div>'
                     f'</div>'
                     f'<span style="padding:4px 12px;border-radius:99px;font-size:10px;font-weight:700;'
-                    f'background:rgba(34,197,94,0.15);border:1px solid rgba(34,197,94,0.4);color:#4ade80">'
+                    f'background:color-mix(in srgb,{C["GREEN"]} 15%,transparent);border:1px solid color-mix(in srgb,{C["GREEN"]} 40%,transparent);color:{C["GREEN"]}">'
                     f'✔ Auth Gerekmez</span>'
                 )
 
@@ -161,17 +161,17 @@ def build_datasources():
             ):
                 ui.html(
                     f'<div style="flex:1">'
-                    f'<div style="font-size:12px;font-weight:700;color:#60a5fa">⭐ SWAPI (Star Wars)</div>'
+                    f'<div style="font-size:12px;font-weight:700;color:{C["CYAN"]}">⭐ SWAPI (Star Wars)</div>'
                     f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:2px">'
                     f'swapi.info / swapi.tech — Karakterler + Gezegenler + Gemiler · Ücretsiz, auth yok</div>'
                     f'</div>'
                     f'<span style="padding:4px 12px;border-radius:99px;font-size:10px;font-weight:700;'
-                    f'background:rgba(34,197,94,0.15);border:1px solid rgba(34,197,94,0.4);color:#4ade80">'
+                    f'background:color-mix(in srgb,{C["GREEN"]} 15%,transparent);border:1px solid color-mix(in srgb,{C["GREEN"]} 40%,transparent);color:{C["GREEN"]}">'
                     f'✔ Auth Gerekmez</span>'
                 )
 
             # ─ The One API (LotR) ────────────────────────────────────────────
-            ui.html(f'<div style="font-size:11px;font-weight:700;color:#a78bfa;margin:12px 0 6px">💍 The One API (Lord of the Rings / Hobbit)</div>')
+            ui.html(f'<div style="font-size:11px;font-weight:700;color:{C["PURPLE2"]};margin:12px 0 6px">💍 The One API (Lord of the Rings / Hobbit)</div>')
             ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-bottom:8px">'
                     f'the-one-api.dev üzerinden ücretsiz kayıt ile alınır. '
                     f'Tüm LotR/Hobbit karakterleri + alıntılar · Yoksa sadece TVmaze kullanılır.</div>')
@@ -181,8 +181,8 @@ def build_datasources():
                     placeholder="Bearer token (the-one-api.dev)...",
                     password=True
                 ).style(
-                    f"flex:1;background:{C['BG']};border:1px solid {C['BORDER']};"
-                    f"border-radius:9px;padding:8px 12px;color:#a78bfa;"
+                    f"flex:1;min-width:180px;background:{C['BG']};border:1px solid {C['BORDER']};"
+                    f"border-radius:9px;padding:8px 12px;color:{C['PURPLE2']};"
                     f"font-family:Consolas,monospace;font-size:11px"
                 )
                 def save_lotr():
@@ -208,7 +208,7 @@ def build_datasources():
                 )
 
             # ─ Marvel API ───────────────────────────────────────────────────
-            ui.html(f'<div style="font-size:11px;font-weight:700;color:#f87171;margin-bottom:6px">🦸 Marvel API (MCU)</div>')
+            ui.html(f'<div style="font-size:11px;font-weight:700;color:{C["RED"]};margin-bottom:6px">🦸 Marvel API (MCU)</div>')
             ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-bottom:8px">'
                     f'developer.marvel.com üzerinden ücretsiz alınır (public key yeterli). '
                     f'Tüm Marvel karakterleri + seriler · İsteğe bağlı.</div>')
@@ -217,8 +217,8 @@ def build_datasources():
                     value=cfg.get("marvel_api_key", ""),
                     placeholder="Marvel Public API Key (developer.marvel.com)...",
                 ).style(
-                    f"flex:1;background:{C['BG']};border:1px solid {C['BORDER']};"
-                    f"border-radius:9px;padding:8px 12px;color:#f87171;"
+                    f"flex:1;min-width:180px;background:{C['BG']};border:1px solid {C['BORDER']};"
+                    f"border-radius:9px;padding:8px 12px;color:{C['RED']};"
                     f"font-family:Consolas,monospace;font-size:11px"
                 )
                 def save_marvel():
@@ -258,7 +258,7 @@ def build_datasources():
                 # P31 tür-to-Wikidata ID özeti
                 for label, qid, color in [
                     ("📺 Dizi",     "Q5398426",  C["CYAN"]),
-                    ("🎬 Film",     "Q11424",    C["PURPLE"]),
+                    ("🎬 Film",     "Q11424",    C["PURPLE2"]),
                     ("🈴 Anime",    "Q63952888", C["GREEN"]),
                     ("🎌 Anime Film","Q20650540", C["YELLOW"]),
                 ]:
@@ -298,7 +298,7 @@ def build_datasources():
                             f'<div style="font-size:10px;color:{C["GREEN"]}">'
                             f'✅ {len(files)} kayıt: {found} bulundu, '
                             f'{not_found} not-found | '
-                            f'Cache: {_cd}</div>'
+                            f'Cache: {html.escape(str(_cd))}</div>'
                         )
                     else:
                         _wd_cache_status.set_content(
@@ -306,7 +306,7 @@ def build_datasources():
                         )
                 except Exception as _e:
                     _wd_cache_status.set_content(
-                        f'<div style="font-size:10px;color:{C["YELLOW"]}">⚠ {_e}</div>'
+                        f'<div style="font-size:10px;color:{C["YELLOW"]}">⚠ Durum okunamadı (ayrıntılar gizli).</div>'
                     )
 
             async def clear_notfound_cache():
@@ -358,13 +358,13 @@ def build_datasources():
             ui.html(f'<div class="card-title">🔗 API SAĞLAYICI BAĞLANTILARI</div>')
 
             # OpenRouter
-            ui.html(f'<div style="font-size:11px;font-weight:700;color:{C["PURPLE"]};margin-top:8px;margin-bottom:6px">🌐 OpenRouter API</div>')
+            ui.html(f'<div style="font-size:11px;font-weight:700;color:{C["PURPLE2"]};margin-top:8px;margin-bottom:6px">🌐 OpenRouter API</div>')
             with ui.element("div").style("display:flex;gap:10px;margin-bottom:12px"):
                 or_url_inp = ui.input(
                     value=cfg.get("api_url", "https://openrouter.ai/api/v1/chat/completions"),
                     placeholder="OpenRouter API URL..."
                 ).style(
-                    f"flex:1;background:{C['BG']};border:1px solid {C['BORDER']};"
+                    f"flex:1;min-width:180px;background:{C['BG']};border:1px solid {C['BORDER']};"
                     f"border-radius:9px;padding:8px 12px;color:{C['TEXT']};"
                     f"font-family:Consolas,monospace;font-size:11px"
                 )
@@ -381,7 +381,7 @@ def build_datasources():
                     value=cfg.get("antigravity_url", "http://localhost:8045/v1/chat/completions"),
                     placeholder="Antigravity URL..."
                 ).style(
-                    f"flex:1;background:{C['BG']};border:1px solid {C['BORDER']};"
+                    f"flex:1;min-width:180px;background:{C['BG']};border:1px solid {C['BORDER']};"
                     f"border-radius:9px;padding:8px 12px;color:{C['CYAN']};"
                     f"font-family:Consolas,monospace;font-size:11px"
                 )
@@ -390,7 +390,7 @@ def build_datasources():
                     placeholder="AG API key...",
                     password=True
                 ).style(
-                    f"flex:1;background:{C['BG']};border:1px solid {C['BORDER']};"
+                    f"flex:1;min-width:180px;background:{C['BG']};border:1px solid {C['BORDER']};"
                     f"border-radius:9px;padding:8px 12px;color:{C['CYAN']};"
                     f"font-family:Consolas,monospace;font-size:11px"
                 )

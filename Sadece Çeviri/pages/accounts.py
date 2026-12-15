@@ -232,11 +232,11 @@ def build_accounts():
         ui.timer(0.1, _prompt, once=True)
 
     # Show device fingerprints modal
-    with ui.dialog() as _fingerprint_dialog, ui.card().style("width:550px; background:#0d1117; color:#c9d1d9; border:1px solid #30363d"):
-        _fp_title = ui.html("").style("font-size:16px; font-weight:bold; border-bottom:1px solid #30363d; padding-bottom:8px; width:100%")
+    with ui.dialog() as _fingerprint_dialog, ui.card().style("width:min(550px,95vw); background:var(--bg); color:var(--text); border:1px solid var(--border)"):
+        _fp_title = ui.html("").style("font-size:16px; font-weight:bold; border-bottom:1px solid var(--border); padding-bottom:8px; width:100%")
         _fp_content = ui.html("").style("width:100%; display:flex; flex-direction:column; gap:12px")
         with ui.row().style("justify-content: flex-end; width:100%"):
-            ui.button("Kapat", on_click=_fingerprint_dialog.close).props("flat").style("color:#58a6ff")
+            ui.button("Kapat", on_click=_fingerprint_dialog.close).props("flat").style("color:var(--cyan)")
 
     def _show_fingerprint(account_id):
         key, port = _get_api_info()
@@ -265,9 +265,9 @@ def build_accounts():
                     if not isinstance(p, dict):
                         continue
                     _html_out.append(f"""
-                    <div style="background:#161b22; padding:10px; border-radius:6px; border:1px solid #30363d; margin-bottom:8px">
-                      <div style="font-size:12px; font-weight:bold; color:#58a6ff">Profil #{idx+1}: {_account_html(p.get('name', 'Bilinmeyen Cihaz'))}</div>
-                      <div style="font-size:11px; font-family:Consolas,monospace; color:#8b949e; margin-top:4px">
+                    <div style="background:var(--panel); padding:10px; border-radius:6px; border:1px solid var(--border); margin-bottom:8px">
+                      <div style="font-size:12px; font-weight:bold; color:var(--cyan)">Profil #{idx+1}: {_account_html(p.get('name', 'Bilinmeyen Cihaz'))}</div>
+                      <div style="font-size:11px; font-family:Consolas,monospace; color:var(--muted); margin-top:4px">
                         <b>Platform:</b> {_account_html(p.get('platform', '-'))}<br>
                         <b>User Agent:</b> {_account_html(p.get('user_agent', '-'))}<br>
                         <b>Cihaz ID:</b> {_account_html(p.get('device_id', '-'))}
@@ -275,7 +275,7 @@ def build_accounts():
                     </div>
                     """)
             else:
-                _html_out.append('<div style="color:#8b949e; font-size:12px; padding:10px">Tanımlı parmak izi profili bulunamadı.</div>')
+                _html_out.append('<div style="color:var(--muted); font-size:12px; padding:10px">Tanımlı parmak izi profili bulunamadı.</div>')
             
             _fp_content.set_content("".join(_html_out))
             _fingerprint_dialog.open()
@@ -283,11 +283,11 @@ def build_accounts():
             _account_failure("Profil bilgisi alınamadı", _e)
 
     # Show account details modal dialog
-    with ui.dialog() as _details_dialog, ui.card().style("width:550px; background:#0d1117; color:#c9d1d9; border:1px solid #30363d"):
-        _det_title = ui.html("").style("font-size:16px; font-weight:bold; border-bottom:1px solid #30363d; padding-bottom:8px; width:100%")
+    with ui.dialog() as _details_dialog, ui.card().style("width:min(550px,95vw); background:var(--bg); color:var(--text); border:1px solid var(--border)"):
+        _det_title = ui.html("").style("font-size:16px; font-weight:bold; border-bottom:1px solid var(--border); padding-bottom:8px; width:100%")
         _det_content = ui.html("").style("width:100%; display:flex; flex-direction:column; gap:12px")
         with ui.row().style("justify-content: flex-end; width:100%"):
-            ui.button("Kapat", on_click=_details_dialog.close).props("flat").style("color:#58a6ff")
+            ui.button("Kapat", on_click=_details_dialog.close).props("flat").style("color:var(--cyan)")
 
     def _show_details(account_id):
         _target = None
@@ -309,7 +309,7 @@ def build_accounts():
                 <div style="margin-bottom:8px"><b>Etiket:</b> {_account_html(_target.get('label') or '-')}</div>
                 <div style="margin-bottom:8px"><b>Rol / Tier:</b> {tier}</div>
                 <div style="margin-bottom:8px"><b>Proxy Durumu:</b> {"Aktif" if _target.get('proxy_enabled', True) else "Devre Dışı"}</div>
-                <div style="margin-top:12px;color:#8b949e">
+                <div style="margin-top:12px;color:var(--muted)">
                     Ham hesap JSON'u ve oturum bilgileri bu panelde gösterilmez.
                 </div>
             </div>
@@ -317,10 +317,10 @@ def build_accounts():
         _details_dialog.open()
 
     # Add account modal dialog
-    with ui.dialog() as _add_dialog, ui.card().style("width:450px; background:#0d1117; color:#c9d1d9; border:1px solid #30363d"):
-        ui.html('<div style="font-size:16px; font-weight:bold; border-bottom:1px solid #30363d; padding-bottom:8px">Yeni Hesap Ekle</div>')
-        _email_inp = ui.input(placeholder="E-posta").style("width:100%; margin-top:12px; background:#161b22; color:#fff")
-        _token_inp = ui.input(placeholder="Access Token / Refresh Token (Opsiyonel)").style("width:100%; margin-top:8px; background:#161b22; color:#fff")
+    with ui.dialog() as _add_dialog, ui.card().style("width:min(450px,95vw); background:var(--bg); color:var(--text); border:1px solid var(--border)"):
+        ui.html('<div class="card-title" style="font-size:16px; font-weight:bold; border-bottom:1px solid var(--border); padding-bottom:8px">Yeni Hesap Ekle</div>')
+        _email_inp = ui.input(placeholder="E-posta").style("width:100%; margin-top:12px; background:var(--panel); color:var(--text)")
+        _token_inp = ui.input(placeholder="Access Token / Refresh Token (Opsiyonel)", password=True).style("width:100%; margin-top:8px; background:var(--panel); color:var(--text)")
         
         def _submit_new_account():
             email = _email_inp.value.strip()
@@ -348,8 +348,8 @@ def build_accounts():
                 _account_failure("Hesap eklenemedi", _e)
 
         with ui.row().style("justify-content: flex-end; width:100%; margin-top:16px"):
-            ui.button("İptal", on_click=_add_dialog.close).props("flat").style("color:#8b949e")
-            ui.button("Ekle", on_click=_submit_new_account).style("background:#005cc5; color:#fff")
+            ui.button("İptal", on_click=_add_dialog.close).props("flat").style("color:var(--muted)")
+            ui.button("Ekle", on_click=_submit_new_account).style("background:var(--accent1); color:var(--text)")
 
     # Bulk refresh quotas
     def _refresh_all_quotas():
@@ -437,12 +437,12 @@ def build_accounts():
                 placeholder="Hesaplarda ara...",
                 value=_state["search"],
                 on_change=_on_search_change
-            ).props("debounce=300").style("flex:1; min-width:200px; background:#161b22; color:#fff; border:1px solid #30363d; border-radius:6px; padding:4px 12px; font-size:12px")
+            ).props("debounce=300").style("flex:1; min-width:200px; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 12px; font-size:12px")
 
             # Quick time filter placeholders
             with ui.row().style("gap:4px"):
-                ui.button("5H", color="primary").props("flat dense").style("font-size:11px; background:#21262d; border:1px solid #30363d; color:#c9d1d9")
-                ui.button("Weekly").props("flat dense").style("font-size:11px; color:#8b949e")
+                ui.button("5H", color="primary").props("flat dense").style("font-size:11px; background:var(--card); border:1px solid var(--border); color:var(--text)")
+                ui.button("Weekly").props("flat dense").style("font-size:11px; color:var(--muted)")
 
             # Tier selectors
             with ui.row().style("gap:6px; margin:0 8px"):
@@ -453,30 +453,30 @@ def build_accounts():
 
                 for name, count in [("Tümü", _c_all), ("PRO", _c_pro), ("ULTRA", _c_ult), ("ÜCRETSİZ", _c_fre)]:
                     _active = (_state["filter"] == name)
-                    _bg = "background:#005cc5; color:#fff; border-color:#0366d6" if _active else "background:#21262d; color:#c9d1d9; border-color:#30363d"
+                    _bg = "background:var(--accent1); color:var(--text); border-color:var(--accent2)" if _active else "background:var(--card); color:var(--text); border-color:var(--border)"
                     def _set_filt(n=name):
                         _state["filter"] = n
                         _state["page"] = 1
                         _body.refresh()
-                    ui.button(f"{name} {count}", on_click=lambda _n=name: _set_filt(_n)).props("flat dense").style(f"font-size:11px; border:1px solid #30363d; border-radius:6px; {_bg}")
+                    ui.button(f"{name} {count}", on_click=lambda _n=name: _set_filt(_n)).props("flat dense").style(f"font-size:11px; border:1px solid var(--border); border-radius:6px; {_bg}")
 
             # Global actions
-            ui.button("+", on_click=_add_dialog.open).props("flat dense").style("font-size:14px; background:#21262d; color:#58a6ff; border:1px solid #30363d; border-radius:6px; padding:4px 12px")
-            ui.button("🔄", on_click=_trigger_fetch_accounts).props("flat dense").style("font-size:14px; background:#21262d; color:#fff; border:1px solid #30363d; border-radius:6px; padding:4px 12px")
-            ui.button("⚡", on_click=_refresh_all_quotas).props("flat dense").style("font-size:14px; background:#f97316; color:#fff; border:1px solid #f97316; border-radius:6px; padding:4px 12px")
-            ui.button("📂", on_click=_sync_from_db).props("flat dense").style("font-size:14px; background:#21262d; color:#fff; border:1px solid #30363d; border-radius:6px; padding:4px 12px")
+            ui.button("+", on_click=_add_dialog.open).props('flat dense title="Hesap Ekle"').style("font-size:14px; background:var(--card); color:var(--cyan); border:1px solid var(--border); border-radius:6px; padding:4px 12px")
+            ui.button("🔄", on_click=_trigger_fetch_accounts).props('flat dense title="Hesapları Yenile"').style("font-size:14px; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 12px")
+            ui.button("⚡", on_click=_refresh_all_quotas).props('flat dense title="Tüm Kotaları Yenile"').style("font-size:14px; background:var(--yellow); color:var(--text); border:1px solid var(--yellow); border-radius:6px; padding:4px 12px")
+            ui.button("📂", on_click=_sync_from_db).props('flat dense title="Veritabanından Senkronize Et"').style("font-size:14px; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 12px")
 
         # Table container
-        with ui.element("div").style("margin:0 28px 28px; background:#0d1117; border:1px solid #30363d; border-radius:8px; overflow:hidden"):
+        with ui.element("div").style("margin:0 28px 28px; background:var(--bg); border:1px solid var(--border); border-radius:8px; overflow-x:auto"):
             ui.html("""
-            <table style="width:100%; border-collapse:collapse; color:#c9d1d9; text-align:left">
+            <table style="width:100%;min-width:760px; border-collapse:collapse; color:var(--text); text-align:left">
               <thead>
-                <tr style="border-bottom:1px solid #30363d; background:#161b22">
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:#8b949e; width:45px">::</th>
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:#8b949e; width:220px">E-POSTA</th>
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:#8b949e">MODEL KOTASI (KALAN SÜRE / DOLULUK)</th>
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:#8b949e; width:130px">SON KULLANIM</th>
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:#8b949e; text-align:right; width:220px">İŞLEMLER</th>
+                <tr style="border-bottom:1px solid var(--border); background:var(--panel)">
+                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted); width:45px">::</th>
+                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted); width:220px">E-POSTA</th>
+                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted)">MODEL KOTASI (KALAN SÜRE / DOLULUK)</th>
+                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted); width:130px">SON KULLANIM</th>
+                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted); text-align:right; width:220px">İŞLEMLER</th>
                 </tr>
               </thead>
               <tbody id="ag-accounts-tbody">
@@ -497,18 +497,18 @@ def build_accounts():
                 _is_forbidden = _quota.get("is_forbidden", False)
                 
                 _is_current = (_aid == _current_active_id)
-                _current_badge = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:#005cc5; color:#fff; font-weight:bold; margin-right:4px">MEVCUT</span>' if _is_current else ""
+                _current_badge = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:var(--accent1); color:var(--text); font-weight:bold; margin-right:4px">MEVCUT</span>' if _is_current else ""
                 
                 if _role_value == "ULTRA":
-                    _role_class = "background:linear-gradient(to right, #7c3aed, #db2777); color:#fff; font-weight:bold"
+                    _role_class = "background:linear-gradient(to right, var(--purple2), var(--pink)); color:var(--text); font-weight:bold"
                 elif _role_value == "PRO":
-                    _role_class = "background:linear-gradient(to right, #2563eb, #4f46e5); color:#fff; font-weight:bold"
+                    _role_class = "background:linear-gradient(to right, var(--cyan), var(--purple2)); color:var(--text); font-weight:bold"
                 else:
-                    _role_class = "background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:#8b949e"
+                    _role_class = "background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:var(--muted)"
                 
-                _proxy_badge = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:rgba(249,115,22,0.15); border:1px solid rgba(249,115,22,0.4); color:#f97316">Proxy Devre Dışı</span>' if _is_proxy_off else ""
-                _forbidden_badge = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:#f87171">Yasaklı</span>' if _is_forbidden else ""
-                _label_badge = f'<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:rgba(88,166,255,0.1); border:1px solid rgba(88,166,255,0.25); color:#58a6ff">{_label_html}</span>' if _label else ""
+                _proxy_badge = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:color-mix(in srgb,var(--yellow) 15%,transparent); border:1px solid color-mix(in srgb,var(--yellow) 40%,transparent); color:var(--yellow)">Proxy Devre Dışı</span>' if _is_proxy_off else ""
+                _forbidden_badge = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:color-mix(in srgb,var(--red) 15%,transparent); border:1px solid color-mix(in srgb,var(--red) 40%,transparent); color:var(--red)">Yasaklı</span>' if _is_forbidden else ""
+                _label_badge = f'<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:color-mix(in srgb,var(--cyan) 10%,transparent); border:1px solid color-mix(in srgb,var(--cyan) 25%,transparent); color:var(--cyan)">{_label_html}</span>' if _label else ""
 
                 _models_list = _quota.get("models", [])
                 if not isinstance(_models_list, list):
@@ -519,22 +519,22 @@ def build_accounts():
                         continue
                     m_name = _account_html(m_obj.get("model_name", "Model"), 100)
                     _pct = _quota_percentage(m_obj.get("percentage", 100))
-                    _color = "#ea3838" if _pct < 30 else ("#f97316" if _pct < 70 else "#00b074")
+                    _color = "var(--red)" if _pct < 30 else ("var(--yellow)" if _pct < 70 else "var(--green)")
                     _time_left = str(m_obj.get("time_left") or m_obj.get("reset_time") or "N/A")
                     if "T" in _time_left:
                         _time_left = _time_left.split("T", 1)[1][:5]
                     _time_left = _account_html(_time_left, 64)
                     
                     _quota_html_list.append(f"""
-                    <div style="position:relative; display:flex; align-items:center; justify-content:space-between; gap:10px; width:48%; background:rgba(255,255,255,0.03); padding:4px 8px; border-radius:6px; border:1px solid #30363d; overflow:hidden; margin-bottom:4px">
+                    <div style="position:relative; display:flex; align-items:center; justify-content:space-between; gap:10px; width:48%; background:rgba(255,255,255,0.03); padding:4px 8px; border-radius:6px; border:1px solid var(--border); overflow:hidden; margin-bottom:4px">
                       <div style="position:absolute; inset:0; right:auto; width:{_pct}%; background:{_color}; opacity:0.1; z-index:0"></div>
-                      <span style="font-size:10px; color:#8b949e; font-family:Consolas,monospace; z-index:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:80px">🤖 {m_name}</span>
-                      <span style="font-size:10px; color:#8b949e; z-index:1">🕒 {_time_left}</span>
+                      <span style="font-size:10px; color:var(--muted); font-family:Consolas,monospace; z-index:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:80px">🤖 {m_name}</span>
+                      <span style="font-size:10px; color:var(--muted); z-index:1">🕒 {_time_left}</span>
                       <span style="font-size:10px; font-weight:bold; color:{_color}; z-index:1">{_pct}%</span>
                     </div>
                     """)
                 
-                _quota_section = f'<div style="display:flex; flex-wrap:wrap; gap:4px; width:100%">' + "".join(_quota_html_list) + '</div>' if _quota_html_list else '<span style="color:#484f58; font-size:11px">Kota limiti tanımlı değil</span>'
+                _quota_section = f'<div style="display:flex; flex-wrap:wrap; gap:4px; width:100%">' + "".join(_quota_html_list) + '</div>' if _quota_html_list else '<span style="color:var(--muted); font-size:11px">Kota limiti tanımlı değil</span>'
                 
                 _last_used_val = _a.get("last_used") or 0
                 _last_used_str = "-"
@@ -545,10 +545,10 @@ def build_accounts():
                     pass
                 
                 _rows.append(f"""
-                <tr style="border-bottom:1px solid #21262d; transition:background 0.15s" onmouseover="this.style.background='#161b22'" onmouseout="this.style.background='transparent'">
-                  <td style="padding:12px; vertical-align:middle; color:#484f58; font-size:14px; cursor:grab">⠿</td>
+                <tr style="border-bottom:1px solid var(--card); transition:background 0.15s" onmouseover="this.style.background='var(--panel)'" onmouseout="this.style.background='transparent'">
+                  <td style="padding:12px; vertical-align:middle; color:var(--muted); font-size:14px; cursor:grab">⠿</td>
                   <td style="padding:12px; vertical-align:middle">
-                    <div style="font-weight:bold; font-size:13px; color:#c9d1d9">{_em_html}</div>
+                    <div style="font-weight:bold; font-size:13px; color:var(--text)">{_em_html}</div>
                     <div style="display:flex; align-items:center; margin-top:4px; gap:4px; flex-wrap:wrap">
                       {_current_badge}
                       <span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; {_role_class}">{_role}</span>
@@ -558,16 +558,16 @@ def build_accounts():
                     </div>
                   </td>
                   <td style="padding:12px; vertical-align:middle">{_quota_section}</td>
-                  <td style="padding:12px; vertical-align:middle; font-size:11px; color:#8b949e; font-family:Consolas,monospace">{_last_used_str}</td>
+                  <td style="padding:12px; vertical-align:middle; font-size:11px; color:var(--muted); font-family:Consolas,monospace">{_last_used_str}</td>
                   <td style="padding:12px; vertical-align:middle; text-align:right">
                     <div style="display:inline-flex; gap:4px">
-                      <button onclick="window.location.href='#'; ui_account_details({_aid_js})" style="background:#21262d; border:1px solid #30363d; border-radius:6px; color:#8b949e; padding:4px 8px; font-size:11px; cursor:pointer" title="Detaylar">ℹ️</button>
-                      <button onclick="window.location.href='#'; ui_account_fingerprint({_aid_js})" style="background:#21262d; border:1px solid #30363d; border-radius:6px; color:#a855f7; padding:4px 8px; font-size:11px; cursor:pointer" title="Cihaz Parmak İzi">👣</button>
-                      <button onclick="window.location.href='#'; ui_account_label({_aid_js})" style="background:#21262d; border:1px solid #30363d; border-radius:6px; color:#eab308; padding:4px 8px; font-size:11px; cursor:pointer" title="Etiket Düzenle">🏷️</button>
-                      <button onclick="window.location.href='#'; ui_account_switch({_aid_js})" style="background:#21262d; border:1px solid #30363d; border-radius:6px; color:#58a6ff; padding:4px 8px; font-size:11px; cursor:pointer" title="Aktif Hesap Yap">⇄ Swap</button>
-                      <button onclick="window.location.href='#'; ui_account_proxy_toggle({_aid_js})" style="background:#21262d; border:1px solid #30363d; border-radius:6px; color:#fb923c; padding:4px 8px; font-size:11px; cursor:pointer" title="Proxy Aç/Kapat">🔌 Toggle</button>
-                      <button onclick="window.location.href='#'; ui_account_quota_refresh({_aid_js})" style="background:#21262d; border:1px solid #30363d; border-radius:6px; color:#4ade80; padding:4px 8px; font-size:11px; cursor:pointer" title="Kotayı Yenile">🔄</button>
-                      <button onclick="window.location.href='#'; ui_account_delete({_aid_js})" style="background:rgba(233,76,76,0.15); border:1px solid rgba(233,76,76,0.3); border-radius:6px; color:#ea3838; padding:4px 8px; font-size:11px; cursor:pointer" title="Hesabı Sil">🗑️</button>
+                      <button onclick="window.location.href='#'; ui_account_details({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--muted); padding:4px 8px; font-size:11px; cursor:pointer" title="Detaylar">ℹ️</button>
+                      <button onclick="window.location.href='#'; ui_account_fingerprint({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--purple2); padding:4px 8px; font-size:11px; cursor:pointer" title="Cihaz Parmak İzi">👣</button>
+                      <button onclick="window.location.href='#'; ui_account_label({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--yellow); padding:4px 8px; font-size:11px; cursor:pointer" title="Etiket Düzenle">🏷️</button>
+                      <button onclick="window.location.href='#'; ui_account_switch({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--cyan); padding:4px 8px; font-size:11px; cursor:pointer" title="Aktif Hesap Yap">⇄ Swap</button>
+                      <button onclick="window.location.href='#'; ui_account_proxy_toggle({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--yellow); padding:4px 8px; font-size:11px; cursor:pointer" title="Proxy Aç/Kapat">🔌 Toggle</button>
+                      <button onclick="window.location.href='#'; ui_account_quota_refresh({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--green); padding:4px 8px; font-size:11px; cursor:pointer" title="Kotayı Yenile">🔄</button>
+                      <button onclick="window.location.href='#'; ui_account_delete({_aid_js})" style="background:color-mix(in srgb,var(--red) 15%,transparent); border:1px solid color-mix(in srgb,var(--red) 30%,transparent); border-radius:6px; color:var(--red); padding:4px 8px; font-size:11px; cursor:pointer" title="Hesabı Sil">🗑️</button>
                     </div>
                   </td>
                 </tr>
@@ -575,15 +575,15 @@ def build_accounts():
 
             if _state.get("loading"):
                 _tbody_content = (
-                    '<tr><td colspan="5" style="padding:40px; text-align:center; color:#58a6ff; font-size:13px">'
-                    '<div style="display:inline-block; width:14px; height:14px; border:2px solid #58a6ff; '
+                    '<tr><td colspan="5" style="padding:40px; text-align:center; color:var(--cyan); font-size:13px">'
+                    '<div style="display:inline-block; width:14px; height:14px; border:2px solid var(--cyan); '
                     'border-top-color:transparent; border-radius:50%; animation:spin-loader 0.8s linear infinite; '
                     'margin-right:8px; vertical-align:middle"></div>'
                     '<style>@keyframes spin-loader { to { transform: rotate(360deg); } }</style>'
                     'Hesaplar yükleniyor...</td></tr>'
                 )
             else:
-                _tbody_content = "".join(_rows) if _rows else '<tr><td colspan="5" style="padding:40px; text-align:center; color:#8b949e; font-size:13px">Kayıtlı proxy hesabı bulunamadı.</td></tr>'
+                _tbody_content = "".join(_rows) if _rows else '<tr><td colspan="5" style="padding:40px; text-align:center; color:var(--muted); font-size:13px">Kayıtlı proxy hesabı bulunamadı.</td></tr>'
             ui.html(_tbody_content + "</tbody></table>")
 
             # Native hidden input to store selected account id/args securely
@@ -694,7 +694,7 @@ def build_accounts():
             ui.button("Delete", on_click=_on_delete_click).style("display:none").props('id="ag_btn_delete"')
 
         # Pagination Footer (Fully Functional)
-        with ui.element("div").style("display:flex; justify-content:space-between; align-items:center; padding: 12px 28px; font-size:12px; color:#8b949e"):
+        with ui.element("div").style("display:flex; justify-content:space-between; align-items:center; padding: 12px 28px; font-size:12px; color:var(--muted)"):
             ui.html(f"<div>{_total_filtered} kayıttan {_start_idx + 1} - {min(_end_idx, _total_filtered)} arası gösteriliyor</div>")
             
             with ui.row().style("align-items:center; gap:8px"):
@@ -703,7 +703,7 @@ def build_accounts():
                     _state["per_page"] = int(e.value)
                     _state["page"] = 1
                     _body.refresh()
-                ui.select({5: "5 öğe", 10: "10 öğe", 20: "20 öğe", 50: "50 öğe", 100: "100 öğe"}, value=_state["per_page"], on_change=_change_per_page).style("background:#161b22; color:#fff; border:1px solid #30363d; border-radius:4px; font-size:11px; padding:2px 6px")
+                ui.select({5: "5 öğe", 10: "10 öğe", 20: "20 öğe", 50: "50 öğe", 100: "100 öğe"}, value=_state["per_page"], on_change=_change_per_page).style("background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:4px; font-size:11px; padding:2px 6px")
             
             with ui.row().style("gap:4px; align-items:center"):
                 def _prev_page():
@@ -718,9 +718,9 @@ def build_accounts():
                 _prev_dis = "opacity:0.4; cursor:not-allowed;" if _state["page"] <= 1 else "cursor:pointer;"
                 _next_dis = "opacity:0.4; cursor:not-allowed;" if _state["page"] >= _total_pages else "cursor:pointer;"
                 
-                ui.button("<", on_click=_prev_page).props("flat dense").style(f"background:#21262d; border:1px solid #30363d; color:#c9d1d9; font-size:10px; {_prev_dis}")
-                ui.html(f'<span style="padding:4px 8px; background:#005cc5; border-radius:4px; color:#fff; font-size:11px; font-weight:bold; font-family:monospace">{_state["page"]} / {_total_pages}</span>')
-                ui.button(">", on_click=_next_page).props("flat dense").style(f"background:#21262d; border:1px solid #30363d; color:#c9d1d9; font-size:10px; {_next_dis}")
+                ui.button("<", on_click=_prev_page).props("flat dense").style(f"background:var(--card); border:1px solid var(--border); color:var(--text); font-size:10px; {_prev_dis}")
+                ui.html(f'<span style="padding:4px 8px; background:var(--accent1); border-radius:4px; color:var(--text); font-size:11px; font-weight:bold; font-family:monospace">{_state["page"]} / {_total_pages}</span>')
+                ui.button(">", on_click=_next_page).props("flat dense").style(f"background:var(--card); border:1px solid var(--border); color:var(--text); font-size:10px; {_next_dis}")
 
     # ── Sayfa başlığı ──
     with ui.element("div").classes("page-header"):
