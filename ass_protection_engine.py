@@ -1334,6 +1334,7 @@ def _parse_markup(text: str, start: int) -> Optional[_Markup]:
         return None
     attrs = {}
     quote = ""
+    _had_attr = False
     while cursor < len(text):
         char = text[cursor]
         if quote:
@@ -1356,6 +1357,7 @@ def _parse_markup(text: str, start: int) -> Optional[_Markup]:
             continue
         attr = _MARKUP_ATTR_RE.match(text, cursor)
         if attr is not None:
+            _had_attr = True
             attrs[attr.group(1).lower()] = (
                 attr.group(2) if attr.group(2) is not None else
                 attr.group(3) if attr.group(3) is not None else attr.group(4))
@@ -1363,10 +1365,22 @@ def _parse_markup(text: str, start: int) -> Optional[_Markup]:
             continue
         bare = _MARKUP_BARE_ATTR_RE.match(text, cursor)
         if bare is not None:
+            _had_attr = True
             attrs.setdefault(bare.group(1).lower(), None)
             cursor = bare.end()
             continue
-        # A stray character: keep the tag opaque.
+        # A stray character in the attribute area.  Two legitimate shapes live
+        # here: digit-leading attrs (``<creole 101>``, ``<ostanuvaat 4 kilometri
+        # …>``) and free-form punctuation inside a free-form attr already
+        # recognised above (``<ne gledam nisto, …>``).  In both cases the tag
+        # name was validated as markup, so treat the opaque content as part of
+        # the raw attribute and let the closing ``>`` branch end the tag.
+        # A timing/version-like pattern with no valid attribute yet
+        # (``<D.D.D>``, ``<i:00:00:01.00>``) is rejected so the stray-markup
+        # guards below keep it as literal dialogue.
+        if char.isdigit() or _had_attr:
+            cursor += 1
+            continue
         return None
     return None
 
@@ -2983,6 +2997,24 @@ def estimate_overflow(translated: str, source: str, *, factor: float = 1.8) -> b
     return translated_length > max(24, int(source_length * factor))
 
 
+# Newly-catalogued header keys (+38 from the 526K ASS/SSA delta): lines whose
+# key matches one of these prefixes are document metadata, not cue payloads.
+# The broken/typo variants (``tyle:``, ``ormat:``, ``egisub Video Position:``,
+# ``Scroll Positin:``) are listed by the catalogue as known, so they are
+# recognised here as well.
+_HEADER_LINE_PREFIXES = (
+    "website:", "sina weibo:", "翻譯:", "topdate details:", "logo:", "style:",
+    "translation updated by:", "timing updated by:", "tyle:",
+    "// 欢迎访问光荣字幕组 http:", "original edit:", "ormat:", "template:",
+    "scaleborderandshadows:", "sub by：", "original sub:",
+    "egisub video position:", "scroll positin:", "original quality checking:",
+    "校對:", "校对:", "時間軸:", "时间轴:", "後期:", "后期:", "note:",
+    "script cn - updated by:", "staff:", "fansub:", "壓制:",
+    "qnsub:", "ocr & fix:", "简体字幕修改:", "字幕ocr者:", "原字幕提供者:",
+    "translation:", "proofing:", "fps:",
+)
+
+
 def is_metadata_line(line: str) -> bool:
     """True for document-level lines that must never reach the cue engine."""
     stripped = line.strip()
@@ -3001,6 +3033,9 @@ def is_metadata_line(line: str) -> bool:
         }
     if lowered.startswith("format:"):
         return True
+    for prefix in _HEADER_LINE_PREFIXES:
+        if lowered.startswith(prefix):
+            return True
     return False
 
 
