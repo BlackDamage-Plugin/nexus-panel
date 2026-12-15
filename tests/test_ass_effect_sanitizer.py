@@ -16,6 +16,11 @@ _SPEC.loader.exec_module(_SANITIZER)
 AssEventInput = _SANITIZER.AssEventInput
 COLLAPSE_TO_CLEAN = _SANITIZER.COLLAPSE_TO_CLEAN
 DROPPED_OVERLAP_VECTOR = _SANITIZER.DROPPED_OVERLAP_VECTOR
+DROPPED_STANDALONE_VECTOR = _SANITIZER.DROPPED_STANDALONE_VECTOR
+PER_CHAR_REASSEMBLED = _SANITIZER.PER_CHAR_REASSEMBLED
+SAFE_KEEP_WHITELIST_TAGS = _SANITIZER.SAFE_KEEP_WHITELIST_TAGS
+DIALOGUE_SAFE_INLINE_TAGS = _SANITIZER.DIALOGUE_SAFE_INLINE_TAGS
+FRAGILE_EFFECT_TAGS = _SANITIZER.FRAGILE_EFFECT_TAGS
 KEEP_ORIGINAL = _SANITIZER.KEEP_ORIGINAL
 SAFE_KEEP = _SANITIZER.SAFE_KEEP
 VECTOR_DRAWING = _SANITIZER.VECTOR_DRAWING
@@ -191,10 +196,10 @@ class SanitizationTests(unittest.TestCase):
         result = sanitize_ass_events([event(1, raw)])
         self.assertEqual(result.events[0].text, "{\\fad(100,200)}Hello")
 
-    def test_same_style_required_for_vector_drop(self):
+    def test_cross_style_vector_is_dropped_for_cleaned_sign(self):
         rows = [event(1, "{\\clip(m 0 0 l 5 5)}Text", 0, 100, style="Signs"), event(2, "{\\p1}draw", 0, 100, style="Other")]
         result = sanitize_ass_events(rows)
-        self.assertTrue(any(e.source_indices == [2] and e.action == KEEP_ORIGINAL for e in result.events))
+        self.assertTrue(any(e.source_indices == [2] and e.action == DROPPED_OVERLAP_VECTOR for e in result.events))
 
     def test_overlap_same_text_different_layers_collapses(self):
         rows = [event(1, "{\\blur2}Hello", 0, 1000, 0), event(2, "{\\shad2}Hello", 100, 900, 1)]
@@ -244,7 +249,7 @@ class SanitizationTests(unittest.TestCase):
         self.assertEqual(len(sanitize_ass_events(rows).events), 2)
 
     def test_different_styles_do_not_merge(self):
-        rows = [event(1, "{\\clip(m 0 0 l 1 1)}X", 0, 100, 0, "A"), event(2, "{\\clip(m 0 0 l 1 1)}X", 0, 100, 0, "B")]
+        rows = [event(1, "{\\i1}X", 0, 100, 0, "A"), event(2, "{\\b1}X", 0, 100, 0, "B")]
         self.assertEqual(len(sanitize_ass_events(rows).events), 2)
 
     def test_multiple_safe_visible_runs_concatenate(self):
@@ -271,6 +276,228 @@ _SAFE_PREFIX_CASES = [
 ]
 for _number, (_tag, _expected) in enumerate(_SAFE_PREFIX_CASES):
     setattr(WhitelistTests, "test_whitelist_case_%02d" % _number, _make_safe_tag_test(_tag, _expected))
+
+
+class V2EscapeClosureTests(unittest.TestCase):
+    def test_cross_style_vector_is_dropped(self):
+        rows = [event(1, r"{\clip(m 0 0 l 20 20)}Opening", 0, 800, 2, "OP_Main"), event(2, r"{\p1}m 0 0 l 2 2", 0, 800, 4, "OP_FX")]
+        result = sanitize_ass_events(rows)
+        self.assertEqual(next(e for e in result.events if e.source_indices == [2]).action, DROPPED_OVERLAP_VECTOR)
+
+    def test_cross_style_vector_p16_is_dropped(self):
+        rows = [event(1, r"{\clip(m 0 0 l 4 4)}Text", 0, 300, 1, "Sign_Text"), event(2, r"{\p16}drawing", 0, 300, 8, "Sign_BG")]
+        self.assertEqual(next(e for e in sanitize_ass_events(rows).events if e.source_indices == [2]).action, DROPPED_OVERLAP_VECTOR)
+
+    def test_cross_style_vector_is_not_removed_for_plain_default(self):
+        rows = [event(1, r"{\blur1}Hello", 0, 1000, 1, "Default"), event(2, r"{\p1}box", 0, 1000, 0, "Background")]
+        self.assertEqual(next(e for e in sanitize_ass_events(rows).events if e.source_indices == [2]).action, KEEP_ORIGINAL)
+
+    def test_background_stays_with_collapsed_default_layers(self):
+        rows = [event(1, r"{\blur1}Hello", 0, 1000, 2, "Default"), event(2, r"{\shad1}Hello", 0, 1000, 3, "Default"), event(3, r"{\p1}box", 0, 1000, 0, "Background")]
+        self.assertEqual(next(e for e in sanitize_ass_events(rows).events if e.source_indices == [3]).action, KEEP_ORIGINAL)
+
+    def test_safe_keep_song_text_still_drops_overlapping_foreign_vector(self):
+        rows = [event(1, "Opening credits", 0, 1000, 2, "OP_Romaji"), event(2, r"{\\p1}glyph path", 100, 900, 4, "Default")]
+        result = sanitize_ass_events(rows)
+        self.assertTrue(any(row.source_indices == [2] and row.action == DROPPED_OVERLAP_VECTOR for row in result.events))
+
+    def test_actor_song_signal_drops_overlapping_vector(self):
+        song = AssEventInput(1, 2, 0, 1000, "Default", "Lyric", actor="song", effect="")
+        vector = event(2, r"{\\p1}glyph", 0, 1000, 5, "Default")
+        result = sanitize_ass_events([song, vector])
+        self.assertEqual(next(row for row in result.events if row.source_indices == [2]).action, DROPPED_OVERLAP_VECTOR)
+
+    def test_screen_text_vector_drop_obeys_disable_flag(self):
+        rows = [event(1, "Opening", 0, 1000, 1, "OP_Main"), event(2, r"{\\p1}glyph", 0, 1000, 2, "FX")]
+        result = sanitize_ass_events(rows, drop_overlapping_vectors=False)
+        self.assertEqual(next(row for row in result.events if row.source_indices == [2]).action, KEEP_ORIGINAL)
+
+    def test_vector_drop_toggle_applies_cross_style(self):
+        rows = [event(1, r"{\clip(m 0 0 l 2 2)}Text", 0, 100, 0, "Signs"), event(2, r"{\p1}vector", 0, 100, 1, "FX")]
+        result = sanitize_ass_events(rows, drop_overlapping_vectors=False)
+        self.assertEqual(next(e for e in result.events if e.source_indices == [2]).action, KEEP_ORIGINAL)
+
+    def test_cross_style_title_layers_merge(self):
+        rows = [event(1, r"{\blur1}Same title", 0, 500, 0, "Title_Shadow"), event(2, r"{\blur2}Same title", 0, 500, 1, "Title_Main")]
+        result = sanitize_ass_events(rows)
+        self.assertEqual(len(result.events), 1)
+        self.assertEqual(result.events[0].source_indices, [1, 2])
+        self.assertEqual(result.events[0].style, "Title_Main")
+
+    def test_cross_style_sign_glow_layers_merge(self):
+        rows = [event(1, r"{\blur4}OPEN", 0, 100, 0, "Sign_Glow"), event(2, "OPEN", 0, 100, 1, "Sign_Text")]
+        self.assertEqual(len(sanitize_ass_events(rows).events), 1)
+
+    def test_cross_style_simple_duplicate_dialogue_stays_separate(self):
+        rows = [event(1, "Hello", 0, 800, 0, "Default"), event(2, "Hello", 0, 800, 1, "Other")]
+        self.assertEqual(len(sanitize_ass_events(rows).events), 2)
+
+    def test_cross_style_primary_prefix_is_whitelisted(self):
+        rows = [event(1, r"{\an8\pos(600,80)\blur8}TITLE", 0, 100, 0, "OP_Shadow"), event(2, r"{\an8\pos(600,80)\bord8}TITLE", 0, 100, 1, "OP_Main")]
+        self.assertEqual(sanitize_ass_events(rows).events[0].text, r"{\an8\pos(600,80)}TITLE")
+
+    def test_per_char_reassembly_uses_x_order(self):
+        fragments = [(400, "a"), (100, "A"), (300, "w"), (200, "l"), (500, "y"), (600, "s")]
+        rows = [event(i, r"{\pos(%d,500)}%s" % pair, 100, 900, 2, "Signs") for i, pair in enumerate(fragments)]
+        result = sanitize_ass_events(rows)
+        self.assertEqual(len(result.events), 1)
+        self.assertEqual(result.events[0].action, PER_CHAR_REASSEMBLED)
+        self.assertEqual(result.events[0].text, r"{\pos(100,500)}Always")
+
+    def test_per_char_source_indices_and_time_bounds(self):
+        rows = [event(i, r"{\pos(%d,10)}%s" % (i * 10, ch), i * 30, i * 30 + 100, 0, "OP") for i, ch in enumerate("WORD")]
+        result = sanitize_ass_events(rows)
+        self.assertEqual(result.events[0].source_indices, [0, 1, 2, 3])
+        self.assertEqual((result.events[0].start_ms, result.events[0].end_ms), (0, 190))
+
+    def test_per_char_requires_four_events(self):
+        rows = [event(i, r"{\pos(%d,10)}%s" % (i * 10, c), 0, 300, 0, "OP") for i, c in enumerate("ABC")]
+        self.assertEqual(len(sanitize_ass_events(rows).events), 3)
+
+    def test_per_char_requires_distinct_positions(self):
+        rows = [event(i, r"{\pos(10,10)}%s" % c, 0, 300, 0, "OP") for i, c in enumerate("ABCD")]
+        self.assertEqual(len(sanitize_ass_events(rows).events), 4)
+
+    def test_per_char_different_styles_stay_separate(self):
+        rows = [event(i, r"{\pos(%d,10)}%s" % (i * 10, c), 0, 300, 0, "Style%d" % i) for i, c in enumerate("WORD")]
+        self.assertEqual(len(sanitize_ass_events(rows).events), 4)
+
+    def test_per_char_keeps_leftmost_safe_alignment_and_fade(self):
+        rows = [event(i, r"{\an8\pos(%d,10)\fad(1,2)}%s" % (i * 20, c), 0, 200, 0, "OP") for i, c in enumerate("WORD")]
+        self.assertEqual(sanitize_ass_events(rows).events[0].text, r"{\an8\pos(0,10)\fad(1,2)}WORD")
+
+    def test_short_20ms_visual_effect_collapses(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\blur1}A", 0, 20))[0], COLLAPSE_TO_CLEAN)
+
+    def test_short_39ms_visual_effect_collapses(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\blur1}A", 0, 39))[0], COLLAPSE_TO_CLEAN)
+
+    def test_short_121ms_visual_effect_collapses(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\blur1}A", 0, 121))[0], COLLAPSE_TO_CLEAN)
+
+    def test_short_160ms_visual_effect_collapses(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\blur1}A", 0, 160))[0], COLLAPSE_TO_CLEAN)
+
+    def test_zero_duration_does_not_trigger_frame_rule(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\blur1}A", 10, 10))[0], SAFE_KEEP)
+
+    def test_161ms_single_blur_not_frame_collapsed(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\blur1}A", 0, 161))[0], SAFE_KEEP)
+
+    def test_tagless_short_exclamations_are_byte_exact(self):
+        for text in ("No!", "Ah!"):
+            row = sanitize_ass_events([event(1, text, 0, 20)]).events[0]
+            self.assertEqual((row.action, row.text), (KEEP_ORIGINAL, text))
+
+    def test_short_tagged_singleton_is_cleaned(self):
+        row = sanitize_ass_events([event(1, r"{\pos(10,20)\blur2}A", 0, 20, style="OP")]).events[0]
+        self.assertEqual((row.action, row.text), ("COLLAPSED_CLEAN", r"{\pos(10,20)}A"))
+
+    def test_pbo_is_vector(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\pbo10}drawing"))[0], VECTOR_DRAWING)
+
+    def test_p10_is_vector(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\p10}m 0 0 l 1 1"))[0], VECTOR_DRAWING)
+
+    def test_p16_is_vector(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\p16}m 0 0 l 1 1"))[0], VECTOR_DRAWING)
+
+    def test_p99_and_p100_are_vectors(self):
+        for value in (99, 100):
+            self.assertEqual(classify_effect_risk(event(1, r"{\p%d}drawing" % value))[0], VECTOR_DRAWING)
+
+    def test_p0_alone_is_not_vector(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\p0}Dialogue"))[0], SAFE_KEEP)
+
+    def test_standalone_vector_is_counted_and_kept(self):
+        result = sanitize_ass_events([event(1, r"{\p1}m 0 0 l 10 10", 0, 1000)])
+        self.assertEqual(result.events[0].action, KEEP_ORIGINAL)
+        self.assertEqual(result.standalone_vectors_kept, 1)
+
+    def test_standalone_vector_can_be_dropped_by_opt_in(self):
+        result = sanitize_ass_events([event(1, r"{\p1}m 0 0 l 10 10")], drop_standalone_vectors=True)
+        self.assertEqual(result.events[0].action, DROPPED_STANDALONE_VECTOR)
+        self.assertEqual(result.dropped_vectors, 1)
+
+    def test_overlapping_plain_dialogue_drawing_is_not_standalone(self):
+        rows = [event(1, "Hello", 0, 500), event(2, r"{\p1}box", 0, 500, 0, "Background")]
+        self.assertEqual(sanitize_ass_events(rows).standalone_vectors_kept, 0)
+
+    def test_opt_in_standalone_does_not_drop_any_overlapping_dialogue_drawing(self):
+        rows = [event(1, "Hello", 0, 500), event(2, r"{\p1}box", 0, 500, 0, "Background")]
+        self.assertEqual(next(e for e in sanitize_ass_events(rows, drop_standalone_vectors=True).events if e.source_indices == [2]).action, KEEP_ORIGINAL)
+
+    def test_result_additive_counter_has_default(self):
+        self.assertEqual(_SANITIZER.SanitizeResult([], 0, 0, 0, 0).standalone_vectors_kept, 0)
+
+    def test_three_decision_table_sets_are_frozensets(self):
+        self.assertTrue(all(isinstance(s, frozenset) for s in (SAFE_KEEP_WHITELIST_TAGS, DIALOGUE_SAFE_INLINE_TAGS, FRAGILE_EFFECT_TAGS)))
+
+    def test_whitelist_contains_only_alignment_position_fade(self):
+        self.assertEqual(SAFE_KEEP_WHITELIST_TAGS, {r"\an", r"\pos", r"\fad"})
+
+    def test_inline_safe_set_covers_ass_dialogue_controls(self):
+        self.assertTrue({r"\i", r"\b", r"\u", r"\s", r"\q", r"\r", r"\N", r"\n", r"\h", r"\c", r"\fn", r"\fs"} <= DIALOGUE_SAFE_INLINE_TAGS)
+
+    def test_fragile_set_includes_requested_families(self):
+        self.assertTrue({r"\p", r"\pbo", r"\clip", r"\iclip", r"\move", r"\org", r"\frz", r"\blur", r"\fade", r"\1a", r"\4a", r"\kt"} <= FRAGILE_EFFECT_TAGS)
+
+    def test_karaoke_timing_is_translation_fragile(self):
+        for tag in (r"\\k20", r"\\kf20", r"\\ko20", r"\\kt20", r"\\K20"):
+            self.assertEqual(classify_effect_risk(event(1, "{" + tag + "}syllable"))[0], COLLAPSE_TO_CLEAN)
+
+    def test_move_plus_frz_collapses(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\move(1,2,3,4)\frz5}Text"))[0], COLLAPSE_TO_CLEAN)
+
+    def test_move_plus_fscx_collapses(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\move(1,2,3,4)\fscx150}Text"))[0], COLLAPSE_TO_CLEAN)
+
+    def test_org_plus_frz_collapses(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\org(1,2)\frz5}Text"))[0], COLLAPSE_TO_CLEAN)
+
+    def test_seven_argument_fade_plus_blur_collapses(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\fade(1,2,3,4,5,6,7)\blur2}Text"))[0], COLLAPSE_TO_CLEAN)
+
+    def test_seven_argument_fade_plus_clip_collapses(self):
+        self.assertEqual(classify_effect_risk(event(1, r"{\fade(1,2,3,4,5,6,7)\clip(1,2,3,4)}Text"))[0], COLLAPSE_TO_CLEAN)
+
+    def test_single_italic_dialogue_remains_exact(self):
+        raw = r"{\i1}keep me{\i0}"
+        row = sanitize_ass_events([event(1, raw)]).events[0]
+        self.assertEqual((row.text, row.action), (raw, KEEP_ORIGINAL))
+
+    def test_fad_only_dialogue_remains_exact(self):
+        raw = r"{\fad(100,200)}Keep me"
+        self.assertEqual(sanitize_ass_events([event(1, raw)]).events[0].text, raw)
+
+
+def _risk_matrix_case(combo, action):
+    def test(self):
+        self.assertEqual(classify_effect_risk(event(900, "{" + combo + "}phrase", 500, 1000))[0], action)
+    return test
+
+
+_RISK_MATRIX = [
+    (r"\move(1,2,3,4)\frz5", COLLAPSE_TO_CLEAN), (r"\move(1,2,3,4)\fscx120", COLLAPSE_TO_CLEAN),
+    (r"\move(1,2,3,4)\fscy120", COLLAPSE_TO_CLEAN), (r"\move(1,2,3,4)\frx5", COLLAPSE_TO_CLEAN),
+    (r"\move(1,2,3,4)\fry5", COLLAPSE_TO_CLEAN), (r"\move(1,2,3,4)\fax0.2", COLLAPSE_TO_CLEAN),
+    (r"\org(1,2)\frx5", COLLAPSE_TO_CLEAN), (r"\org(1,2)\fry5", COLLAPSE_TO_CLEAN),
+    (r"\org(1,2)\frz5", COLLAPSE_TO_CLEAN), (r"\t(0,100,\blur1)\3a&H80&", COLLAPSE_TO_CLEAN),
+    (r"\distort(1)\blur1\frz2", COLLAPSE_TO_CLEAN), (r"\jitter(1)\blur1\frz2", COLLAPSE_TO_CLEAN),
+    (r"\moves3(1,2)\frz2", COLLAPSE_TO_CLEAN), (r"\moves4(1,2)\fscx120", COLLAPSE_TO_CLEAN),
+    (r"\movevc(1,2)\fscy120", COLLAPSE_TO_CLEAN), (r"\ortho(1)\blur1\frz2", COLLAPSE_TO_CLEAN),
+    (r"\1vc(1,2)\blur1\frz2", COLLAPSE_TO_CLEAN), (r"\2vc(1,2)\blur1\frz2", COLLAPSE_TO_CLEAN),
+    (r"\3vc(1,2)\blur1\frz2", COLLAPSE_TO_CLEAN), (r"\4vc(1,2)\blur1\frz2", COLLAPSE_TO_CLEAN),
+    (r"\1va(1,2)\blur1\frz2", COLLAPSE_TO_CLEAN), (r"\2va(1,2)\blur1\frz2", COLLAPSE_TO_CLEAN),
+    (r"\3va(1,2)\blur1\frz2", COLLAPSE_TO_CLEAN), (r"\4va(1,2)\blur1\frz2", COLLAPSE_TO_CLEAN),
+    (r"\move(1,2,3,4)", SAFE_KEEP), (r"\frz5", SAFE_KEEP), (r"\fscx120", SAFE_KEEP),
+    (r"\blur1", SAFE_KEEP), (r"\i1", SAFE_KEEP), (r"\b1", SAFE_KEEP), (r"\u1", SAFE_KEEP),
+    (r"\s1", SAFE_KEEP), (r"\c&HFFFFFF&", SAFE_KEEP), (r"\fnArial", SAFE_KEEP),
+    (r"\fs32", SAFE_KEEP), (r"\q2", SAFE_KEEP), (r"\rDefault", SAFE_KEEP),
+    (r"\fad(100,200)", SAFE_KEEP), (r"\an7", SAFE_KEEP),
+]
+for _idx, (_combo, _expected) in enumerate(_RISK_MATRIX):
+    setattr(V2EscapeClosureTests, "test_risk_matrix_%02d" % _idx, _risk_matrix_case(_combo, _expected))
 
 
 if __name__ == "__main__":

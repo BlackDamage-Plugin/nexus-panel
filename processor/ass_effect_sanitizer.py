@@ -1,15 +1,57 @@
-"""Conservative, stdlib-only cleanup for ASS effect stacks that break on translation.
+"""Conservative, stdlib-only cleanup for translation-fragile ASS/SSA events.
 
-This module is intentionally isolated: it does not parse or rewrite ASS files and
-is not wired into the production pipeline. Callers provide event payloads and
-receive immutable-source records describing which rows may be simplified.
+The module is isolated from the production parser/pipeline. It accepts already
+parsed event records and returns a separate decision table; it never rewrites a
+file in place. Unknown override tags are never copied into cleaned output.
 """
 
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass
-from typing import Iterable
+
+
+# Explicit tag decision table, written in ASS spelling (including the leading
+# backslash). Internal comparisons case-fold and strip that prefix.
+SAFE_KEEP_WHITELIST_TAGS = frozenset({r"\an", r"\pos", r"\fad"})
+DIALOGUE_SAFE_INLINE_TAGS = frozenset({
+    r"\i", r"\b", r"\u", r"\s", r"\q", r"\r", r"\N", r"\n", r"\h",
+    r"\c", r"\fn", r"\fs",
+})
+FRAGILE_EFFECT_TAGS = frozenset({
+    r"\p", r"\pbo", r"\clip", r"\iclip", r"\t", r"\move", r"\org",
+    r"\fr", r"\frx", r"\fry", r"\frz", r"\fax", r"\fay", r"\fscx", r"\fscy",
+    r"\blur", r"\be", r"\bord", r"\xbord", r"\ybord", r"\shad", r"\xshad", r"\yshad",
+    r"\alpha", r"\1a", r"\2a", r"\3a", r"\4a", r"\fade", r"\k", r"\kf", r"\ko", r"\K", r"\kt",
+    # Documented libass/Aegisub and vendor extensions seen in the repository's
+    # protection engine and the supplied tag audit: motion, distortion, ramps,
+    # vector positioning and vendor color/alpha families.
+    r"\distort", r"\jitter", r"\mover", r"\moves3", r"\moves4", r"\movevc", r"\ortho",
+    r"\1vc", r"\2vc", r"\3vc", r"\4vc", r"\1va", r"\2va", r"\3va", r"\4va",
+    r"\position", r"\3cab", r"\4cab",
+}) | frozenset(r"\p%d" % scale for scale in range(1, 100))
+_SAFE_TAG_NAMES = frozenset(tag[1:].casefold() for tag in SAFE_KEEP_WHITELIST_TAGS)
+_INLINE_SAFE_TAG_NAMES = frozenset(tag[1:].casefold() for tag in DIALOGUE_SAFE_INLINE_TAGS)
+_FRAGILE_TAG_NAMES = frozenset(tag[1:].casefold() for tag in FRAGILE_EFFECT_TAGS)
+
+SAFE_KEEP = "SAFE_KEEP"
+COLLAPSE_TO_CLEAN = "COLLAPSE_TO_CLEAN"
+VECTOR_DRAWING = "VECTOR_DRAWING"
+KEEP_ORIGINAL = "KEEP_ORIGINAL"
+DROPPED_OVERLAP_VECTOR = "DROPPED_OVERLAP_VECTOR"
+DROPPED_STANDALONE_VECTOR = "DROPPED_STANDALONE_VECTOR"
+PER_CHAR_REASSEMBLED = "PER_CHAR_REASSEMBLED"
+
+_BLOCK_RE = re.compile(r"\{[^}]*\}")
+_TAG_NAME_RE = re.compile(r"\\([1-4][A-Za-z]+|[A-Za-z]+)([0-9]*)")
+_VECTOR_TAG_RE = re.compile(r"\\p(?:[1-9]\d*|bo)(?![A-Za-z])", re.IGNORECASE)
+_CLIP_RE = re.compile(r"\\i?clip\s*\(([^)]*)\)", re.IGNORECASE)
+_POS_RE = re.compile(r"\\pos\(\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*\)", re.IGNORECASE)
+_AN_RE = re.compile(r"\\an([1-9])(?!\d)", re.IGNORECASE)
+_FAD_RE = re.compile(r"\\fad\(\s*(\d+)\s*,\s*(\d+)\s*\)", re.IGNORECASE)
+_STYLE_EFFECT_HINT_RE = re.compile(r"(?<![A-Za-z])(?:shadow|under|glow|fx|effect|outline|stroke|sign|title|logo|op|ed|insert|song|lyrics?|romaji|karaoke)(?![A-Za-z])", re.I)
+_BACKGROUND_STYLE_RE = re.compile(r"(?:background|\bbg\b|box|bubble|balloon|dialogue.?box)", re.I)
 
 
 @dataclass(frozen=True)
@@ -42,22 +84,8 @@ class SanitizeResult:
     dropped_layers: int
     dropped_vectors: int
     kept_original: int
-
-
-SAFE_KEEP = "SAFE_KEEP"
-COLLAPSE_TO_CLEAN = "COLLAPSE_TO_CLEAN"
-VECTOR_DRAWING = "VECTOR_DRAWING"
-KEEP_ORIGINAL = "KEEP_ORIGINAL"
-DROPPED_OVERLAP_VECTOR = "DROPPED_OVERLAP_VECTOR"
-
-_BLOCK_RE = re.compile(r"\{[^}]*\}")
-_DRAWING_RE = re.compile(r"\\p([1-9])(?:\D|$)", re.IGNORECASE)
-_VECTOR_TAG_RE = re.compile(r"\\p([1-9])", re.IGNORECASE)
-_CLIP_RE = re.compile(r"\\i?clip\s*\(([^)]*)\)", re.IGNORECASE)
-_TAG_SPLIT_RE = re.compile(r"\\([A-Za-z]+)(?:\([^)]*\)|[^\\}]*)")
-_POS_RE = re.compile(r"\\pos\(\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*\)", re.IGNORECASE)
-_AN_RE = re.compile(r"\\an([1-9])(?!\d)", re.IGNORECASE)
-_FAD_RE = re.compile(r"\\fad\(\s*(\d+)\s*,\s*(\d+)\s*\)", re.IGNORECASE)
+    # Default keeps construction with the original five positional fields valid.
+    standalone_vectors_kept: int = 0
 
 
 def _visible_text(text: str) -> str:
@@ -68,10 +96,26 @@ def _normalized_visible(text: str) -> str:
     return " ".join(_visible_text(text).split()).casefold()
 
 
+def _override_blocks(text: str) -> list[str]:
+    return _BLOCK_RE.findall(text)
+
+
+def _tag_names(text: str) -> set[str]:
+    names: set[str] = set()
+    for block in _override_blocks(text):
+        for match in _TAG_NAME_RE.finditer(block):
+            name = match.group(1).casefold()
+            numeric_suffix = match.group(2)
+            if name == "p":
+                name = "p"
+            elif name == "moves" and numeric_suffix in {"3", "4"}:
+                name += numeric_suffix
+            names.add(name)
+    return names
+
+
 def _has_drawing(text: str) -> bool:
-    # A drawing-mode setter is deliberately recognized only in override blocks;
-    # literal prose containing "\\p1" is not an ASS drawing layer.
-    return any(_VECTOR_TAG_RE.search(block) for block in _BLOCK_RE.findall(text))
+    return any(_VECTOR_TAG_RE.search(block) for block in _override_blocks(text))
 
 
 def _is_polygon_clip(text: str) -> bool:
@@ -82,49 +126,74 @@ def _is_polygon_clip(text: str) -> bool:
     return False
 
 
-def classify_effect_risk(event: AssEventInput, *, group_size: int = 1) -> tuple[str, str]:
-    """Classify an event conservatively, preserving ordinary styling verbatim."""
-    text = event.text
-    if _has_drawing(text):
-        return VECTOR_DRAWING, "ASS drawing mode (\\p1..\\p9) is a vector layer"
+def _fade_arg_count(text: str) -> int:
+    match = re.search(r"\\fade\s*\(([^)]*)\)", text, re.I)
+    return match.group(1).count(",") + 1 if match else 0
 
-    if _is_polygon_clip(text):
-        return COLLAPSE_TO_CLEAN, "long or polygonal clip mask may encode source-language glyphs"
+
+def _fragile_combo_reason(event: AssEventInput, names: set[str]) -> str | None:
+    # Vector and polygon masks are language-specific even without other tags.
+    if "clip" in names or "iclip" in names or _is_polygon_clip(event.text):
+        return "clip mask may encode source-language glyph geometry"
+    if names & {"k", "kf", "ko", "kt"}:
+        return "karaoke syllable timing can desynchronize after text translation"
+
+    fragile = names & _FRAGILE_TAG_NAMES
+    structural_motion = bool(names & {"move", "mover", "moves3", "moves4", "movevc", "org"})
+    rotation_scale = bool(names & {"fr", "frx", "fry", "frz", "fscx", "fscy", "fax", "fay"})
+    glow = bool(names & {"blur", "be", "bord", "xbord", "ybord", "shad", "xshad", "yshad", "3a", "4a", "1a", "2a", "alpha"})
+
+    if "t" in names and len(fragile) >= 2:
+        return "animated transform combined with fragile visual tags"
+    if structural_motion and rotation_scale:
+        return "movement/origin combined with rotation or scale alters glyph geometry"
+    if "org" in names and names & {"fr", "frx", "fry", "frz"}:
+        return "rotation around an origin can distort source-language glyphs"
+    if _fade_arg_count(event.text) >= 7 and glow:
+        return "seven-parameter fade combined with blur/glow is translation-fragile"
+    if "fade" in names and (glow or "clip" in names or "iclip" in names):
+        return "fade plus clip/glow stack is translation-fragile"
+    if len(fragile) >= 2:
+        return "multiple fragile effect tags form a translation-sensitive visual stack"
+    if names & {"distort", "jitter", "mover", "moves3", "moves4", "movevc", "ortho"}:
+        return "vendor motion/distortion extension can alter translated glyph geometry"
+    return None
+
+
+def classify_effect_risk(event: AssEventInput, *, group_size: int = 1) -> tuple[str, str]:
+    """Classify effect risk while retaining ordinary inline formatting verbatim."""
+    if _has_drawing(event.text):
+        return VECTOR_DRAWING, "ASS drawing scale (\\p1..\\p99+) or baseline drawing tag"
+
+    names = _tag_names(event.text)
+    reason = _fragile_combo_reason(event, names)
+    if reason:
+        return COLLAPSE_TO_CLEAN, reason
 
     if group_size >= 2:
         return COLLAPSE_TO_CLEAN, "same-visible-text layered event group"
 
-    # Many independently styled fragments are a common glyph-by-glyph karaoke
-    # construction. Count override blocks with potentially visual setters.
-    blocks = _BLOCK_RE.findall(text)
-    fragmented = sum(
-        bool(re.search(r"\\(?:c(?:&H[0-9A-F]{6,8}&)?|[1-4]c|frz|frx|fry|t|blur|bord|shad|[1-4]a)\b", b, re.I))
-        for b in blocks
-    )
+    # Count distinct per-block setters: five or more usually means per-glyph
+    # coloring/rotation, not harmless inline emphasis.
+    blocks = _override_blocks(event.text)
+    fragmented = sum(bool(_tag_names(block) & (_FRAGILE_TAG_NAMES | {"c", "1c", "2c", "3c", "4c"})) for block in blocks)
     if fragmented >= 5:
         return COLLAPSE_TO_CLEAN, "five or more style fragments can split translated glyphs"
 
     duration = max(0, event.end_ms - event.start_ms)
-    if 40 <= duration <= 120 and re.search(r"\\(?:t|clip|iclip|frz|blur|[1-4]a|[1-4]c)\b", text, re.I):
-        return COLLAPSE_TO_CLEAN, "short frame-timed visual effect is likely frame-by-frame animation"
+    visual_animation = bool(names & _FRAGILE_TAG_NAMES)
+    if 1 <= duration <= 160 and visual_animation:
+        return COLLAPSE_TO_CLEAN, "short 1-160ms visual-effect event is likely a frame animation"
 
-    if re.search(r"\\t\s*\(", text, re.I) and re.search(r"\\blur", text, re.I) and re.search(r"\\(?:3a|4a|3c|4c|shad|bord)", text, re.I):
-        return COLLAPSE_TO_CLEAN, "transform plus blur and shadow/glow tags form a fragile effect stack"
-
-    # Short but otherwise ordinary text is not itself a reason to rewrite it.
     return SAFE_KEEP, "no translation-fragile effect pattern detected"
 
 
 def extract_safe_position_prefix(raw_text: str) -> str:
-    """Extract only safe alignment, position, and optional fade ASS tags.
-
-    All source override blocks are scanned, but no tag outside this explicit
-    whitelist can enter the output. Unknown/vendor tags are discarded by design.
-    """
+    """Whitelist only ``\\an``, ``\\pos`` and optional simple ``\\fad`` tags."""
     alignment: str | None = None
     position: str | None = None
     fade: str | None = None
-    for block in _BLOCK_RE.findall(raw_text):
+    for block in _override_blocks(raw_text):
         for match in _AN_RE.finditer(block):
             alignment = "\\an" + match.group(1)
         for match in _POS_RE.finditer(block):
@@ -139,139 +208,270 @@ def _clean_text(raw_text: str) -> str:
     return _visible_text(raw_text).strip()
 
 
-def _overlaps_or_near(a: AssEventInput, b: AssEventInput) -> bool:
-    return b.start_ms <= a.end_ms + 150 and a.start_ms <= b.end_ms + 150
+def _overlaps_or_near(a: AssEventInput, b: AssEventInput, gap_ms: int = 150) -> bool:
+    return b.start_ms <= a.end_ms + gap_ms and a.start_ms <= b.end_ms + gap_ms
 
 
-def _build_groups(events: list[AssEventInput], risk: list[tuple[str, str]]) -> list[list[int]]:
-    """Find same-style/same-visible event clusters that are genuinely effect-like."""
-    by_key: dict[tuple[str, str], list[int]] = {}
-    for i, event in enumerate(events):
-        by_key.setdefault((event.style.casefold(), _normalized_visible(event.text)), []).append(i)
+def _style_effect_hint(style: str) -> bool:
+    return bool(_STYLE_EFFECT_HINT_RE.search(style))
 
+
+def _same_text_components(events: list[AssEventInput], eligible: set[int]) -> list[list[int]]:
+    by_text: dict[str, list[int]] = {}
+    for i in eligible:
+        by_text.setdefault(_normalized_visible(events[i].text), []).append(i)
     groups: list[list[int]] = []
-    for indexes in by_key.values():
-        remaining = set(indexes)
-        while remaining:
-            seed = min(remaining, key=lambda i: (events[i].start_ms, events[i].index))
-            remaining.remove(seed)
-            component = [seed]
-            frontier = [seed]
-            while frontier:
-                current = frontier.pop()
-                neighbors = [
-                    other for other in list(remaining)
-                    if _overlaps_or_near(events[current], events[other])
-                ]
-                for other in neighbors:
-                    remaining.remove(other)
-                    component.append(other)
-                    frontier.append(other)
-            if len(component) < 2:
-                continue
-            overlapping = any(
-                max(events[a].start_ms, events[b].start_ms) <= min(events[a].end_ms, events[b].end_ms)
-                for offset, a in enumerate(component) for b in component[offset + 1:]
-            )
-            short_sequence = len(component) >= 2 and all(
-                40 <= max(0, events[i].end_ms - events[i].start_ms) <= 120 for i in component
-            )
-            distinct_layers = len({events[i].layer for i in component}) > 1
-            has_fragile_effect = any(risk[i][0] == COLLAPSE_TO_CLEAN for i in component)
-            if has_fragile_effect or short_sequence or (overlapping and distinct_layers):
-                groups.append(component)
+    # For intervals on one timeline, sorting by start and extending the active
+    # maximum end finds connected overlap/near components in O(n log n).
+    for indexes in by_text.values():
+        ordered = sorted(indexes, key=lambda i: (events[i].start_ms, events[i].end_ms, events[i].index))
+        component: list[int] = []
+        right_edge: int | None = None
+        for i in ordered:
+            if component and right_edge is not None and events[i].start_ms > right_edge + 150:
+                if len(component) > 1:
+                    groups.append(component)
+                component = []
+                right_edge = None
+            component.append(i)
+            right_edge = events[i].end_ms if right_edge is None else max(right_edge, events[i].end_ms)
+        if len(component) > 1:
+            groups.append(component)
     return groups
 
 
+def _group_is_collapsible(group: list[int], events: list[AssEventInput], risks: list[tuple[str, str]]) -> bool:
+    styles = {events[i].style.casefold() for i in group}
+    if any(risks[i][0] == COLLAPSE_TO_CLEAN for i in group):
+        return True
+    overlapping = any(
+        max(events[a].start_ms, events[b].start_ms) <= min(events[a].end_ms, events[b].end_ms)
+        for offset, a in enumerate(group) for b in group[offset + 1:]
+    )
+    distinct_layers = len({events[i].layer for i in group}) > 1
+    if len(styles) == 1 and overlapping and distinct_layers:
+        return True
+    # Cross-style duplicate text is merged only when it actually looks like an
+    # effect layer (style naming, or visual/fragile tags); ordinary duplicate
+    # dialogue in unrelated styles is deliberately left alone.
+    if overlapping and (any(_style_effect_hint(events[i].style) for i in group)
+                        or any(bool(_tag_names(events[i].text) & _FRAGILE_TAG_NAMES) for i in group)):
+        return True
+    return False
+
+
+def _event_position(event: AssEventInput) -> tuple[float, float] | None:
+    for block in _override_blocks(event.text):
+        match = _POS_RE.search(block)
+        if match:
+            return float(match.group(1)), float(match.group(2))
+    return None
+
+
+def _per_char_groups(events: list[AssEventInput], excluded: set[int]) -> list[list[int]]:
+    candidates: dict[tuple[str, int], tuple[float, float]] = {}
+    for i, event in enumerate(events):
+        if i in excluded or len(_clean_text(event.text)) not in (1, 2):
+            continue
+        position = _event_position(event)
+        if position is not None:
+            candidates[(event.style.casefold(), i)] = position
+    groups: list[list[int]] = []
+    by_style: dict[str, list[int]] = {}
+    for (style, i) in candidates:
+        by_style.setdefault(style, []).append(i)
+    for indexes in by_style.values():
+        ordered = sorted(indexes, key=lambda i: (events[i].start_ms, events[i].end_ms, events[i].index))
+        component: list[int] = []
+        right_edge: int | None = None
+        for i in ordered + [-1]:
+            if i == -1 or (component and right_edge is not None and events[i].start_ms > right_edge + 150):
+                if len(component) >= 4:
+                    distinct_x = {round(candidates[(events[j].style.casefold(), j)][0], 3) for j in component}
+                    if len(distinct_x) >= 3:
+                        groups.append(component)
+                component = []
+                right_edge = None
+                if i == -1:
+                    continue
+            component.append(i)
+            right_edge = events[i].end_ms if right_edge is None else max(right_edge, events[i].end_ms)
+    return groups
+
+
+def _is_plain_default_dialogue(event: AssEventInput) -> bool:
+    if event.style.casefold() not in {"default", "defaultlow", "dialogue", "main"}:
+        return False
+    names = _tag_names(event.text)
+    allowed = _SAFE_TAG_NAMES | _INLINE_SAFE_TAG_NAMES
+    return names <= allowed
+
+
+def _vector_is_background_for(vector: AssEventInput, clean_event: SanitizedEvent) -> bool:
+    if not _BACKGROUND_STYLE_RE.search(vector.style):
+        return False
+    # A background-like style overlapping conventional dialogue is likely a
+    # decorative box or band, not an English letter drawing. Preserve it.
+    plain_source_style = clean_event.style.casefold() in {"default", "defaultlow", "dialogue", "main"}
+    return plain_source_style
+
+
+def _interval_index(items):
+    ordered = sorted(items, key=lambda item: (item.start_ms, item.end_ms))
+    starts: list[int] = []
+    prefix_max_end: list[int] = []
+    max_end = -1
+    for item in ordered:
+        starts.append(item.start_ms)
+        max_end = max(max_end, item.end_ms)
+        prefix_max_end.append(max_end)
+    return ordered, starts, prefix_max_end
+
+
+def _interval_overlaps(index, start_ms: int, end_ms: int):
+    ordered, starts, prefix_max_end = index
+    cursor = bisect_right(starts, end_ms) - 1
+    while cursor >= 0 and prefix_max_end[cursor] >= start_ms:
+        item = ordered[cursor]
+        if item.end_ms >= start_ms:
+            yield item
+        cursor -= 1
+
+
 def sanitize_ass_events(
-    events: list[AssEventInput], *, enabled: bool = True, drop_overlapping_vectors: bool = True
+    events: list[AssEventInput], *, enabled: bool = True,
+    drop_overlapping_vectors: bool = True, drop_standalone_vectors: bool = False,
 ) -> SanitizeResult:
-    """Sanitize fragile effect stacks without modifying safe source events."""
+    """Return a decision for every row; original inputs are never mutated.
+
+    ``drop_standalone_vectors`` is opt-in. By default unpaired drawings are kept
+    and counted in ``standalone_vectors_kept`` for client-side review.
+    """
     if not enabled:
+        disabled_vectors = {i for i, e in enumerate(events) if classify_effect_risk(e)[0] == VECTOR_DRAWING}
+        disabled_text_index = _interval_index(events[i] for i in range(len(events)) if i not in disabled_vectors)
+        standalone_count = sum(
+            not any(True for _ in _interval_overlaps(disabled_text_index, events[i].start_ms, events[i].end_ms))
+            for i in disabled_vectors
+        )
         return SanitizeResult(
-            events=[SanitizedEvent([e.index], e.start_ms, e.end_ms, e.style, e.text, KEEP_ORIGINAL, "sanitizer disabled; exact source preserved") for e in events],
-            collapsed_groups=0,
-            dropped_layers=0,
-            dropped_vectors=0,
-            kept_original=len(events),
+            [SanitizedEvent([e.index], e.start_ms, e.end_ms, e.style, e.text, KEEP_ORIGINAL,
+                            "sanitizer disabled; exact source preserved") for e in events],
+            0, 0, 0, len(events), standalone_count,
         )
 
     risks = [classify_effect_risk(event) for event in events]
-    groups = _build_groups(events, risks)
-    grouped_indexes = {i for group in groups for i in group}
+    vector_indexes = {i for i, (action, _) in enumerate(risks) if action == VECTOR_DRAWING}
+    char_groups = _per_char_groups(events, vector_indexes)
+    char_members = {i for group in char_groups for i in group}
 
-    # Explicitly fragile standalone effects are also simplified.
-    collapse_indexes = {
-        i for i, (action, _) in enumerate(risks) if action == COLLAPSE_TO_CLEAN
-    } | grouped_indexes
+    normal_groups = [g for g in _same_text_components(events, set(range(len(events))) - vector_indexes - char_members)
+                     if _group_is_collapsible(g, events, risks)]
+    grouped_members = {i for group in normal_groups for i in group}
+    collapse_indexes = {i for i, (action, _) in enumerate(risks) if action == COLLAPSE_TO_CLEAN} | grouped_members
 
-    collapsed: list[SanitizedEvent] = []
-    for group in groups:
+    output: list[SanitizedEvent] = []
+    for group in char_groups:
+        first = min(group, key=lambda i: (candidates_x(events[i]), events[i].start_ms, events[i].index))
+        # The leftmost event supplies the safe location/alignment prefix.
+        ordered = sorted(group, key=lambda i: (candidates_x(events[i]), events[i].start_ms, events[i].index))
+        clean_text = "".join(_clean_text(events[i].text) for i in ordered)
+        output.append(SanitizedEvent(
+            sorted(events[i].index for i in group), min(events[i].start_ms for i in group),
+            max(events[i].end_ms for i in group), events[first].style,
+            extract_safe_position_prefix(events[first].text) + clean_text,
+            PER_CHAR_REASSEMBLED,
+            "reassembled >=4 positioned character fragments from left to right",
+        ))
         collapse_indexes.update(group)
+
+    for group in normal_groups:
         sources = [events[i] for i in group]
         representative = min(sources, key=lambda e: (e.start_ms, e.index))
-        prefix = extract_safe_position_prefix(representative.text)
-        visible = _clean_text(representative.text)
-        collapsed.append(SanitizedEvent(
-            source_indices=sorted(e.index for e in sources),
-            start_ms=min(e.start_ms for e in sources),
-            end_ms=max(e.end_ms for e in sources),
-            style=representative.style,
-            text=prefix + visible,
-            action="COLLAPSED_CLEAN",
-            reason="layered/adjacent matching events simplified: " + "; ".join(dict.fromkeys(risks[i][1] for i in group)),
+        # Prefer a main/non-shadow style for readability when available.
+        primary = next((e for e in sources if not re.search(r"shadow|under|glow|outline|stroke", e.style, re.I)), representative)
+        output.append(SanitizedEvent(
+            sorted(e.index for e in sources), min(e.start_ms for e in sources), max(e.end_ms for e in sources),
+            primary.style, extract_safe_position_prefix(primary.text) + _clean_text(primary.text),
+            "COLLAPSED_CLEAN", "same normalized text overlaps in a visual/effect layer group",
         ))
+        collapse_indexes.update(group)
 
-    # Standalone high-risk rows form one-event clean groups.
-    grouped_members = {i for group in groups for i in group}
-    for i in sorted(collapse_indexes - grouped_members):
+    # Fragile singleton rows also get sanitized. Plain dialogue tags are never
+    # rewritten unless a separate explicit grouping rule says they are layers.
+    for i in sorted(collapse_indexes - char_members - grouped_members):
         event = events[i]
-        collapsed.append(SanitizedEvent(
-            source_indices=[event.index], start_ms=event.start_ms, end_ms=event.end_ms,
-            style=event.style,
-            text=extract_safe_position_prefix(event.text) + _clean_text(event.text),
-            action="COLLAPSED_CLEAN", reason=risks[i][1],
+        output.append(SanitizedEvent(
+            [event.index], event.start_ms, event.end_ms, event.style,
+            extract_safe_position_prefix(event.text) + _clean_text(event.text),
+            "COLLAPSED_CLEAN", risks[i][1],
         ))
 
-    clean_intervals = [e for e in collapsed]
-    vectors_to_drop: set[int] = set()
-    if drop_overlapping_vectors:
-        for i, (event, (action, _)) in enumerate(zip(events, risks)):
-            if action != VECTOR_DRAWING:
-                continue
-            if any(
-                clean.style.casefold() == event.style.casefold()
-                and event.start_ms <= clean.end_ms and clean.start_ms <= event.end_ms
-                for clean in clean_intervals
-            ):
-                vectors_to_drop.add(i)
+    clean_events = [e for e in output if e.action in {"COLLAPSED_CLEAN", PER_CHAR_REASSEMBLED}]
+    clean_interval_index = _interval_index(clean_events)
+    nonvector_events = [events[i] for i in range(len(events)) if i not in vector_indexes]
+    source_text_index = _interval_index(nonvector_events)
+    screen_text_index = _interval_index(
+        e for e in nonvector_events
+        if _visible_text(e.text).strip() and _style_effect_hint(" ".join((e.style, e.actor, e.effect)))
+    )
+    vectors_to_drop: dict[int, tuple[str, str]] = {}
+    standalone_vectors = 0
+    for i in vector_indexes:
+        vector = events[i]
+        overlaps_clean = list(_interval_overlaps(clean_interval_index, vector.start_ms, vector.end_ms)) if drop_overlapping_vectors else []
+        selected_clean = next((clean for clean in overlaps_clean
+                               if not _vector_is_background_for(vector, clean)), None)
+        same_style = next((clean for clean in overlaps_clean
+                           if clean.style.casefold() == vector.style.casefold()), None)
+        screen_text_overlap = next(_interval_overlaps(screen_text_index, vector.start_ms, vector.end_ms), None) if drop_overlapping_vectors else None
+        if selected_clean is not None or same_style is not None or screen_text_overlap is not None:
+            vectors_to_drop[i] = (DROPPED_OVERLAP_VECTOR,
+                                  "overlapping vector drawing removed behind translated/effect text (style-independent)")
+            continue
 
-    output = list(collapsed)
+        # A vector not temporally paired with any non-vector event is standalone.
+        has_text_overlap = next(_interval_overlaps(source_text_index, vector.start_ms, vector.end_ms), None) is not None
+        if not has_text_overlap:
+            if drop_standalone_vectors:
+                vectors_to_drop[i] = (DROPPED_STANDALONE_VECTOR, "standalone vector removed by opt-in policy")
+            else:
+                standalone_vectors += 1
+
     for i, event in enumerate(events):
         if i in collapse_indexes:
             continue
         if i in vectors_to_drop:
-            output.append(SanitizedEvent([event.index], event.start_ms, event.end_ms, event.style, event.text,
-                                         DROPPED_OVERLAP_VECTOR, "overlapping same-style vector drawing removed behind translated text"))
-            continue
-        output.append(SanitizedEvent([event.index], event.start_ms, event.end_ms, event.style, event.text,
-                                     KEEP_ORIGINAL, risks[i][1] if risks[i][0] == SAFE_KEEP else "vector drawing retained; no overlapping clean text"))
+            action, reason = vectors_to_drop[i]
+            output.append(SanitizedEvent([event.index], event.start_ms, event.end_ms, event.style,
+                                         event.text, action, reason))
+        elif i in vector_indexes:
+            output.append(SanitizedEvent([event.index], event.start_ms, event.end_ms, event.style,
+                                         event.text, KEEP_ORIGINAL, "vector retained; standalone or decorative overlap"))
+        else:
+            output.append(SanitizedEvent([event.index], event.start_ms, event.end_ms, event.style,
+                                         event.text, KEEP_ORIGINAL, risks[i][1]))
 
     output.sort(key=lambda e: (e.start_ms, e.source_indices[0] if e.source_indices else -1))
     dropped_vectors = len(vectors_to_drop)
-    dropped_layers = sum(max(0, len(group) - 1) for group in groups) + len(collapse_indexes - grouped_members)
+    dropped_layers = sum(max(0, len(group) - 1) for group in char_groups + normal_groups)
+    dropped_layers += sum(1 for i in collapse_indexes if all(i not in g for g in char_groups + normal_groups))
     return SanitizeResult(
-        events=output,
-        collapsed_groups=len(collapsed),
-        dropped_layers=dropped_layers,
-        dropped_vectors=dropped_vectors,
-        kept_original=sum(e.action == KEEP_ORIGINAL for e in output),
+        output, len(char_groups) + len(normal_groups) + sum(1 for i in collapse_indexes if i not in char_members | grouped_members),
+        dropped_layers, dropped_vectors,
+        sum(e.action == KEEP_ORIGINAL for e in output), standalone_vectors,
     )
+
+
+def candidates_x(event: AssEventInput) -> float:
+    position = _event_position(event)
+    return position[0] if position is not None else float("inf")
 
 
 __all__ = [
     "AssEventInput", "SanitizedEvent", "SanitizeResult", "classify_effect_risk",
-    "extract_safe_position_prefix", "sanitize_ass_events", "SAFE_KEEP",
-    "COLLAPSE_TO_CLEAN", "VECTOR_DRAWING", "KEEP_ORIGINAL",
-    "DROPPED_OVERLAP_VECTOR",
+    "extract_safe_position_prefix", "sanitize_ass_events", "SAFE_KEEP_WHITELIST_TAGS",
+    "DIALOGUE_SAFE_INLINE_TAGS", "FRAGILE_EFFECT_TAGS", "SAFE_KEEP", "COLLAPSE_TO_CLEAN",
+    "VECTOR_DRAWING", "KEEP_ORIGINAL", "DROPPED_OVERLAP_VECTOR",
+    "DROPPED_STANDALONE_VECTOR", "PER_CHAR_REASSEMBLED",
 ]
