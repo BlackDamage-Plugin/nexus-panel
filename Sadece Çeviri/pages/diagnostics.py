@@ -15,9 +15,13 @@ def build_diagnostics():
 
     with ui.element("div").style("padding:16px 28px 28px;display:flex;flex-direction:column;gap:14px"):
         with ui.element("div").classes("card card-cyan"):
-            ui.label("Kayıt durumu: etkin" if diagnostics_enabled() else
-                     "Kayıt durumu: devre dışı (veri klasörü yazılamıyor olabilir)").style(
-                         f"color:{C['GREEN'] if diagnostics_enabled() else C['YELLOW']};font-weight:700")
+            ui.label("Kayıt Durumu ve Gizlilik").classes("card-title").style(f"color:{C['CYAN']}")
+            enabled = diagnostics_enabled()
+            with ui.element("div").style("display:flex;gap:8px;align-items:center;flex-wrap:wrap"):
+                ui.label("Etkin" if enabled else "Devre dışı").classes("chip chip-green" if enabled else "chip chip-yellow")
+                ui.label("Kayıt durumu: etkin" if enabled else
+                         "Kayıt durumu: devre dışı (veri klasörü yazılamıyor olabilir)").style(
+                             f"color:{C['GREEN'] if enabled else C['YELLOW']};font-weight:700")
             ui.label(f"Yerel klasör: {logs_dir()}").style(
                 f"color:{C['TEXT']};font-family:Consolas,monospace;font-size:12px;word-break:break-all")
             ui.label(
@@ -49,12 +53,13 @@ def build_diagnostics():
                 nbtn("📂 Klasörü Aç", click=open_folder, variant="ghost", size="sm")
 
         with ui.element("div").classes("card").style("max-height:65vh;overflow:auto") as entries:
-            pass
+            ui.label("Son Olaylar").classes("card-title").style(f"color:{C['TEXT']}")
 
         def refresh():
             items = recent_events(limit=100, min_level=level.value)
             entries.clear()
             with entries:
+                ui.label("Son Olaylar").classes("card-title").style(f"color:{C['TEXT']}")
                 if not items:
                     ui.label("Bu filtreye uygun kayıt yok.").style(f"color:{C['MUTED']}")
                 else:
@@ -62,7 +67,7 @@ def build_diagnostics():
                         ui.label(display_event(item)).style(
                             f"font-family:Consolas,monospace;font-size:11px;white-space:pre-wrap;"
                             f"word-break:break-word;border-bottom:1px solid {C['BORDER']};padding:5px 0;"
-                            f"color:{C['RED'] if item['level'] in ('ERROR', 'CRITICAL') else C['MUTED']}")
+                            f"color:{C['RED'] if item.get('level') in ('ERROR', 'CRITICAL') else C['MUTED']}")
 
         level.on("update:model-value", lambda _: refresh())
         refresh()

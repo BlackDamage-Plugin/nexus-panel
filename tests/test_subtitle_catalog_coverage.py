@@ -27,14 +27,21 @@ WORD_RE = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?", re.UNICODE)
 def expected_syntax_spans(text: str, ext: str) -> list[tuple[int, int]]:
     """Format-family reference syntax inventory for leak/false-positive checks."""
     spans: list[tuple[int, int]] = []
-    spans.extend(ENGINE._iter_markup(text))
+    spans.extend(ENGINE._iter_markup(text, ext))
     for pattern in (ENGINE.ENTITY_RE, ENGINE.PLACEHOLDER_RE, ENGINE.ESCAPED_CONTROL_RE,
                     ENGINE.VTT_SETTING_RE, ENGINE.INLINE_TIME_RE, ENGINE.LRC_TIME_RE,
                     ENGINE.ASS_ESCAPE_RE, ENGINE.MICRODVD_TAG_RE,
                     ENGINE.SUBVIEWER_CONTROL_RE, ENGINE.MALFORMED_TAG_RE):
         spans.extend(match.span() for match in pattern.finditer(text))
 
-    ENGINE._mask_curly_controls(text, spans)
+    if ext in (".srt", ".ass", ".ssa"):
+        ENGINE._mask_curly_controls(text, spans)
+    if ext in (".srt", ".sub"):
+        spans.extend(match.span() for match in ENGINE.ANGLE_REFERENCE_RE.finditer(text))
+    if ext in (".srt", ".sub", ".vtt"):
+        spans.extend(match.span() for match in ENGINE.ASS_REPEATED_BACKSLASH_RE.finditer(text))
+    if ext in (".sub", ".vtt"):
+        ENGINE._mask_stray_delimiters(text, spans, ext)
     if ext in (".srt", ".ass", ".ssa"):
         for pattern in (ENGINE.SRT_TIME_LINE_RE, ENGINE.COORDINATE_RE,
                         ENGINE.ASS_COMMAND_RE, ENGINE.UNKNOWN_ASS_COMMAND_RE):

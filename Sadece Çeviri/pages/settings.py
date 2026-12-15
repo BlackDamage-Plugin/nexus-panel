@@ -98,10 +98,8 @@ def build_settings():
         # 2 — ASS, vektör ve şarkı motorları
         with ui.element("section").classes("card nx-pref-card"):
             section_title("2", "ASS/Vektör &amp; Şarkı Motorları", "Biçimlendirme, işaretler ve şarkı sözleri")
-            # Bu UI sürümünde clean_complex_effects için ng_config varsayılanı veya
-            # çalışan bir prefs tüketicisi yok; sahte bir prefs anahtarı yazmıyoruz.
-            ui.html('<div class="nx-settings-note"><b>Efekt &amp; vektör temizliği</b><br>Güvenli ASS sanitizasyonu varsayılan işleyiştedir; bu sürümde ayrı aç/kapat tercihi tanımlı değil.</div>')
             for key, label, hint in (
+                ("clean_complex_effects", "Efekt & vektör temizliği", "Karmaşık ASS efekt katmanlarını ve çevrilemeyen vektörleri temizler."),
                 ("use_song_lyrics_pass", "Şarkı sözü geçişi", "Şarkı satırları için ayrı şiirsel çeviri geçişini kullanır."),
                 ("translate_song_lyrics", "Şarkı sözlerini çevir", "Şarkı sözü satırlarının hedef dile çevrilmesine izin verir."),
                 ("protect_positioning", "ASS konumlarını koru", "\\pos/\\move gibi ASS yerleşim denetimlerini korur."),

@@ -3,7 +3,7 @@ pages/glossary_page.py
 ======================
 Sözlük sayfası.
 """
-import os, json, asyncio, subprocess, threading, html, hashlib
+import os, json, asyncio, subprocess, threading, html, hashlib, unicodedata
 from datetime import datetime
 from nicegui import ui, app
 from ng_config import (
@@ -22,14 +22,198 @@ def _dom_token(value: str) -> str:
     return hashlib.sha256(value.encode('utf-8')).hexdigest()[:20]
 
 
+try:
+    from glossary.wiki_evidence_presenter import (
+        build_evidence_card, build_glossary_feature_banner, load_evidence_card_from_cache,
+    )
+except Exception:  # The UI stays usable when optional cache/presenter imports fail.
+    build_evidence_card = build_glossary_feature_banner = load_evidence_card_from_cache = None
+
+
+def _safe_text(value):
+    return str(value) if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+
+
+def _search_text(value):
+    text = _safe_text(value).casefold().replace("ı", "i")
+    return "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
+
+
+_CATEGORY_SEARCH = {
+    "characters": ("characters", "karakterler", "karakter", "character"),
+    "locations": ("locations", "lokasyonlar", "mekanlar", "mekan", "location"),
+    "organizations": ("organizations", "organizasyon", "kurumlar"),
+    "skills": ("skills", "yetenekler", "beceriler"),
+    "items": ("items", "esyalar", "esya"),
+    "terminology": ("terminology", "terimler", "terim"),
+}
+
+
+def _term_category(query):
+    query = _search_text(query)
+    for category, names in _CATEGORY_SEARCH.items():
+        if query in {_search_text(name) for name in names}:
+            return category
+    return None
+
+
+def _term_matches(terms, query):
+    query = _search_text(query)
+    if not query:
+        return True
+    for category, items in terms.items():
+        names = (_safe_text(category), *_CATEGORY_SEARCH.get(category, ()))
+        if any(query in _search_text(name) for name in names):
+            return True
+        if any(query in _search_text(item) for item in items):
+            return True
+    return False
+
+
+def _safe_terms(value):
+    if not isinstance(value, dict):
+        return {}
+    result = {}
+    for category, items in value.items():
+        if not isinstance(category, str) or not category.strip():
+            continue
+        if isinstance(items, dict):
+            items = list(items.keys())
+        elif isinstance(items, str):
+            items = [items]
+        elif not isinstance(items, (list, tuple, set)):
+            continue
+        clean = []
+        for item in items:
+            if isinstance(item, str) and item.strip() and item not in clean:
+                clean.append(item)
+        result[category] = clean
+    return result
+
+
+def _safe_glossary(value):
+    if not isinstance(value, dict):
+        return {}
+    result = {}
+    for name, data in value.items():
+        if not isinstance(name, str) or not name.strip() or name == "__canonical_titles__" or not isinstance(data, dict):
+            continue
+        entry = dict(data)
+        entry["wiki"] = _safe_text(data.get("wiki"))
+        entry["fetched_at"] = _safe_text(data.get("fetched_at"))
+        entry["terms"] = _safe_terms(data.get("terms"))
+        result[name] = entry
+    return result
+
+
+def _load_glossary():
+    try:
+        return _safe_glossary(get_glossary())
+    except Exception:
+        return {}
+
+
+def _series_evidence(data=None, cache_root=None):
+    """Cache first, explicit verification second; malformed JSON never reaches UI as raw data."""
+    data = data if isinstance(data, dict) else {}
+    wiki = _safe_text(data.get("wiki_slug") or data.get("wiki"))
+    if wiki == "—":
+        wiki = ""
+    franchise = _safe_text(data.get("franchise_key") or data.get("franchise"))
+    if not franchise and wiki:
+        franchise = f"wiki_{wiki.lower()}"
+    verification = data.get("verification") or data.get("wiki_evidence") or data.get("evidence")
+    cache = None
+    if wiki and load_evidence_card_from_cache:
+        try:
+            cache = load_evidence_card_from_cache(wiki, franchise, cache_root=cache_root)
+        except Exception:
+            cache = None
+    if isinstance(verification, dict) and build_evidence_card:
+        try:
+            franchise_data = data.get("franchise_data") if isinstance(data.get("franchise_data"), dict) else data
+            explicit = build_evidence_card(verification, franchise_data)
+            if explicit is not None:
+                return explicit
+        except Exception:
+            pass
+    if cache is not None:
+        return cache
+    if build_evidence_card:
+        try:
+            return build_evidence_card({}, {"wiki": wiki, "terms": data.get("terms", {})})
+        except Exception:
+            pass
+    return {"status": "unknown", "status_tr": "Bilinmiyor", "status_en": "Unknown", "wiki_slug": wiki,
+            "platform": "unknown", "badge": "H0/N0", "source": "", "rule": "", "warnings": (), "category_counts": {}}
+
+
+def _evidence_dict(card):
+    if isinstance(card, dict):
+        return card
+    try:
+        data = card.to_dict()
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _feature_banner(enabled, card=None):
+    if build_glossary_feature_banner:
+        try:
+            banner = build_glossary_feature_banner(bool(enabled), active_card=card)
+            if isinstance(banner, dict):
+                return banner
+        except Exception:
+            pass
+    return {"visible": not bool(enabled), "severity": "info" if not enabled else "success",
+            "message": "Wiki Terim Motoru kapalı — karakter, mekan ve evren terimleri otomatik toplanmıyor." if not enabled else "Wiki Terim Motoru açık.",
+            "action": {"label": "Tek tıkla aç", "set_pref": {"use_fandom_glossary": True}} if not enabled else None}
+
+
+def _evidence_badge(text, color):
+    ui.html(f'<span class="chip" style="color:{color};border:1px solid color-mix(in srgb,{color} 45%,transparent);'
+            f'background:color-mix(in srgb,{color} 13%,transparent)">{html.escape(_safe_text(text))}</span>')
+
+
+def _render_evidence(container, card):
+    container.clear()
+    value = _evidence_dict(card)
+    status = _safe_text(value.get("status")) or "unknown"
+    labels = {"accepted": "Doğrulandı", "provisional": "Koşullu", "rejected": "Reddedildi", "unknown": "Bilinmiyor"}
+    colors = {"accepted": C["GREEN"], "provisional": C["YELLOW"], "rejected": C["RED"], "unknown": C["MUTED"]}
+    with container:
+        ui.html(f'<div class="card-title" style="color:{C["CYAN"]};margin-bottom:8px">Neden Bu Wiki Seçildi?</div>')
+        with ui.element("div").style("display:flex;gap:7px;align-items:center;flex-wrap:wrap"):
+            _evidence_badge(labels.get(status, labels["unknown"]), colors.get(status, C["MUTED"]))
+            badge = _safe_text(value.get("badge"))
+            _evidence_badge(badge or "H0/N0", C["PURPLE2"])
+            platform = _safe_text(value.get("platform")) or "unknown"
+            _evidence_badge(platform, C["CYAN"])
+        wiki = _safe_text(value.get("wiki_slug"))
+        if wiki:
+            ui.label(f"Wiki: {wiki}").style(f"font-size:11px;color:{C['SUB']};margin-top:6px;overflow-wrap:anywhere")
+        for title, field in (("Keşif kaynağı", "source"), ("Kural", "rule")):
+            detail = _safe_text(value.get(field))
+            if detail:
+                ui.label(f"{title}: {detail[:160]}").style(f"font-size:11px;color:{C['MUTED']};margin-top:3px;overflow-wrap:anywhere")
+        if not wiki and status == "unknown":
+            ui.label("Bu seri için kanıt verisi henüz yok.").style(f"font-size:11px;color:{C['MUTED']};margin-top:6px")
+
+
+
 def build_glossary():
-    glossary = get_glossary()
+    glossary = _load_glossary()
     selected = {"series": None}
+    term_filter = [""]
+    feature_state = [False]
+    feature_prefs = load_prefs()
+    feature_state[0] = bool(feature_prefs.get("use_fandom_glossary", False)) if isinstance(feature_prefs, dict) else False
     detail_col = [None]
     _refresh_cb = [None]   # render_rows callback'i — fonksiyon tanımlandıktan sonra doldurulur
     _search_ref = [None]   # search_inp referansı
     # Sıralama tercihini prefs'ten yükle — kapat/aç döngüsünde kaybolmaz
-    _saved_sort = load_prefs().get("glossary_sort_mode", "az")
+    _saved_sort = feature_prefs.get("glossary_sort_mode", "az") if isinstance(feature_prefs, dict) else "az"
     _sort_mode  = [_saved_sort]  # az | za | date_desc | date_asc | terms_desc | terms_asc
     _sort_btns  = {}             # sort_key -> ui element referansı
 
@@ -75,21 +259,14 @@ def build_glossary():
                 )
 
             # ── Satır 3: Premium Term Arama Barı ─────────────────────────────
-            ui.html('<div style="position:relative;margin-bottom:10px">'
-                    '<div style="position:absolute;left:14px;top:50%;transform:translateY(-50%);'
-                    'font-size:15px;pointer-events:none;z-index:1">🔎</div>'
-                    '<input id="nx-term-search" type="text"'
-                    ' placeholder="Terim ara... (Yetenekler, Karakterler, Avalanche...)"'
-                    ' oninput="nxTermFilter(this.value)" autocomplete="off"'
-                    ' style="width:100%;box-sizing:border-box;padding:11px 14px 11px 42px;'
-                    'background:linear-gradient(135deg,rgba(255,255,255,.06),rgba(255,255,255,.03));'
-                    'backdrop-filter:blur(10px);border:1px solid var(--accent1)44;border-radius:12px;'
-                    'color:#e2e8f0;font-size:13px;font-family:inherit;outline:none;transition:all .2s;'
-                    'box-shadow:0 2px 16px rgba(0,0,0,.3)"/>'
-                    '<span id="nx-ts-rc" style="position:absolute;right:14px;top:50%;'
-                    'transform:translateY(-50%);font-size:11px;color:var(--accent2);'
-                    'font-weight:600;pointer-events:none;display:none"></span>'
-                    '</div>')
+            with ui.element("div").style("position:relative;margin-bottom:10px"):
+                term_inp = ui.input(placeholder="Terim ara... (Karakterler, Mekânlar, Yetenekler)").style(
+                    f"width:100%;box-sizing:border-box;background:{C['PANEL']};border:1px solid {C['BORDER']};"
+                    f"border-radius:12px;color:{C['TEXT']};padding:6px 12px;font-size:13px"
+                ).props('id="nx-term-search" autocomplete="off" clearable')
+                term_result = ui.html("").props('id="nx-ts-rc"').style(
+                    "position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--accent2);pointer-events:none"
+                )
 
             # ── Satır 4: Sıralama Kontrolleri ────────────────────────────────
             with ui.element("div").style(
@@ -220,7 +397,7 @@ def build_glossary():
                     # Sayfayı başa atmak yerine sadece listeyi yenile
                     state["glossary"] = None
                     nonlocal glossary
-                    glossary = get_glossary()
+                    glossary = _load_glossary()
                     if _refresh_cb[0]:
                         _s = _search_ref[0]
                         _refresh_cb[0](_s.value.strip() if _s else "")
@@ -229,7 +406,7 @@ def build_glossary():
                     wname = wiki_inp.value.strip().lower().replace(" ", "")
                     if not wname:
                         ui.notify("Wiki slug girin!", type="warning"); return
-                    g_cur = get_glossary()
+                    g_cur = _load_glossary()
                     already = [sn for sn, sd in g_cur.items()
                                if sd.get("wiki", "").lower().replace(" ", "") == wname]
                     if already:
@@ -250,7 +427,7 @@ def build_glossary():
                     await _run_wiki_cmd(wname, ["--force"])
 
                 async def dedupe_glossary():
-                    g = get_glossary()
+                    g = _load_glossary()
                     seen_slug = {}  # slug -> (name, term_count)
                     to_delete = []
                     for sname, sdata in g.items():
@@ -278,7 +455,7 @@ def build_glossary():
                     # Sayfayı başa atmak yerine listeyi yenile
                     state["glossary"] = None
                     nonlocal glossary
-                    glossary = get_glossary()
+                    glossary = _load_glossary()
                     if _refresh_cb[0]:
                         _s = _search_ref[0]
                         _refresh_cb[0](_s.value.strip() if _s else "")
@@ -286,6 +463,47 @@ def build_glossary():
                 nbtn("📥 WIKI ÇEK / GÜNCELLE", click=fetch_wiki)
                 nbtn("🔄 Sıfırdan Çek", click=force_update_wiki, variant="ghost", size="sm")
                 nbtn("🧹 Temizle", click=dedupe_glossary, variant="ghost", size="sm")
+
+        feature_panel = ui.element("div").classes("card card-cyan").style("padding:12px 16px")
+        evidence_panel = ui.element("div").classes("card card-cyan").style("padding:14px 18px")
+        _active_evidence = [None]
+
+        def _render_banner():
+            feature_panel.clear()
+            banner = _feature_banner(feature_state[0], _active_evidence[0])
+            if not banner.get("visible", False):
+                feature_panel.style("display:none")
+                return
+            feature_panel.style("display:block;padding:12px 16px")
+            with feature_panel:
+                with ui.element("div").style("display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"):
+                    ui.label(_safe_text(banner.get("message"))).style(f"font-size:12px;color:{C['SUB']}")
+                    action = banner.get("action") if isinstance(banner.get("action"), dict) else {}
+                    if action:
+                        def _enable():
+                            patch = action.get("set_pref") if isinstance(action.get("set_pref"), dict) else {"use_fandom_glossary": True}
+                            try:
+                                save_prefs(patch)
+                            except Exception:
+                                ui.notify("Terim motoru ayarı kaydedilemedi.", type="negative")
+                                return
+                            feature_state[0] = True
+                            if isinstance(state.get("prefs"), dict):
+                                state["prefs"].update(patch)
+                            _render_banner()
+                            ui.notify("Wiki Terim Motoru açıldı.", type="positive")
+                        nbtn(_safe_text(action.get("label")) or "Tek tıkla aç", click=_enable, variant="success", size="sm")
+
+        def _show_evidence(name=None):
+            if name is not None and name in glossary:
+                selected["series"] = name
+            data = glossary.get(selected["series"], {}) if selected["series"] else {}
+            card = _series_evidence(data)
+            _active_evidence[0] = card
+            _render_evidence(evidence_panel, card)
+            _render_banner()
+
+        _show_evidence()
 
         # ── İstatistik kartları (reaktif — render_rows her çalışınca güncellenir) ──
         _lbl_series = [None]
@@ -304,7 +522,7 @@ def build_glossary():
 
         def _refresh_stats():
             """Glossary verisinden istatistikleri yeniden hesaplar ve kartları günceller."""
-            _cur = get_glossary()
+            _cur = _load_glossary()
             _sc  = len(_cur)
             _tt  = sum(sum(len(v) for v in d.get('terms',{}).values()) for d in _cur.values())
             _avg = round(_tt / _sc, 1) if _sc else 0
@@ -336,7 +554,7 @@ def build_glossary():
             "characters":   ("chip-purple", "Karakterler",  "🧑"),
             "organizations":("chip-cyan",   "Organizasyon", "🏢"),
             "skills":       ("chip-cyan",   "Yetenekler",   "⚡"),
-            "locations":    ("chip-green",  "Lokasyonlar",  "📍"),
+            "locations":    ("chip-green",  "Mekânlar / Lokasyonlar",  "📍"),
             "items":        ("chip-yellow", "Eşyalar",      "📦"),
             "terminology":  ("chip-pink",   "Terimler",     "📝"),
         }
@@ -344,29 +562,33 @@ def build_glossary():
         rows_container = ui.element("div").style("display:flex;flex-direction:column;gap:10px")
 
         def render_rows(filter_text=""):
+            filter_text = _safe_text(filter_text)
             _refresh_cb[0] = render_rows  # callback'i kaydet (her yeniden tanımda güncelle)
             _refresh_stats()              # İstatistikleri her yenilemede güncelle
             nonlocal glossary
             # Cache'den al — zaten yüklüyse disk I/O yok
-            glossary = get_glossary()
+            glossary = _load_glossary()
             rows_container.clear()
             with rows_container:
                 # ── Filtre: seri adı VEYA wiki slug ──────────────────────────
-                _ft = filter_text.lower().strip()
-                if _ft:
-                    filtered = {
-                        k: v for k, v in glossary.items()
-                        if _ft in k.lower()
-                        or _ft in v.get("wiki", "").lower()
-                    }
-                else:
-                    filtered = dict(glossary)
+                _ft = _search_text(filter_text).strip()
+                _term = _search_text(term_filter[0]).strip()
+                filtered = {}
+                for k, v in glossary.items():
+                    if _ft and _ft not in _search_text(k) and _ft not in _search_text(v.get("wiki", "")):
+                        continue
+                    if _term and not _term_matches(v.get("terms", {}), _term):
+                        continue
+                    filtered[k] = v
+                if selected["series"] not in filtered:
+                    selected["series"] = next(iter(filtered), None)
+                _show_evidence(selected["series"])
 
                 # ── Sonuç sayacını güncelle ────────────────────────────────
                 if _result_lbl[0]:
                     _total_g = len(glossary)
                     _found_g = len(filtered)
-                    if _ft:
+                    if _ft or _term:
                         _result_lbl[0].set_content(
                             f'<span style="font-size:11px;color:var(--accent2);font-weight:700">{_found_g}/{_total_g} seri</span>'
                         )
@@ -419,10 +641,10 @@ def build_glossary():
 
                 # ── Tek seri kartı render fonksiyonu (batch çağrısı için) ──
                 def _render_one_series(sname, data):
-                    terms   = data.get("terms", {})
+                    terms   = _safe_terms(data.get("terms", {}))
                     count   = sum(len(v) for v in terms.values())
-                    fetched = data.get("fetched_at", "")[:10] or "—"
-                    wiki    = data.get("wiki", "—")
+                    fetched = _safe_text(data.get("fetched_at", ""))[:10] or "—"
+                    wiki    = _safe_text(data.get("wiki")) or "—"
 
                     # Termbase varlık kontrolü ve terim yükleme (hızlı — ağ çağrısı yok)
                     try:
@@ -629,11 +851,11 @@ def build_glossary():
                                     cat_order = [(cat, *CAT_COLORS.get(cat, ("chip-purple", cat.capitalize(), "📌")))
                                                  for cat in trms.keys()]
                                     if cat_order:
-                                        _am = {"chip-purple":"#a78bfa","chip-cyan":"#22d3ee",
-                                               "chip-green":"#4ade80","chip-yellow":"#facc15","chip-pink":"#f472b6"}
+                                        _am = {"chip-purple":C["PURPLE2"],"chip-cyan":C["CYAN"],
+                                               "chip-green":C["GREEN"],"chip-yellow":C["YELLOW"],"chip-pink":C["PINK"]}
                                         tab_html = '<div style="display:flex;flex-wrap:wrap;gap:5px;padding:10px 14px 8px;border-bottom:1px solid rgba(255,255,255,.06)">'
                                         for _idx, (_jcat, _jcls, _jlbl, _jico) in enumerate(cat_order):
-                                            _jclr     = _am.get(_jcls, "#a78bfa")
+                                            _jclr     = _am.get(_jcls, C["PURPLE2"])
                                             _jcnt     = len(trms.get(_jcat, []))
                                             _cat_safe = _dom_token(_jcat)
                                             _is_first = _idx == 0
@@ -658,7 +880,7 @@ def build_glossary():
                                             f'<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;margin:6px 0 4px;'
                                             f'background:linear-gradient(135deg,rgba(127,255,176,.08),rgba(100,200,255,.05));border:1px solid rgba(127,255,176,.2)">'
                                             f'<span style="font-size:16px">🔤</span>'
-                                            f'<span style="font-size:12px;color:#7fffb0;font-weight:600">Termbase aktif</span>'
+                                            f'<span style="font-size:12px;color:{C["GREEN"]};font-weight:600">Termbase aktif</span>'
                                             f'<span style="font-size:11px;color:{C["MUTED"]};margin-left:4px">— Sol: İngilizce &nbsp;|&nbsp; Sağ: Türkçe &nbsp;|&nbsp; <b style="color:{C["CYAN"]}">Terime tıkla → kopyala</b></span>'
                                             f'</div>'
                                         )
@@ -668,19 +890,20 @@ def build_glossary():
                                             f'background:rgba(255,200,0,.06);border:1px solid rgba(255,200,0,.15);font-size:11px;color:{C["MUTED"]}">'
                                             f'⚠ Termbase yok — "📝 Termbase Oluştur" butonuna bas</div>'
                                         )
-                                    _am2 = {"chip-purple":"#a78bfa","chip-cyan":"#22d3ee","chip-green":"#4ade80","chip-yellow":"#facc15","chip-pink":"#f472b6"}
+                                    _am2 = {"chip-purple":C["PURPLE2"],"chip-cyan":C["CYAN"],"chip-green":C["GREEN"],"chip-yellow":C["YELLOW"],"chip-pink":C["PINK"]}
                                     cats_html = ""
                                     for _cat_idx, (cat, items) in enumerate(trms.items()):
                                         chip_cls, label, icon = CAT_COLORS.get(cat, ("chip-purple", cat.capitalize(), "📌"))
-                                        _accent = _am2.get(chip_cls, "#a78bfa")
+                                        _accent = _am2.get(chip_cls, C["PURPLE2"])
                                         _tr_count = sum(1 for it in items if tbl.get(it.lower(), '').lower() not in ('', it.lower())) if tbl else 0
                                         _pct = round(_tr_count / len(items) * 100) if items else 0
-                                        _pct_color = "#4ade80" if _pct >= 80 else "#facc15" if _pct >= 40 else "#ef4444"
+                                        _pct_color = C["GREEN"] if _pct >= 80 else C["YELLOW"] if _pct >= 40 else C["RED"]
                                         _cat_safe    = _dom_token(cat)
+                                        _table = htb or cat in ("characters", "locations")
                                         _card_id     = f"nxcat_{snfs}_{_cat_safe}"
                                         _card_display = "block" if _cat_idx == 0 else "none"
                                         cats_html += (
-                                            f'<div id="{_card_id}" data-nxtab-prefix="{snfs}"'
+                                            f'<div id="{_card_id}" data-nxtab-prefix="{snfs}" data-nx-category="{_cat_safe}"'
                                             f' style="display:{_card_display};border-radius:10px;overflow:hidden;border:1px solid {_accent}22;margin-bottom:8px;margin-top:6px">'
                                             f'<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:linear-gradient(135deg,{_accent}18,{_accent}08);border-bottom:1px solid {_accent}22">'
                                             f'<span style="font-size:15px">{icon}</span>'
@@ -690,7 +913,7 @@ def build_glossary():
                                             + (f'<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:{_pct_color}22;color:{_pct_color};font-weight:700">%{_pct}</span>' if htb else '')
                                             + f'</span></div><div style="padding:8px">'
                                         )
-                                        if htb:
+                                        if _table:
                                             cats_html += (
                                                 f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:0;padding:4px 8px 6px;font-size:10px;font-weight:700;letter-spacing:.5px;color:{C["MUTED"]};border-bottom:1px solid {_accent}15;margin-bottom:4px">'
                                                 f'<span>🇬🇧 İNGİLİZCE</span><span>🇹🇷 TÜRKÇE</span></div>'
@@ -706,10 +929,10 @@ def build_glossary():
                                             _translated = _tr and _tr.lower() != item.lower()
                                             _bg = "rgba(255,255,255,.02)" if i % 2 == 0 else "transparent"
                                             safe_item = html.escape(item, quote=True)
-                                            if htb:
-                                                _tr_d = _tr if _tr else item
+                                            if _table:
+                                                _tr_d = _tr if _tr else (item if htb else "—")
                                                 safe_tr = html.escape(_tr_d, quote=True)
-                                                _trc  = "#7fffb0" if _translated else C["MUTED"]
+                                                _trc  = C["GREEN"] if _translated else C["MUTED"]
                                                 _trs  = "font-weight:600" if _translated else "opacity:.5"
                                                 cats_html += (
                                                     f'<div class="nx-term-row" data-term="{html.escape(item.lower() + " " + _tr_d.lower(), quote=True)}"'
@@ -731,9 +954,11 @@ def build_glossary():
 
                             def _toggle(
                                 dd=detail_div, ei=expand_icon, hr=header_row,
-                                op=_open, dr=_detail_rendered, rdf=_render_detail
+                                op=_open, dr=_detail_rendered, rdf=_render_detail, sn=sname
                             ):
                                 op[0] = not op[0]
+                                if op[0]:
+                                    _show_evidence(sn)
                                 if op[0]:
                                     if not dr[0]:
                                         dr[0] = True
@@ -753,6 +978,8 @@ def build_glossary():
                                         f"border-bottom:1px solid {C['BORDER']}00;cursor:pointer;transition:background 0.15s"
                                     )
                             header_row.on("click", _toggle)
+                            if term_filter[0]:
+                                _toggle()
 
                 # ── Batch render: 8'er 8'er, event loop'a yield ederek ──────────
                 BATCH = 8
@@ -761,6 +988,14 @@ def build_glossary():
                     for _sn, _sd in chunk:
                         _render_one_series(_sn, _sd)
                     nxt = idx + BATCH
+                    if term_filter[0]:
+                        category = _term_category(term_filter[0])
+                        if category:
+                            for sn, sd in chunk:
+                                if category in sd.get("terms", {}):
+                                    ui.run_javascript("if(window.nxTabSwitch)window.nxTabSwitch(" + json.dumps(_dom_token(sn)) + "," + json.dumps(_dom_token(category)) + ");")
+                        else:
+                            ui.run_javascript("if(window.nxTermFilter)window.nxTermFilter(" + json.dumps(term_filter[0], ensure_ascii=True) + ");")
                     if nxt < len(filtered_items):
                         ui.timer(0.0, lambda i=nxt: _render_batch(i), once=True)
 
@@ -788,6 +1023,20 @@ def build_glossary():
                 val = str(e.args[0]) if e.args[0] else ""
             render_rows(val.strip())
         search_inp.on("input", _on_search_input)
+        search_inp.on("update:model-value", _on_search_input)
+
+        def _on_term(e):
+            value = _safe_text(e.args if isinstance(e.args, str) else term_inp.value).strip()
+            if value == term_filter[0]:
+                return
+            term_filter[0] = value
+            if _refresh_cb[0]:
+                _refresh_cb[0](_safe_text(search_inp.value).strip())
+            if not value:
+                term_result.set_content("")
+            if not _term_category(value):
+                ui.run_javascript("if(window.nxTermFilter)window.nxTermFilter(" + json.dumps(value, ensure_ascii=True) + ");")
+        term_inp.on("update:model-value", _on_term)
 
         # ── Anlık Güncelleme: Çeviri sırasında yeni veri gelince otomatik yenile ──
         # glossary JSON dosyasının mtime'ı değişince → listeyi + sayaçları güncelle
@@ -830,7 +1079,7 @@ def build_glossary():
                         _filter = _s.value.strip() if _s else ""
                         if _refresh_cb[0]:
                             _refresh_cb[0](_filter)
-                        _cur = get_glossary()
+                        _cur = _load_glossary()
                         _new_tt = sum(sum(len(v) for v in d.get("terms",{}).values()) for d in _cur.values())
                         ui.notify(
                             f"📚 Termbase / Glossary güncellendi! {len(_cur)} seri · {_new_tt} terim",
@@ -954,14 +1203,15 @@ def _select_series(series_name, detail_panel, glossary):
         return
     detail_panel.clear()
     data  = glossary.get(series_name, {})
-    terms = data.get("terms", {})
+    data = data if isinstance(data, dict) else {}
+    terms = _safe_terms(data.get("terms", {}))
     total = sum(len(v) for v in terms.values())
-    wiki  = data.get("wiki", "—")
-    fetched = data.get("fetched_at", "")[:10] if data.get("fetched_at") else "—"
+    wiki  = _safe_text(data.get("wiki")) or "—"
+    fetched = _safe_text(data.get("fetched_at"))[:10] or "—"
     CAT_COLORS = {
         "characters": ("chip-purple", "Karakterler", "🧑"),
         "skills":     ("chip-cyan",   "Yetenekler",  "⚡"),
-        "locations":  ("chip-green",  "Lokasyonlar", "📍"),
+        "locations":  ("chip-green",  "Mekânlar / Lokasyonlar", "📍"),
         "items":      ("chip-yellow", "Eşyalar",     "📦"),
         "terminology":("chip-pink",   "Terimler",    "📝"),
     }

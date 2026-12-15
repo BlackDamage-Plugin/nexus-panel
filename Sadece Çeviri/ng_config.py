@@ -180,6 +180,7 @@ def load_prefs() -> dict:
         "use_episode_context":   True,
         "nsfw_mode":             False,
         "protect_positioning":   True,
+        "clean_complex_effects": True,   # Karmaşık ASS efekt katmanlarını + vektörleri temizle
         "romaji_block":          True,
         "skip_romaji_mode":      True,   # romaji_block ile senkron — translator bu anahtarı kullanır
         "use_style_suffix_detection": True,

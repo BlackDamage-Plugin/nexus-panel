@@ -271,7 +271,7 @@ class RedactionTests(unittest.TestCase):
         self.assertIn("İstanbul çevirisi tamamlandı", redact_secrets("İstanbul çevirisi tamamlandı"))
 
     def test_token_does_not_leak_to_json_or_markdown(self):
-        token = "sk-" + "or-v1-0123456789abcdef0123456789"
+        token = "sk-" + "or-v1-" + "0123456789abcdef0123456789"
         recorder = make_recorder()
         recorder.record_warning("main_translation", "provider returned " + token)
         recorder.record_line_event("main_translation", 1, "Default", "failed", "kept", before_snippet=token)
@@ -292,9 +292,9 @@ def _redaction_case(label, token):
 
 for _label, _token in (
     ("sk_openai", "sk-" + "abcdefghijklmnop"),
-    ("sk_openrouter", "sk-" + "or-v1-0123456789abcdef"),
+    ("sk_openrouter", "sk-" + "or-v1-" + "0123456789abcdef"),
     ("google_ai", "AIza" + "SyA1234567890123456789012345678901234"),
-    ("oauth_ya29", "ya29.a0AfH6SMA-0123456789abcdef"),
+    ("oauth_ya29", "ya29." + "a0AfH6SMA-0123456789abcdef"),
     ("github_personal", "ghp_" + "1234567890abcdefghijklmnopqrstuv"),
     ("github_fine_grained", "github_pat_" + "1234567890abcdefghijklmnop"),
     ("bearer", "Bearer abcdef0123456789"),
@@ -314,13 +314,13 @@ class BundleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "translated.ass"
             journal = PipelineFlightRecorder.resolve_journal_dir(str(output))
-            self.assertEqual(journal, Path(tmp) / "Günlük Kayıtları")
+            self.assertEqual(journal, Path(tmp).resolve() / "Günlük Kayıtları")
             self.assertTrue(journal.is_dir())
 
     def test_resolve_journal_dir_accepts_existing_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             journal = PipelineFlightRecorder.resolve_journal_dir(tmp)
-            self.assertEqual(journal.parent, Path(tmp))
+            self.assertEqual(journal.parent, Path(tmp).resolve())
 
     def test_custom_folder_name_is_used(self):
         with tempfile.TemporaryDirectory() as tmp:

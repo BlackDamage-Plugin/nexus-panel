@@ -146,11 +146,9 @@ class PreferenceContractTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIn(key, self.settings_source)
 
-    def test_no_fake_complex_effect_preference_is_written(self):
-        # ng_config has no such key in this branch; the UI documents that the
-        # sanitizer is fixed-on instead of silently inventing a prefs contract.
-        self.assertNotIn("clean_complex_effects", self.config_keys)
-        self.assertIn("ayrı aç/kapat tercihi tanımlı değil", self.settings_source)
+    def test_complex_effect_preference_is_exposed(self):
+        self.assertIn("clean_complex_effects", self.config_keys)
+        self.assertIn("clean_complex_effects", self.settings_source)
 
 
 class TranslationLoggingContractTests(unittest.TestCase):
