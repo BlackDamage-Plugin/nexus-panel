@@ -260,7 +260,8 @@ def pre_translate_terms(
     existing_base_terms = {}
     if os.path.exists(base_path):
         try:
-            existing_base_terms = json.load(open(base_path, 'r', encoding='utf-8')).get('terms', {})
+            with open(base_path, 'r', encoding='utf-8') as _base_file:
+                existing_base_terms = json.load(_base_file).get('terms', {})
         except Exception:
             pass
 
@@ -323,7 +324,7 @@ def pre_translate_terms(
 
         # PreScan-First filter: filter terms_by_cat down to ONLY terms that actually
         # appear in the current subtitle's dialogue lines (NEVER fall back to all 221/1430!).
-        if dialogue_lines:
+        if dialogue_lines is not None:
             try:
                 from glossary.prescan_orchestrator import (
                     scan_corpus as _tb_scan_corpus,
@@ -433,18 +434,18 @@ def pre_translate_terms(
         try:
             total_out = sum(len(v) for v in base_terms.values())
             if total_out > 0:
-                json.dump(
-                    {
-                        'meta': {
-                            'anime': clean_title, 'media_type': media_type,
-                            'translated_at': datetime.datetime.now().isoformat(),
-                            'total_terms': total_out, 'type': 'base',
+                with open(base_path, 'w', encoding='utf-8') as _base_file:
+                    json.dump(
+                        {
+                            'meta': {
+                                'anime': clean_title, 'media_type': media_type,
+                                'translated_at': datetime.datetime.now().isoformat(),
+                                'total_terms': total_out, 'type': 'base',
+                            },
+                            'terms': base_terms,
                         },
-                        'terms': base_terms,
-                    },
-                    open(base_path, 'w', encoding='utf-8'),
-                    ensure_ascii=False, indent=2,
-                )
+                        _base_file, ensure_ascii=False, indent=2,
+                    )
                 if verbose:
                     print(f'[Termbase] Base kaydedildi: {total_out} terim → {os.path.basename(base_path)}')
             else:

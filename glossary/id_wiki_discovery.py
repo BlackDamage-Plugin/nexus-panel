@@ -343,11 +343,14 @@ def slug_variants(title: str) -> list:
     'Solo Leveling' → ['solo-leveling', 'sololeveling']
     'Baccano!'      → ['baccano']
     """
-    words = re.findall(r"[A-Za-z0-9]+", title or "")
+    # Preserve non-Latin letters so a directly supplied Japanese title still
+    # reaches the low-trust CharGate candidate path instead of disappearing.
+    # ASCII-only IDs/labels continue to produce the same stable variants.
+    words = re.findall(r"[^\W_]+", title or "", flags=re.UNICODE)
     if not words:
         return []
-    hyphen = "-".join(words).lower()
-    concat = "".join(words).lower()
+    hyphen = "-".join(words).casefold()
+    concat = "".join(words).casefold()
     out = [hyphen]
     if concat != hyphen:
         out.append(concat)
