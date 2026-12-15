@@ -45,11 +45,11 @@ __all__ = [
 #: Yer tutucu biçimi: ⟪NX_0001⟫, ⟪NX_0002⟫ ...
 _PLACEHOLDER_FMT = "⟪NX_%04d⟫"
 
-#: Geçerli yer tutucu (yalnız 4 haneli, sıfır dolgulu).
-PLACEHOLDER_RE = re.compile(r"⟪NX_(\d{4})⟫")
+#: Geçerli yer tutucu (en az 4 hane; eski 4 haneli biçimle uyumlu).
+PLACEHOLDER_RE = re.compile(r"⟪NX_([0-9]{4,})⟫")
 
-#: Bozuk / bilinmeyen yer tutucu kalıntısı: ⟪ ... ⟫ arası (kısa).
-_GARBAGE_RE = re.compile(r"⟪[^⟫]{0,16}⟫")
+#: Bozuk / bilinmeyen yer tutucu kalıntısı, tek taraflı ayraçlar dâhil.
+_GARBAGE_RE = re.compile(r"⟪[^⟫\r\n]{0,40}⟫|⟪NX_[0-9]{0,12}|(?<!\w)NX_[0-9]{1,12}|[⟪⟫]", re.I)
 
 #: Tek başına baskı komutu \\N, \\n veya \\h. Süslü parantez blokları
 #: iç içe olabildiği için regex yerine aşağıdaki dengeli tarayıcıyla ayrılır.
@@ -231,23 +231,31 @@ def _handle_placeholders(text: str, prepared: PreparedSentence, strict: bool):
     """Yer tutucuları doğrular; (temiz_metin, eksik_tagler) döndürür."""
     known = prepared.placeholder_map
     found: set = set()
+    ordered = []
 
     def _check(m: re.Match) -> str:
         token = m.group(0)
         if PLACEHOLDER_RE.fullmatch(token) and token in known:
             found.add(token)
+            ordered.append(token)
             return token  # geçerli — aşağıda değiştirilecek
         if strict:
-            raise ValueError(f"bilinmeyen/bozuk yer tutucu: {token}")
+            raise ValueError("bilinmeyen/bozuk yer tutucu")
         return ""
 
-    # Geçerli yer tutucular korunur; bozuk/bilinmeyen ⟪...⟫ kalıntıları temizlenir.
+    # Geçerli yer tutucuları korunur; bozuk/bilinmeyen kalıntılar temizlenir.
     text = _GARBAGE_RE.sub(_check, text)
+    expected = [ph for ph, _ in prepared.placeholders]
+    if ordered and (len(ordered) != len(set(ordered)) or
+                     ordered != [ph for ph in expected if ph in found]):
+        if strict:
+            raise ValueError("yer tutucu sırası veya tekrar hatası")
+        # Reordered/duplicated known tokens are not safely restorable.
+        return prepared.original_text[len(prepared.leading_prefix):], []
 
     missing_tags = [tag for ph, tag in prepared.placeholders if ph not in found]
     if missing_tags and strict:
-        missing = [ph for ph, _t in prepared.placeholders if ph not in found]
-        raise ValueError(f"eksik yer tutucu(lar): {', '.join(missing)}")
+        raise ValueError("eksik yer tutucu")
 
     return text, missing_tags
 
@@ -263,6 +271,7 @@ def restore_whole_sentence(translated_masked: str,
     * Eksik yer tutucu (strict=False): etiketleri cümlenin SONUNA orijinal
       sırayla eklenir — cümlenin anlamı korunur, tag dengesi bozulmaz.
     * Bozuk/bilinmeyen yer tutucu (strict=False): temizlenir (strict=True: ValueError).
+    * Bilinen yer tutucuların sırası veya tekrarı bozulursa kaynak korunur.
     * Çeviride sızıntı yapmış ham tag blokları temizlenir (strict=True: ValueError).
     * Çıktıda asla ``\\n``/``\\r`` üretilmez; ham etiket sızıntısı olmaz.
     """

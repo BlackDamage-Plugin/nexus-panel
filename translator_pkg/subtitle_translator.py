@@ -44,6 +44,10 @@ from model_catalog import CatalogError, ag_chat_url, fetch_catalog
 from provider_guard import (ProviderHalt, inspect_response, require_provider,
                             stop_for_no_content)
 from subtitle_safety import protect_inline, visible_text
+from translator_pkg.response_parser import (compact_prompt, is_untranslated_english,
+                                             marker_integrity, nx_markers, parse_batch_response,
+                                             prompt_marker_rules, raw_subtitle_control,
+                                             source_is_safe_for_nx, strip_nx_markers)
 
 if getattr(sys, 'frozen', False):
     SCRIPT_DIR = os.path.dirname(sys.executable)
@@ -125,6 +129,7 @@ def _additional_context_for_batch(context: str, lines_batch: list[str], max_char
             continue
         if "ONAYLANMIŞ TERİMLER" in line:
             skip_legacy_terms = True
+            in_idiom = False
             continue
         if skip_legacy_terms:
             if line and set(line) <= {"─", "-", "_"}:
@@ -135,11 +140,17 @@ def _additional_context_for_batch(context: str, lines_batch: list[str], max_char
             idiom_lines = [line]
             continue
         if in_idiom:
+            if line.startswith(('BATCH TERMBANK', 'PATF', 'GLOSSARY', 'TERMINOLOGY')):
+                in_idiom = False
+                output.append(line)
+                continue
             match = re.match(r'-\s*["\'](.+?)["\']\s+means:', line, re.I)
             if match and re.search(r"(?<!\w)" + re.escape(match.group(1)) + r"(?!\w)", source, re.I):
                 idiom_lines.append(line)
             elif line.startswith("Translate these idioms") and len(idiom_lines) > 1:
                 idiom_lines.append(line)
+            elif not line.startswith('-') and line and set(line) <= {'─', '-', '_'}:
+                in_idiom = False
             continue
         output.append(line)
     if idiom_lines and len(idiom_lines) > 1:
@@ -161,9 +172,27 @@ def _translation_content(payload, *, google=False, ollama=False):
         if ollama:
             value = payload['response']
         elif google:
-            value = payload['candidates'][0]['content']['parts'][0]['text']
+            parts = payload['candidates'][0]['content']['parts']
+            if not isinstance(parts, list):
+                return None
+            # Google thought parts are not translation, even when they have text.
+            chunks = [part.get('text') for part in parts if isinstance(part, dict)
+                      and part.get('thought') is not True and isinstance(part.get('text'), str)]
+            value = ''.join(chunks)
         else:
             value = payload['choices'][0]['message']['content']
+            if isinstance(value, list):
+                # OpenAI-compatible providers may return typed content blocks.
+                chunks = []
+                for part in value:
+                    if not isinstance(part, dict) or part.get('type') not in (None, 'text', 'output_text'):
+                        continue
+                    text = part.get('text')
+                    if isinstance(text, dict):
+                        text = text.get('value')
+                    if isinstance(text, str):
+                        chunks.append(text)
+                value = ''.join(chunks)
     except (KeyError, IndexError, TypeError, AttributeError):
         return None
     return value.strip() if isinstance(value, str) and value.strip() else None
@@ -518,14 +547,16 @@ class SubtitleTranslator:
         """
         if pairs:
             self._context_window = [
-                (visible_text(str(src)), visible_text(str(tr)))
+                (strip_nx_markers(visible_text(strip_nx_markers(str(src)))),
+                 strip_nx_markers(visible_text(strip_nx_markers(str(tr)))))
                 for src, tr in pairs[-self._context_window_size:]
             ]
 
     def _safe_context_window(self) -> list:
         """Only dialogue from previous batches may return to a model prompt."""
-        pairs = [(visible_text(str(src)), visible_text(str(tr)))
-                 for src, tr in self._context_window]
+        def clean(value):
+            return strip_nx_markers(visible_text(strip_nx_markers(str(value)))).strip()
+        pairs = [(clean(src), clean(tr)) for src, tr in self._context_window]
         return [(src, tr) for src, tr in pairs if src and tr]
 
     def get_context_window(self) -> list:
@@ -539,7 +570,8 @@ class SubtitleTranslator:
         lang : referans dilin adı (AI'ya söylenir, örn. 'Japanese')
         subtitle_tracks.read_dialogue_lines() ile doldurulur.
         """
-        self._reference_lines = [visible_text(str(line)) for line in lines] if lines else None
+        self._reference_lines = [strip_nx_markers(visible_text(strip_nx_markers(str(line))))
+                                 for line in lines] if lines else None
         self._reference_lang  = lang or "Japanese"
 
     def clear_reference_lines(self):
@@ -618,6 +650,8 @@ class SubtitleTranslator:
         # FIX11: config yolunu self._config_path (NEXUS_USER_DIR → SCRIPT_DIR) üzerinden
         # çöz; GUI farklı cwd'den başlasa bile kullanıcı yapılandırması bulunur.
         config_path = self._config_path
+        has_saved_prompt = False
+        self._using_bundled_prompt = False
         if os.path.exists(config_path):
              try:
                  with open(config_path, 'r', encoding='utf-8') as f:
@@ -649,6 +683,7 @@ class SubtitleTranslator:
                     _tpl = json.load(_f)
                 if "system_prompt" in _tpl and _tpl["system_prompt"].strip():
                     self.config["system_prompt"] = _tpl["system_prompt"]
+                    self._using_bundled_prompt = (_tpl_path == bundled_root() / "prompt_template.json")
                 if "few_shot_examples" in _tpl and isinstance(_tpl["few_shot_examples"], list):
                     self.config["few_shot_examples"] = _tpl["few_shot_examples"]
                 print(f"{Fore.CYAN}[Prompt] prompt_template.json yuklendi "
@@ -831,6 +866,15 @@ class SubtitleTranslator:
         """
         if not text or not text.strip():
             return text
+        if '⟪' in text or '⟫' in text or re.search(r'\bNX_\d', text, re.I):
+            if not source_is_safe_for_nx(text):
+                return text
+            translated = self.translate_single_line(text, retries)
+            if translated is None:
+                return None
+            parsed = parse_batch_response(translated, 1, [text]) if isinstance(translated, str) else None
+            return (parsed.translations.get(1, text) if parsed and
+                    marker_integrity(text, parsed.translations.get(1, text)) else text)
         protected = protect_inline(text)
         if protected.reason or not protected.chunks:
             return text  # Unknown or timed syntax: do not transmit it.
@@ -842,7 +886,11 @@ class SubtitleTranslator:
             translated = self.translate_single_line(protected.chunks[0], retries)
             if translated is None:
                 return None  # Preserve the existing no-key error contract.
-            translated = [translated]
+            if isinstance(translated, str):
+                parsed = parse_batch_response(translated, 1, [protected.chunks[0]])
+                translated = [parsed.translations.get(1, protected.chunks[0])]
+            else:
+                translated = [translated]
         return protected.rebuild(translated)
 
     def translate_single_line(self, text, retries=5):
@@ -922,9 +970,11 @@ class SubtitleTranslator:
                     is_google_api = self._is_google_api
                     headers = {"Authorization": f"Bearer {current_key}", "Content-Type": "application/json", "HTTP-Referer": "https://antigravity.dev", "X-Title": "Antigravity"}
                 
-                base_prompt = (self.config['system_prompt']
-                               .replace('{0}', self.config['source_lang'])
-                               .replace('{1}', self.config['target_lang']))
+                base_prompt = compact_prompt(
+                    self.config['system_prompt'].replace('{0}', self.config['source_lang'])
+                    .replace('{1}', self.config['target_lang']),
+                    max_chars=1800 if getattr(self, '_using_bundled_prompt', False) else 8000,
+                )
 
                 # Shortening is a content-only task; series metadata, glossary
                 # and idiom notes add cost and can bias the shortened wording.
@@ -962,9 +1012,11 @@ class SubtitleTranslator:
                     
                     strict_rules = "".join(rules_list)
                 
-                if self.config.get("english_only"):
-                    strict_rules += "4. TRANSLATE ONLY ENGLISH. If a word or phrase is NOT English (e.g. Japanese via romaji), KEEP IT EXACTLY AS IS.\n"
-                
+                if self.config.get("english_only") and not getattr(self, '_jp_primary', False):
+                    strict_rules += "- Translate English dialogue; keep foreign proper names and honorifics unchanged.\n"
+                marker_rules = prompt_marker_rules([text])
+                if marker_rules:
+                    strict_rules += marker_rules + "\n"
                 
                 prompt = f"{base_prompt}{strict_rules}\nTEXT: {text}"
                 
@@ -1140,11 +1192,23 @@ class SubtitleTranslator:
         or a newly generated tag leaves that cue unchanged.
         """
         sources = list(lines_batch)
+        def nx_candidate(value):
+            return '⟪' in value or '⟫' in value or bool(re.search(r'\bNX_\d', value, re.I))
         protected = [protect_inline(line if isinstance(line, str) else str(line))
+                     if not nx_candidate(line if isinstance(line, str) else str(line)) else None
                      for line in sources]
         outgoing = []
         slots = []
         for cue_idx, item in enumerate(protected):
+            source = sources[cue_idx] if isinstance(sources[cue_idx], str) else str(sources[cue_idx])
+            if item is None:
+                # The ASS whole-sentence adapter has already masked inline
+                # syntax. Keep that one sentence intact, but never forward raw
+                # controls or malformed NX remnants alongside it.
+                if source_is_safe_for_nx(source):
+                    outgoing.append(source)
+                    slots.append((cue_idx, 0))
+                continue
             if item.reason or len(item.chunks) > 24:
                 continue  # Unsupported/malformed/drawing/karaoke: fail closed.
             for chunk_idx, chunk in enumerate(item.chunks):
@@ -1158,8 +1222,8 @@ class SubtitleTranslator:
         original_refs = getattr(self, '_reference_lines', None)
         if original_refs:
             self._reference_lines = [
-                visible_text(original_refs[cue_idx]) if cue_idx < len(original_refs) else ''
-                for cue_idx, _ in slots
+                strip_nx_markers(visible_text(strip_nx_markers(str(original_refs[cue_idx]))))
+                if cue_idx < len(original_refs) else '' for cue_idx, _ in slots
             ]
         try:
             # Keep fragment batches bounded even for a cue with many inline tags.
@@ -1167,8 +1231,8 @@ class SubtitleTranslator:
             for start in range(0, len(outgoing), 20):
                 if original_refs:
                     self._reference_lines = [
-                        visible_text(original_refs[cue_idx]) if cue_idx < len(original_refs) else ''
-                        for cue_idx, _ in slots[start:start + 20]
+                        strip_nx_markers(visible_text(strip_nx_markers(str(original_refs[cue_idx]))))
+                        if cue_idx < len(original_refs) else '' for cue_idx, _ in slots[start:start + 20]
                     ]
                 part = self._translate_batch_unprotected(outgoing[start:start + 20])
                 if not isinstance(part, list) or len(part) != len(outgoing[start:start + 20]):
@@ -1178,10 +1242,19 @@ class SubtitleTranslator:
             if original_refs:
                 self._reference_lines = original_refs
 
-        grouped = [[None] * len(item.chunks) for item in protected]
+        grouped = [[None] * (len(item.chunks) if item is not None else 1) for item in protected]
         for (cue_idx, chunk_idx), value in zip(slots, translated):
             grouped[cue_idx][chunk_idx] = value
-        return [item.rebuild(grouped[i]) for i, item in enumerate(protected)]
+        output = []
+        for index, item in enumerate(protected):
+            if item is None:
+                source = sources[index] if isinstance(sources[index], str) else str(sources[index])
+                value = grouped[index][0]
+                output.append(value if isinstance(value, str) and value.strip() and
+                              marker_integrity(source, value) else source)
+            else:
+                output.append(item.rebuild(grouped[index]))
+        return output
 
     def _translate_batch_unprotected(self, lines_batch):
         if getattr(self, '_provider_route', '') in ('antigravity', 'google'):
@@ -1306,9 +1379,11 @@ class SubtitleTranslator:
                     is_google_api = self._is_google_api
                     headers = {"Authorization": f"Bearer {current_key}", "Content-Type": "application/json", "HTTP-Referer": "https://antigravity.dev", "X-Title": "Antigravity"}
 
-                base_instruction = (self.config["system_prompt"]
-                                    .replace("{0}", self.config["source_lang"])
-                                    .replace("{1}", self.config["target_lang"]))
+                base_instruction = compact_prompt(
+                    self.config["system_prompt"].replace("{0}", self.config["source_lang"])
+                    .replace("{1}", self.config["target_lang"]),
+                    max_chars=1800 if getattr(self, '_using_bundled_prompt', False) else 8000,
+                )
 
                 # Medya baglamı enjeksiyonu (anime/dizi metadata)
                 # HStream modunda _media_context yine gönderilir (bölüm bilgisi önemli)
@@ -1370,15 +1445,7 @@ class SubtitleTranslator:
                     
                     additional_rules = "".join(rules_list)
                 else:
-                    # Normal mod: dogal tercume + sansursuz kural
-                    additional_rules = "- Translate naturally. Keep the meaning.\n"
-                    additional_rules += "- TRANSLATE EVERYTHING. Do not leave lines in English.\n"
-                    additional_rules += "- Translate all-caps text (e.g. SIGNS, LOCATIONS, SCHOOL NAMES).\n"
-                    additional_rules += "- Example: 'HIGH SCHOOL' -> 'LİSESİ', 'LIBRARY' -> 'KÜTÜPHANESİ'.\n"
-                    additional_rules += "- Do not treat long sentences as proper nouns just because they are capitalized.\n"
-                    # Do not add unrequested instructions to override a provider
-                    # refusal or turn masked source text into explicit content.
-                    additional_rules += "- Preserve masking present in the source text.\n"
+                    additional_rules = "- Translate naturally, including short dialogue and on-screen text; preserve source masking.\n"
 
                 # Signs are identified locally; no technical cue marker is sent.
                 additional_rules += (
@@ -1388,17 +1455,14 @@ class SubtitleTranslator:
                     "  Do NOT add punctuation if the source has none.\n"
                 )
 
-                if self.config.get("english_only"):
-                    additional_rules += "- TRANSLATE ONLY ENGLISH WORDS. Keep foreign words (Japanese, Korean, etc.) UNCLAIMED/UNTRANSLATED.\n"
+                if self.config.get("english_only") and not self._jp_primary:
+                    additional_rules += "- Keep foreign proper names and honorifics unchanged; translate English dialogue.\n"
 
 
-                # Her modda geçerli: Türkçe çıktıda asla Japonca zamir kullanma
-                additional_rules += (
-                    "- CRITICAL: NEVER write Japanese pronouns in your Turkish output. "
-                    "'boku', 'ore', 'watashi', 'atashi', 'ware', 'washi' mean 'I/me' in Japanese. "
-                    "In Turkish output, ALWAYS use 'Ben' or omit the subject entirely. "
-                    "Example: Source 'I'm in trouble' → Turkish 'Başım belada', NOT 'Boku belada'.\n"
-                )
+                # Avoid repeating this rule when the selected prompt already
+                # contains it; one concise copy is sufficient.
+                if not re.search(r'(?i)japanese (?:personal )?pronouns', base_instruction):
+                    additional_rules += "- Do not use Japanese pronouns in Turkish; use Ben or omit the subject.\n"
 
 
                 # ── NUMBERED LINES: #N\nOriginal> ...\nTranslation> format (kayma-proof) ──
@@ -1488,68 +1552,47 @@ class SubtitleTranslator:
                 # Sabit kurallar → system mesajı (model bu kuralları önce bağlam olarak okur)
                 # Dinamik INPUT (satırlar) → user mesajı
                 # Google API: systemInstruction alanı | OpenRouter/AG: messages[{system},{user}]
+                # One authoritative format, no legacy [LN] or raw ASS
+                # instructions. Dynamic marker rules are sent only when a
+                # whole-sentence adapter actually supplied such markers.
+                marker_rules = prompt_marker_rules(lines_batch)
                 system_content = f"""{base_instruction}
 STRICT INSTRUCTIONS:
 {additional_rules}
-- For EACH entry (#1, #2, #3 ...) fill ONLY the "Translation>" field with the Turkish translation.
-- Do NOT modify the #N numbers, the "Original>" lines, or the structure.
-- Do NOT merge, split, skip, or add entries.
-- Do NOT add conversational text — ONLY the filled entries.
-- NEVER leave Translation> identical to the Original> if it is a real English sentence.
-- TRANSLATE ALL English sentences including short ones: "Are you okay?" → "İyi misin?"
-- If it's a character name (e.g. "Rudeus") or game variable ("§§0§§"), keep it as-is.
-
-CRITICAL - PLACEHOLDERS (DO NOT MODIFY):
-- __NL__ = line break marker. Keep EXACTLY as "__NL__". NEVER replace with <br>, <br/>, <br />, \n or anything else!
-- __SL__ = soft line break. Keep as "__SL__".
-- __HS__ = hard space. Keep as "__HS__".
-- __T0__, __T1__, __T2__ etc. = inline formatting codes (italic, bold, color, etc.).
-  CRITICAL RULES for __Tn__ placeholders:
-  * Keep them IN EXACTLY THE SAME RELATIVE POSITION in the translated text.
-  * If __T0__ comes BEFORE a word in the source, it must come BEFORE the equivalent translated word.
-  * If __T0__ and __T1__ WRAP a word/phrase (open+close pair), wrap the TRANSLATED equivalent.
-  * NEVER move placeholders to the beginning or end of the line unless they were there in the source.
-  * NEVER delete or omit any __Tn__ placeholder — even if the word stays in English.
-  * Example: "He plays __T0__Tokyo Blade__T1__ songs." → "O, __T0__Tokyo Blade__T1__ şarkıları çalıyor."
-  * Example: "She is __T0__very__T1__ beautiful." → "O, __T0__çok__T1__ güzel."
-  * BAD (wrong): "__T0____T1__O, Tokyo Blade şarkıları çalıyor."  ← placeholders dumped at beginning!
-- ⟦SEP⟧ = segment separator. A line may have multiple text segments separated by ⟦SEP⟧.
-  * Translate each segment independently but keep the ⟦SEP⟧ separator EXACTLY as-is.
-  * NEVER remove, duplicate, or rewrite ⟦SEP⟧. It marks formatting boundaries.
-  * Example: "Dig Deep! ⟦SEP⟧ prep meeting at 11:30 AM." → "Dig Deep! ⟦SEP⟧ 11:30'da hazırlık toplantısı."
-- Example: "Text __NL__ More" → "Metin __NL__ Devam"  (NOT "Metin <br /> Devam")
-
-FEW-SHOT EXAMPLES (exact format you must produce):
+- Fill ONLY Translation> for each #N entry. Keep #N and Original> unchanged.
+- Do not merge, split, skip or add entries. No markdown fences or commentary.
+- Translate eligible dialogue; preserve proper names and source masking.
+- Use exact approved glossary mappings when present; do not infer missing terms.
+- Do not invent subtitle controls or physical line breaks; only source markers may appear.
+{marker_rules}
 """
-                # prompt_template.json'dan few_shot_examples yukle (varsa)
+                # Keep examples bounded and never let a default template's
+                # nine examples dominate every batch.
                 _few_shot_cfg = self.config.get("few_shot_examples", [])
-                if _few_shot_cfg:
-                    for _i, _ex in enumerate(_few_shot_cfg, 1):
+                if isinstance(_few_shot_cfg, list) and _few_shot_cfg:
+                    examples = []
+                    for _ex in _few_shot_cfg[:9]:
+                        if len(examples) >= 2:
+                            break
+                        if not isinstance(_ex, dict):
+                            continue
                         _orig = _ex.get("original", "")
-                        _tr   = _ex.get("translation", "")
-                        if _orig and _tr:
-                            system_content += f"#{_i}\nOriginal> {_orig}\nTranslation> {_tr}\n\n"
+                        _tr = _ex.get("translation", "")
+                        if (isinstance(_orig, str) and isinstance(_tr, str) and _orig and _tr
+                                and len(_orig) <= 200 and len(_tr) <= 200
+                                and not re.search(r'[\r\n]|\[L\s*\d+\]|__(?:NL|ASSNL|SL|HS)__|⟦SEP⟧', _orig + _tr, re.I)
+                                and strip_nx_markers(_orig) == _orig and strip_nx_markers(_tr) == _tr
+                                and not raw_subtitle_control(_orig) and not raw_subtitle_control(_tr)):
+                            examples.append(f"#{len(examples)+1}\nOriginal> {_orig}\nTranslation> {_tr}")
+                    if examples:
+                        system_content += "\nFORMAT EXAMPLES:\n" + "\n\n".join(examples) + "\n"
                 else:
-                    # Fallback: hardcoded 5 ornek (prompt_template.json yoksa)
-                    # FIX59: SAO'ya ozgun ornekler nötr orneklerle degistirildi
-                    # (Kirito/Asuna/AINCRAD baska eser baglami yaratmasin)
                     system_content += (
-                        "#1\nOriginal> Are you okay? You're hurt!\nTranslation> \u0130yi misin? Yaral\u0131s\u0131n!\n\n"
-                        "#2\nOriginal> I... I've always liked you, senpai.\nTranslation> Ben... Ben hep senden ho\u015flanm\u0131\u015ft\u0131m, senpai.\n\n"
-                        "#3\nOriginal> [SIGN] TRAINING GROUNDS \u2014 06:00\nTranslation> E\u011Fit\u0131M SAHASI \u2014 06:00\n\n"
-                        "#4\nOriginal> Don't worry, senpai. I'll handle it.\nTranslation> Merak etme, senpai. Ben hallederim.\n\n"
-                        "#5\nOriginal> The battle is lost... __NL__ We never had a chance.\nTranslation> Sava\u015f\u0131 kaybettik... __NL__ Hi\u00e7 \u015fans\u0131m\u0131z yoktu.\n\n"
+                        "\nFORMAT EXAMPLES:\n#1\nOriginal> Are you okay?\nTranslation> İyi misin?\n"
                     )
 
-
-                user_content = f"""You will receive EXACTLY {len(lines_batch)} numbered dialogue entries.
-Return EXACTLY {len(lines_batch)} entries. OUTPUT: Fill each Translation> field.{context_block}
-
-INPUT ({len(lines_batch)} entries):
-""" + "\n\n".join(numbered_lines) + f"""
-
-OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(lines_batch)} Translation> fields.
-"""
+                user_content = f"""INPUT ({len(lines_batch)} entries):{context_block}
+""" + "\n\n".join(numbered_lines) + "\n"
                 # ─────────────────────────────────────────────────────────────────────────
                 # ── Prompt boyutu tahmini (diagnostic) ─────────────────────────────────
                 # PATF zaten gereksiz terimleri önceden elediği için acil trim gerekmiyor.
@@ -1743,262 +1786,97 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                     print(f"{Fore.YELLOW}   [!] Yerel model yanıtında çeviri yok (gövde gizli).{Style.RESET_ALL}")
                     continue
 
-                # ── YANIT ÖN-İŞLEME ─────────────────────────────────────────────────────
-                # Model bazen markdown, preamble veya suffix gürültüsü ekler.
-                # Bunları soyarak tüm pattern'lerin başarı şansını artır.
-                _clean_text = translated_text
-
-                # 1. Markdown kod bloğu soy: ```...``` veya ```text\n...\n```
-                _clean_text = re.sub(r'```[^\n]*\n', '', _clean_text)
-                _clean_text = re.sub(r'```', '', _clean_text)
-
-                # 2. Model preamble gürültüsünü sil (ilk #N satırından önce her şeyi at)
-                # Örn: "Sure! Here are the translations:\n\n#1\n..."
-                _preamble_cut = re.search(r'(?m)^#\d+', _clean_text)
-                if _preamble_cut:
-                    _clean_text = _clean_text[_preamble_cut.start():]
-
-                # 3. Suffix gürültüsü: son Translation>'dan sonra gelen açıklama satırlarını sil
-                # Örn: "...\n\nNote: I kept the character names as-is."
-                _suffix_cut = re.search(r'\n\n(?!#\d)[A-Z][^\n]{10,}$', _clean_text, re.MULTILINE)
-                if _suffix_cut and _suffix_cut.start() > len(_clean_text) // 2:
-                    _clean_text = _clean_text[:_suffix_cut.start()]
-
-                # 4. Translation> kısmı boşsa bir sonraki satırda olabilir — düzelt
-                # "Translation>\n Türkçe metin" → "Translation> Türkçe metin"
-                _clean_text = re.sub(r'Translation>\s*\n\s*(?!#\d)(?!Original)([^\n]+)',
-                                     r'Translation> \1', _clean_text)
-
-                # Fallback pattern zinciri (en güvenilirden en geniş fallback'e)
-                _PARSE_PATTERNS = [
-                    # 0. Ana format (HTTPS): #N\nOriginal> ...\nTranslation> <metin>
-                    re.compile(
-                        r'#(?P<num>\d+)\s*\n'
-                        r'(?:Original[^>]*>\s*(?P<orig>[^\n]*)\s*\n)?'
-                        r'(?:[^#]*?)Translation>\s*(?P<body>[^\n]*(?:\n(?!#\d)[^\n]*)*)',
-                        re.MULTILINE
-                    ),
-                    # 1. Translation> satırı olmadan direkt metin: #N\n<metin>
-                    #    (model Original> satırını atlar, direkt çeviriyi yazar)
-                    re.compile(
-                        r'#(?P<num>\d+)\s*\n'
-                        r'(?:Original[^>]*>[^\n]*\n)?'   # Optional Original> line
-                        r'(?P<body>(?!#\d|Original|Translation)[^\n]+)',
-                        re.MULTILINE
-                    ),
-                    # 2. Satır içi: #N Translation> metin  VEYA  #N metin
-                    re.compile(
-                        r'#(?P<num>\d+)\s+(?:Translation>\s*)?(?P<body>.+)',
-                        re.MULTILINE
-                    ),
-                    # 3. [LN] format (eski, fallback)
-                    re.compile(
-                        r'\[L\s*(?P<num>\d+)\][:\.]?\s*(?P<body>.+)',
-                        re.MULTILINE
-                    ),
-                    # 4. L32: veya L 32 formati
-                    re.compile(
-                        r'^L\s*(?P<num>\d+)[:\s]+(?P<body>.+)',
-                        re.MULTILINE
-                    ),
-                    # 5. N. / N) format
-                    re.compile(
-                        r'^(?P<num>\d+)[.)]\s+(?P<body>.+)',
-                        re.MULTILINE
-                    ),
-                    # 6. "N: metin" format (bazı modeller colon kullanır)
-                    re.compile(
-                        r'^(?P<num>\d+):\s+(?P<body>.+)',
-                        re.MULTILINE
-                    ),
-                    # 7. Translation> N: metin  (ters sıra, nadiren)
-                    re.compile(
-                        r'Translation>\s*#?(?P<num>\d+)[:\s]+(?P<body>.+)',
-                        re.MULTILINE
-                    ),
-                ]
-                # Temizlenmiş metni kullan
-                translated_text = _clean_text
-                raw_lines = [l.strip() for l in translated_text.split('\n') if l.strip()]
-                expected  = len(lines_batch)
-
-                _translations   = {}   # {satir_no -> ceviri_metin}
-                _originals_map  = {}   # {satir_no -> kaynak_metin} (fuzzy match icin)
-                _used_pattern   = None
-                _best_partial   = {}   # En iyi kısmi sonuç (threshold'u geçemedi)
-                _best_partial_idx = None
-
-                for _pat_idx, _pattern in enumerate(_PARSE_PATTERNS):
-                    _matches = list(_pattern.finditer(translated_text))
-                    if not _matches:
-                        continue
-                    _tmp = {}
-                    for _m in _matches:
-                        _n = int(_m.group('num'))
-                        if 1 <= _n <= expected and _n not in _tmp:
-                            _body = _m.group('body').strip()
-                            # "Translation>" prefix'i AI tekrar yazdıysa temizle
-                            _body = re.sub(r'^Translation>\s*', '', _body, flags=re.IGNORECASE).strip()
-                            # "Original>" prefix'i AI son satıra sızdıysa temizle
-                            _body = re.sub(r'\s*Original>.*$', '', _body, flags=re.IGNORECASE | re.DOTALL).strip()
-                            # FIX60: Model bazen "N. " numarali baslik yazar (E21 kaniti:
-                            # "1. Uzun uykundan uyandın mı?" gibi 5 satir). Kaynak satir
-                            # numarali baslikla baslamiyorsa ceviriden de kaldir.
-                            if _body and re.match(r'^\d{1,2}[.)]\s+', _body):
-                                # kaynak metni ayni match'ten al (map bu satirda
-                                # henuz dolmamis olabilir) — yoksa onceki gecisten
-                                _orig_for_n = ''
-                                if 'orig' in _m.groupdict() and _m.group('orig'):
-                                    _orig_for_n = _m.group('orig') or ''
-                                if not _orig_for_n:
-                                    _orig_for_n = _originals_map.get(_n) or ''
-                                if not re.match(r'^\d{1,2}[.)]\s+', _orig_for_n):
-                                    _body = re.sub(r'^\d{1,2}[.)]\s+', '', _body).strip()
-                            if _body:
-                                _tmp[_n] = _body
-                            # Original metni de yakala (fuzzy match için)
-                            if 'orig' in _m.groupdict() and _m.group('orig'):
-                                _originals_map[_n] = _m.group('orig').strip()
-
-                    # ── Threshold kontrolü ─────────────────────────────────────
-                    # Büyük batch'lerde token limiti nedeniyle model yanıtı kesilebilir.
-                    # expected - 2 çok katı → %60 kural: en az %60 bulunduysa yeterli.
-                    _threshold = max(1, min(expected - 2, int(expected * 0.60)))
-                    if len(_tmp) >= _threshold:
-                        _translations = _tmp
-                        _used_pattern = _pat_idx
-                        break
-                    # Threshold altı: ileride kullanmak için en iyi kısmi sonucu sakla
-                    if len(_tmp) > len(_best_partial):
-                        _best_partial     = _tmp
-                        _best_partial_idx = _pat_idx
-
-                # Hiçbir pattern threshold'u geçemediyse — kısmi sonucu kullan
-                # (split fallback yerine: eksik satırlar orijinal metin olarak kalır)
-                if _used_pattern is None and _best_partial:
-                    _partial_pct = len(_best_partial) / expected * 100
-                    if _partial_pct >= 40:   # En az %40 bulduysa split'ten daha iyi
-                        _translations = _best_partial
-                        _used_pattern = _best_partial_idx
-                        print(f"{Fore.YELLOW}   [!] Kısmi parse: {len(_best_partial)}/{expected} "
-                              f"(%{_partial_pct:.0f}) — eksikler orijinal korunacak{Style.RESET_ALL}")
-
-                if _used_pattern is not None and len(_translations) > 0:
-                    # Eksik satırları tespit et
-                    _missing_nums = [i+1 for i in range(expected) if i+1 not in _translations]
-
-                    # ── FUZZY MATCH: Eksik satırları orijinal metne göre dene ──────
-                    if _missing_nums and _originals_map:
-                        for _mn in list(_missing_nums):
-                            _src_text = lines_batch[_mn-1].strip().lower()
-                            for _tn, _orig in _originals_map.items():
-                                if _tn not in _translations and _orig.strip().lower() == _src_text:
-                                    _translations[_tn] = _translations.get(_mn, '')
-                                    if _mn in _translations:
-                                        _translations[_mn] = _translations[_tn]
-                                    break
-                        _missing_nums = [i+1 for i in range(expected) if i+1 not in _translations]
-
-                    if _missing_nums:
-                        _miss_cnt = len(_missing_nums)
-                        _miss_pct = _miss_cnt / expected * 100
-                        if _miss_cnt <= 10 and _miss_pct <= 40:
-                            # Az sayıda eksik → küçük bir batch olarak yeniden gönder
-                            # (split fallback değil: sadece eksikler gönderilir = verimli)
-                            print(f"{Fore.YELLOW}   [!] {_miss_cnt} satir eksik — kucuk retry batch ({_miss_pct:.0f}%){Style.RESET_ALL}")
-                            _missing_lines = [lines_batch[i-1] for i in _missing_nums]
-                            try:
-                                _retry_results = self.translate_batch(_missing_lines)
-                                for _ri, _mn in enumerate(_missing_nums):
-                                    if _ri < len(_retry_results) and _retry_results[_ri]:
-                                        _translations[_mn] = _retry_results[_ri]
-                                _missing_nums = [i+1 for i in range(expected) if i+1 not in _translations]
-                                if _missing_nums:
-                                    print(f"{Fore.YELLOW}   [!] Retry sonrasi hala {len(_missing_nums)} eksik — orijinal korunacak{Style.RESET_ALL}")
-                            except ProviderHalt:
-                                raise  # A denial in the smaller retry aborts the whole batch.
-                            except Exception as _re:
-                                print(f"{Fore.RED}   [!] Eksik satir retry hatasi ({type(_re).__name__}); gövde gizli{Style.RESET_ALL}")
-                        else:
-                            # Çok fazla eksik → orijinal koru (zaten retry zinciri tekrar deneyecek)
-                            print(f"{Fore.YELLOW}   [!] {_miss_cnt} satir parse edilemedi: {_missing_nums[:5]} — orijinal korunacak{Style.RESET_ALL}")
+                # The response parser is isolated and deterministic: index is
+                # the only alignment key; echoed Original> is never output.
+                expected = len(lines_batch)
+                parsed = parse_batch_response(translated_text, expected, lines_batch)
+                _translations = {}
+                for number, value in parsed.translations.items():
+                    source = lines_batch[number - 1]
+                    if marker_integrity(source, value):
+                        _translations[number] = value
                     else:
-                        _pat_names = ['#N+Translation>', '#N-direkt', '#N-inline', '[LN]', 'L32', 'N.', 'N:', 'Tr>N']
-                        _pname = _pat_names[_used_pattern] if _used_pattern < len(_pat_names) else f'pat{_used_pattern}'
-                        if _used_pattern > 0:
-                            print(f"{Fore.YELLOW}   [!] Fallback pattern kullanildi: {_pname}{Style.RESET_ALL}")
+                        parsed.issues = tuple(sorted(set(parsed.issues) | {'marker_integrity'}))
+                _missing_nums = [i for i in range(1, expected + 1) if i not in _translations]
+                if parsed.issues:
+                    print(f"{Fore.YELLOW}   [PARSE] {','.join(parsed.issues)}; içerik gizli{Style.RESET_ALL}")
 
-                    # Dict'ten sıralı liste oluştur
-                    lines = []
-                    for _i in range(expected):
-                        _txt = _translations.get(_i+1, '').strip()
-                        if not _txt:
-                            # Son çare: orijinal metni koru
-                            _txt = lines_batch[_i]
-                        lines.append(_txt)
-
-                else:
-                    # Hiçbir pattern işe yaramadı — eski split('\n') yöntemi
-                    # A failed parse is useful; the model's raw response is not
-                    # safe to display in the UI or retain in shared logs.
-                    print(f"{Fore.YELLOW}   [!] Regex parse basarisiz — split fallback deneniyor (yanıt gizli)...{Style.RESET_ALL}")
-
-                    raw_lines = [l.strip() for l in translated_text.split('\n') if l.strip()]
-                    _fallback_aligned = {}
-                    for _rl in raw_lines:
-                        _fm = re.match(r'^\s*#(\d+)', _rl) or re.match(r'^\s*\[L(\d+)\]', _rl) or re.match(r'^\s*(\d+)[.)]\s+', _rl)
-                        if _fm:
-                            _fn = int(_fm.group(1))
-                            if 1 <= _fn <= expected and _fn not in _fallback_aligned:
-                                _fallback_aligned[_fn] = re.sub(r'^[#\d().\[\]L\s]+', '', _rl).strip()
-                    if len(_fallback_aligned) == expected:
-                        lines = [_fallback_aligned[i+1] for i in range(expected)]
-                    elif len(raw_lines) >= expected:
-                        # [FIX] raw_lines slice'ı genellikle '#1', 'Original>', 'Translation>' gibi
-                        # yapı satırları içerir — anlamsız. Sub-batch ile yeniden dene.
-                        if len(lines_batch) > 5:
-                            print(f"{Fore.YELLOW}   [SPLIT-FB] {len(lines_batch)} satır → alt-batch bölünüyor...{Style.RESET_ALL}")
-                            mid = len(lines_batch) // 2
-                            try:
-                                _fb_first  = self.translate_batch(lines_batch[:mid])
-                            except ProviderHalt:
-                                raise
-                            except Exception:
-                                _fb_first  = list(lines_batch[:mid])
-                            try:
-                                _fb_second = self.translate_batch(lines_batch[mid:])
-                            except ProviderHalt:
-                                raise
-                            except Exception:
-                                _fb_second = list(lines_batch[mid:])
-                            return (_fb_first or list(lines_batch[:mid])) + (_fb_second or list(lines_batch[mid:]))
-                        else:
-                            lines = raw_lines[:expected]
+                # A single bounded rescue is allowed for missing/unchanged
+                # English entries. Never recurse indefinitely or shift outputs.
+                depth = getattr(self, '_batch_recovery_depth', 0)
+                attempted = set()
+                def recover(indices):
+                    indices = [i for i in indices if i not in attempted]
+                    if not indices or depth >= 1:
+                        return
+                    attempted.update(indices)
+                    selected = [lines_batch[i - 1] for i in indices]
+                    if len(selected) == 1 and not nx_markers(selected[0]):
+                        try:
+                            answer = self.translate_single_line(selected[0], retries=1)
+                            if isinstance(answer, str):
+                                parsed_single = parse_batch_response(answer, 1, selected)
+                                answer = parsed_single.translations.get(1)
+                            answers = [answer] if isinstance(answer, str) else []
+                        except ProviderHalt:
+                            raise
+                        except Exception:
+                            answers = []
                     else:
-                        print(f"{Fore.RED}   [!] Parse tamamen basarisiz — alt-batch bölünüyor...{Style.RESET_ALL}")
-                        if len(lines_batch) > 5:
-                            mid = len(lines_batch) // 2
-                            print(f"{Fore.YELLOW}   [SPLIT] {len(lines_batch)} satır → {mid} + {len(lines_batch)-mid}{Style.RESET_ALL}")
-                            try:
-                                _sp_first  = self.translate_batch(lines_batch[:mid])
-                            except ProviderHalt:
-                                raise
-                            except Exception:
-                                _sp_first  = list(lines_batch[:mid])
-                            try:
-                                _sp_second = self.translate_batch(lines_batch[mid:])
-                            except ProviderHalt:
-                                raise
-                            except Exception:
-                                _sp_second = list(lines_batch[mid:])
-                            return (_sp_first or list(lines_batch[:mid])) + (_sp_second or list(lines_batch[mid:]))
-                        else:
-                            # 5 satır veya daha az → single-line fallback güvenli
-                            results = []
-                            for line in lines_batch:
-                                translated = self.translate_single_line(line, retries=3)
-                                results.append(translated if translated else line)
-                            return results
+                        refs = getattr(self, '_reference_lines', None)
+                        self._batch_recovery_depth = depth + 1
+                        try:
+                            if refs:
+                                self._reference_lines = [refs[i - 1] if i <= len(refs) else '' for i in indices]
+                            answers = self.translate_batch(selected)
+                        except ProviderHalt:
+                            raise
+                        except Exception:
+                            answers = []
+                        finally:
+                            self._reference_lines = refs
+                            self._batch_recovery_depth = depth
+                    if isinstance(answers, list) and len(answers) == len(indices):
+                        for index, answer in zip(indices, answers):
+                            if (isinstance(answer, str) and answer.strip() and
+                                    marker_integrity(lines_batch[index - 1], answer) and
+                                    not is_untranslated_english(lines_batch[index - 1], answer)):
+                                _translations[index] = answer.strip()
+
+                if _missing_nums and depth == 0 and (expected <= 5 or (len(_missing_nums) <= 10 and
+                                                      len(_missing_nums) <= expected * 0.40)):
+                    recover(_missing_nums)
+                elif not _translations and depth == 0 and expected > 1:
+                    # A model that returned unnumbered multi-line text is not
+                    # positionally safe. Split once, never copy raw rows.
+                    if expected > 5:
+                        mid = expected // 2
+                        self._batch_recovery_depth = depth + 1
+                        try:
+                            first = self.translate_batch(lines_batch[:mid])
+                            second = self.translate_batch(lines_batch[mid:])
+                        except ProviderHalt:
+                            raise
+                        except Exception:
+                            first = second = None
+                        finally:
+                            self._batch_recovery_depth = depth
+                        if isinstance(first, list) and isinstance(second, list) and len(first) == mid and len(second) == expected - mid:
+                            return first + second
+                    else:
+                        recover(list(range(1, expected + 1)))
+
+                # Preserve missing entries; retry unchanged meaningful English
+                # only once, without disturbing already translated indices.
+                lines = [_translations.get(i, lines_batch[i - 1]) for i in range(1, expected + 1)]
+                identical = [i for i, value in enumerate(lines, 1)
+                             if is_untranslated_english(lines_batch[i - 1], value)]
+                if identical and depth == 0:
+                    if len(identical) <= 10 and (expected <= 5 or len(identical) <= expected * 0.40):
+                        recover(identical)
+                    elif len(identical) == expected:
+                        recover(identical if expected <= 10 else identical[:10])
+                    lines = [_translations.get(i, lines_batch[i - 1]) for i in range(1, expected + 1)]
 
                 # Son kontrol
                 if len(lines) != expected:
@@ -2006,63 +1884,9 @@ OUTPUT: Keep the #N + Original> + Translation> structure intact. Fill all {len(l
                     time.sleep(1)
                     continue
                     
-                # İÇERİK KONTROLÜ (Doğrulama)
-                # En azından bir satırın değiştiğini veya İngilizce olmadığını doğrulayalım
-                # Basit kontrol: Eğer input English ise ve Output tamamen aynısı ise, muhtemelen çevirmedi.
-                # Ancak kısa Cümleler "No" -> "Hayır" olabilir, ama isimler "Sachi" -> "Sachi" kalır.
-                # Sadece genel bir 'hepsi aynı mı' kontrolü yapabiliriz.
-                
-                identical_count = 0
-                _non_sign_total = 0  # [FIX] SIGN satırları bu kontrole dahil edilmez
-                for inp, outp in zip(lines_batch, lines):
-                    # [FIX] [SIGN] önekli satırlar (ekran yazısı) kontrol dışı:
-                    # 'Kamiki Hikaru' gibi özel isimler aynen korunur, bu hata DEĞİL.
-                    if inp.startswith('[SIGN]') or inp.startswith('[sign]'):
-                        continue
-                    _non_sign_total += 1
-                    # Temizlenmiş kıyas (Noktalama ve boşluklar ile placeholderları görmezden gel)
-                    clean_in = re.sub(r'[^\w]', '', re.sub(r'§§\d+§§', '', inp)).lower()
-                    clean_out = re.sub(r'[^\w]', '', re.sub(r'§§\d+§§', '', outp)).lower()
-                    
-                    if clean_in == clean_out:
-                        # Eğer geriye hiçbir harf kalmadıysa (sadece "?", "!", "「」" veya "§§0§§" ise)
-                        # Bunun birebir aynı dönmesi bir HATA değildir. Sayma.
-                        if len(clean_in) < 2:
-                            continue
-                            
-                        # Eğer orijinal metin çok kısaysa (isim, ünlem, nida vb. ise)
-                        if len(inp) < 15:
-                            # Sık kullanılan İngilizce stop/komut kelimesiyse hata say (Çevrilmeliydi)
-                            COMMON_ENGLISH_WORDS = {"yes", "no", "nah", "yeah", "yep", "nope", "ok", "okay", "alright", "what", "why", "who", "where", "how"}
-                            if clean_in in COMMON_ENGLISH_WORDS:
-                                identical_count += 1
-                            continue # Diğer kısa kelimelerde hata sayma (Örn: Sachi, Ah, Hımm vb)
-                        
-                        # Eğer uzun bir metinse ve sadece isim listesi (Title Case) ise hata sayma
-                        words = inp.split()
-                        if words and sum(1 for w in words if w[0].isupper() and w[1:].islower()) / len(words) > 0.7:
-                            continue
-                            
-                        # Eğer metinde hiç İngilizce veya Türkçe kelime kökü yoksa (Örn: Romaji, Çince RAM kırıntısı) hata sayma
-                        ENGLISH_STOP_WORDS = {"the", "be", "to", "of", "and", "a", "in", "that", "have", "i", "it", "for", "not", "on", "with"}
-                        clean_words = set(re.sub(r'[^\w\s]', '', inp.lower()).split())
-                        if not bool(clean_words.intersection(ENGLISH_STOP_WORDS)):
-                            continue
-                            
-                        # Üstteki hiçbir istisnaya uymadıysa, yapay zeka harbi uzun/anlamlı bir cümleyi çevirmeyi reddetmiş demektir.
-                        identical_count += 1
-                
-                # [FIX] Sadece dialog satırları (%100 aynı) → retry
-                # Signs karışık batcth'ta bile dialog kısmı çevrilmişse devam et
-                _check_total = _non_sign_total if _non_sign_total > 0 else len(lines_batch)
-                if identical_count == _check_total and _check_total > 0:
-                     # Hepsi aynı, muhtemelen AI reddetti veya çevirmedi.
-                     print(f"{Fore.YELLOW}   [!] Çeviri yapılmamış gibi görünüyor (Hepsi aynı), tekrar deneniyor ({_logic_attempts}/{max_retries})...{Style.RESET_ALL}")
-                     time.sleep(1)
-                     continue
-
                 # ── SLIDING WINDOW GÜNCELLE: Bu batch'in son N satırını sakla ──
-                new_pairs = [(visible_text(str(src)), visible_text(str(tr)))
+                new_pairs = [(strip_nx_markers(visible_text(strip_nx_markers(str(src)))),
+                              strip_nx_markers(visible_text(strip_nx_markers(str(tr)))))
                              for src, tr in zip(lines_batch, lines)]
                 self._context_window = (self._context_window + new_pairs)[-self._context_window_size:]
 
