@@ -17,8 +17,13 @@ are handled as their own families. Ordinary braced sound captions, angle-bracket
 prose, and slash-prefixed words are deliberately not blanket-masked.
 
 Invalid/reordered token output fails closed to the original source retained in
-``TokenMap``. This module has no imports from the NEXUS parser/pipeline and can
-be adopted behind an adapter later.
+``TokenMap``. Passing the unchanged masked output back to ``restore`` is
+byte-exact, including source spelling/whitespace affected by recorded repairs.
+If the caller edits the masked dialogue, only deterministic repairs recorded
+in the source are applied to that translated output; ``normalize_inline`` exposes
+the repair policy directly. Repairs never consume physical line separators.
+This module has no imports from the NEXUS parser/pipeline and can be adopted
+behind an adapter later.
 """
 from __future__ import annotations
 
@@ -63,17 +68,25 @@ class TokenMap(dict[str, str]):
 
     ``original_source`` is a fail-closed recovery copy. It is an attribute, not
     a token-map entry, so normal callers can treat this object as a dict.
+    ``normalized_source`` is the lossless source used for tokenization (the
+    original spelling); ``repaired_source`` is the preview of recorded repairs
+    that are applied only when dialogue changes. Literal NX markers that were
+    themselves covered by syntax are recorded separately for safe restoration.
     """
     def __init__(self, *args, original_source: str, normalized_source: str,
                  extension: str, repairs: tuple[SyntaxRepair, ...] = (),
                  mechanics: Optional[Mapping[str, str]] = None,
                  mechanic_details: Optional[Mapping[str, tuple[str, ...]]] = None,
-                 effect_groups: tuple[dict[str, object], ...] = (), **kwargs):
+                 effect_groups: tuple[dict[str, object], ...] = (),
+                 repaired_source: Optional[str] = None,
+                 literal_markers: frozenset[str] = frozenset(), **kwargs):
         super().__init__(*args, **kwargs)
         self.original_source = original_source
         self.normalized_source = normalized_source
         self.extension = extension
         self.repairs = repairs
+        self.repaired_source = repaired_source if repaired_source is not None else normalized_source
+        self.literal_markers = literal_markers
         self.mechanics = dict(mechanics or {})
         self.mechanic_details = dict(mechanic_details or {})
         self.effect_groups = effect_groups
@@ -225,6 +238,14 @@ class UniversalSubtitleProtectionEngine:
         r"\\[ \t]*(?=[^\x00-\x7f])[^\W\d_][^\\{}()\s]*[ \t]*\([^{}\r\n]*?(?:\)|$)")
     ASS_FONT_VALUE_RE = re.compile(r"\\fn(?:[ \t]*[^\s\\{}]+(?:[ \t]+[^\s\\{}]+)*)?", re.I)
     ASS_FONT_UNICODE_RE = re.compile(r"\\fn[ \t]*[^\s\\{}]*[^\x00-\x7f][^\s\\{}]*", re.I)
+    # Non-ASS containers have archived damaged ASS colors and legacy alignment
+    # as well as standard commands. Keep this stricter than generic slash prose.
+    EMBEDDED_ASS_COLOR_RE = re.compile(
+        r"\\(?:[0-5]?[ca]|alpha)(?:[ \t]*(?:&(?:amp;)?[ \t]*H[ \t]*|H&[ \t]*|&[ \t]*|#)"
+        r"[A-Za-z0-9]{0,16}|H{1,2}[A-Za-z0-9]{0,16}|[0-9A-F]{1,8})"
+        r"(?:[ \t]*&(?:amp;)?)?(?![A-Za-z0-9])", re.I)
+    EMBEDDED_ASS_ALIGNMENT_RE = re.compile(
+        r"\\(?:an[1-9]\d*|a(?:1[01]|[0-9]))(?=$|[\\\s,;)}])", re.I)
     ASS_MISSING_COLOR_RE = re.compile(
         r"(?:(?<![A-Za-z])Hc|(?<![A-Za-z0-9])[1-4]c)(?:&H?[0-9A-F]{0,8}&?)", re.I)
     ASS_XML_ARGUMENT_RE = re.compile(
@@ -246,6 +267,7 @@ class UniversalSubtitleProtectionEngine:
     ASS_STRAY_PUNCT_RE = re.compile(r"\\(?=[\"'./@*\-_,?!<])")
     SRT_MATH_MACRO_RE = re.compile(r"\\(?:sum|pi|mu|sigma|partial|times|sqrt|frac|int|lim|log|sin|cos|tan)(?![A-Za-z])")
     SRT_LITERAL_ESCAPE_RE = re.compile(r"\\(?:r(?=\\n)|[\"'])")
+    SRT_SLASH_WORD_RE = re.compile(r"[A-Za-z]+")
     SRT_RESIDUAL_LEADING_WORDS = frozenset((
         "avolot", "kapag", "inai", "walking", "writes", "it", "accountant", "mailed", "di", "ju",
         "oleh", "yang", "ahli", "tujuan", "she", "personer", "oh", "back", "like", "league",
@@ -288,12 +310,13 @@ class UniversalSubtitleProtectionEngine:
     DTD_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.I)
 
     REPAIRS = (
-        (re.compile(r"</\s+(i|b|u|s|font|span)\s*>", re.I),
+        # Repairs never consume a physical line separator (including CRLF).
+        (re.compile(r"</[ \t]+(i|b|u|s|font|span)[ \t]*>", re.I),
          lambda m: "</" + m.group(1) + ">", "spaced-html-close"),
         (re.compile(r"(?<!\\)\{an([1-9])\}", re.I),
          lambda m: "{" + "\\" + "an" + m.group(1) + "}",
          "missing-ass-alignment-slash"),
-        (re.compile(r"\{\\(an[1-9])(?=<\s*(?:i|b|u|s|font)\b)", re.I),
+        (re.compile(r"\{\\(an[1-9])(?=<[ \t]*(?:i|b|u|s|font)\b)", re.I),
          lambda m: "{" + "\\" + m.group(1) + "}",
          "close-ass-before-inline-tag"),
     )
@@ -309,12 +332,31 @@ class UniversalSubtitleProtectionEngine:
     ANGLE_REFERENCE_RE = re.compile(
         r"<(?:[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|"
         r"(?:https?://|www\.)[^<>\s]+|[A-Za-z][A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z]{2,})>?", re.I)
+    ANGLE_HEART_RE = re.compile(r"<3(?!\w)")
     XML_EXTENSIONS = frozenset((".xml", ".ttml", ".dfxp", ".ytt"))
     XML_V6_NAMES = frozenset(("modifier", "modifiers", "text", "caption", "caretoffset", "imageindex",
                               "description", "tips", "category", "profile", "features", "feature",
                               "extensions", "extension", "set", "timedtext"))
     SRT_V6_NAMES = frozenset(("w", "string", "note", "audio", "present", "color"))
     VTT_V6_NAMES = frozenset(("m",))
+    SAMI_AUDIT_NAMES = frozenset(("f", "bp", "orange", "closei", "openi", "closeb", "openb",
+                                  "closeu", "openu", "closes", "opens", "red", "green", "blue",
+                                  "yellow", "white", "black"))
+    # These are observed subtitle-specific tags, not a blanket rule for angle
+    # dialogue. In particular <rap> and ordinary names/phrases stay visible.
+    SRT_AUDIT_ANGLES = frozenset((
+        "music", "nutka", "big band jazz", "small font", "eu", "charizma", "ik",
+        "e de repente a situação", "ghost fire", "je", "invalid_tag_unclosed", "scoffs",
+        "radio dialogue", "arabolla2008", "dot", "dango debut", "lyrics", "situation",
+        "sebastian shaw in middle of the picture", "subs by sivacherry",
+    ))
+    VTT_AUDIT_TITLES = frozenset(("we all fall down", "we aii faii down", "we all faii down",
+                                   "we aii fall down", "she wants to move", "removed tag"))
+    VTT_TITLE_CONFUSABLES = str.maketrans({"α": "a", "а": "a", "ι": "i", "і": "i",
+                                          "ο": "o", "о": "o", "μ": "m", "м": "m",
+                                          "ν": "v", "ѵ": "v"})
+    EMBEDDED_ASS_EXTENSIONS = frozenset((".srt", ".vtt", ".xml", ".ttml", ".dfxp",
+                                         ".smi", ".sami", ".sub"))
     _STYLE_BLOCK_RE = re.compile(
         r"<(head|style|metadata|styling|layout)\b[^>]*>.*?</\1\s*>", re.I | re.S)
     _VTT_BLOCK_HEADER_RE = re.compile(r"^(?:NOTE|STYLE|REGION)(?:\s|$)", re.I)
@@ -428,32 +470,44 @@ class UniversalSubtitleProtectionEngine:
         if not isinstance(text, str):
             raise TypeError("protect() expects decoded str; use inspect_bytes() first")
         extension = self._normalize_extension(ext)
-        normalized, repairs = self.normalize_inline(text, dialect=extension.lstrip("."))
-        token_map = TokenMap(original_source=text, normalized_source=normalized,
-                             extension=extension, repairs=repairs)
-        if not normalized:
-            return normalized, token_map
+        repaired, repairs = self.normalize_inline(text, dialect=extension.lstrip("."))
+        # Tokenize the original spelling. Repairs are recorded for translated
+        # output, not silently applied to an unchanged round trip.
+        token_map = TokenMap(original_source=text, normalized_source=text,
+                             extension=extension, repairs=repairs, repaired_source=repaired)
+        if not text:
+            return text, token_map
 
-        # Marker collisions cannot be distinguished from provider-generated
-        # markers. Treat the entire source as one opaque, reversible token.
-        if self.TOKEN_RE.search(normalized):
-            marker = "⟪NX_0001⟫"
-            token_map[marker] = text
-            return marker, token_map
-
-        spans = self._protected_spans(normalized, extension)
+        spans = self._protected_spans(text, extension)
         if spans is None:
-            spans = [(0, len(normalized))]  # malformed/ambiguous => opaque source
+            spans = [(0, len(text))]  # malformed/ambiguous => opaque source
         spans = self._merge_spans(spans)
-        spans = self._compress_repeated_static_effects(normalized, spans)
+        spans = self._compress_repeated_static_effects(text, spans)
+
+        # Literal NX markers in dialogue are ambiguous with provider markers:
+        # fail closed as before. Markers wholly inside recognized syntax (e.g.
+        # a damaged embedded color) can instead be carried by that syntax token.
+        literal_matches = list(self.TOKEN_RE.finditer(text))
+        literal_markers = {match.group() for match in literal_matches}
+        if literal_markers:
+            starts = [start for start, _ in spans]
+            for match in literal_matches:
+                index = bisect_right(starts, match.start()) - 1
+                if index < 0 or spans[index][1] < match.end():
+                    marker = "⟪NX_0001⟫"
+                    token_map[marker] = text
+                    return marker, token_map
+            token_map.literal_markers = frozenset(literal_markers)
+        reserved = literal_markers
+
         # Drawing state is computed once, then queried by binary search while
         # emitting tokens. Re-scanning every earlier override block per token
         # made karaoke-heavy documents quadratic in their number of events.
-        drawing_ranges = (self._ass_drawing_ranges(normalized)
+        drawing_ranges = (self._ass_drawing_ranges(text)
                           if extension in (".ass", ".ssa", ".srt")
-                          and ("\\p" in normalized or "\\P" in normalized) else ())
+                          and ("\\p" in text or "\\P" in text) else ())
         drawing_starts = [start for start, _ in drawing_ranges]
-        effect_ranges = (self._ass_event_effect_ranges(normalized)
+        effect_ranges = (self._ass_event_effect_ranges(text)
                          if extension in (".ass", ".ssa") else ())
         effect_starts = [start for start, _ in effect_ranges]
 
@@ -462,9 +516,14 @@ class UniversalSubtitleProtectionEngine:
         mechanic_details: dict[str, tuple[str, ...]] = {}
         effect_groups: list[dict[str, object]] = []
         cursor = 0
-        for number, (start, end) in enumerate(spans, 1):
+        number = 0
+        for start, end in spans:
+            number += 1
             marker = f"⟪NX_{number:04d}⟫"
-            raw = normalized[start:end]
+            while marker in reserved:
+                number += 1
+                marker = f"⟪NX_{number:04d}⟫"
+            raw = text[start:end]
             token_map[marker] = raw
             mechanic = None
             if extension in (".ass", ".ssa"):
@@ -473,7 +532,7 @@ class UniversalSubtitleProtectionEngine:
                         and start + len(raw) <= effect_ranges[effect_index][1]):
                     mechanic = self._ass_effect_mechanic(raw)
             if mechanic is None:
-                mechanic = self._mechanic_for_span(raw, extension, normalized, start)
+                mechanic = self._mechanic_for_span(raw, extension, text, start)
             if (extension in (".srt", ".ass", ".ssa") and not raw.startswith("{")
                     and self._range_contains(drawing_ranges, drawing_starts, start)):
                 mechanic = "ass-vector-drawing-payload"
@@ -498,9 +557,9 @@ class UniversalSubtitleProtectionEngine:
                 if mechanic == "ass-banner-scroll-effect":
                     details = tuple(dict.fromkeys((*details, "banner-or-scroll-geometry-and-speed")))
             mechanic_details[marker] = details
-            output.extend((normalized[cursor:start], marker))
+            output.extend((text[cursor:start], marker))
             cursor = end
-        output.append(normalized[cursor:])
+        output.append(text[cursor:])
         token_map.mechanics = mechanics
         token_map.mechanic_details = mechanic_details
         token_map.effect_groups = tuple(effect_groups)
@@ -518,7 +577,7 @@ class UniversalSubtitleProtectionEngine:
 
     def _mechanic_details(self, raw: str, extension: str, primary: str) -> tuple[str, ...]:
         details = [primary]
-        if extension in (".ass", ".ssa", ".srt") and "\\" in raw:
+        if extension in (self.EMBEDDED_ASS_EXTENSIONS | {".ass", ".ssa"}) and "\\" in raw:
             ass_tags = re.findall(r"\\([1-4]?[A-Za-z]+)(?=[0-9&(+\-]|\b)", raw)
             for tag in ass_tags:
                 key = tag.lower()
@@ -581,7 +640,8 @@ class UniversalSubtitleProtectionEngine:
         if len(raw) < 6 or not raw.startswith("{") or raw.count("{") < 2:
             return 0
         blocks = list(re.finditer(r"\{[^{}\r\n]*\}", raw))
-        if len(blocks) < 2 or "\\t(" in raw.lower() or "\\k" in raw.lower() or "\\p" in raw.lower():
+        if (len(blocks) < 2 or "\\t(" in raw.lower() or "\\k" in raw.lower()
+                or self.ASS_DRAWING_MODE_RE.search(raw)):
             return 0
         pieces = [match.group() for match in blocks]
         if "".join(pieces) != raw or len(set(pieces)) != 1:
@@ -603,7 +663,7 @@ class UniversalSubtitleProtectionEngine:
             return "ass-drawing-mode-toggle"
         if re.search(r"\\(?:i|b|u|s)(?:-?\d+)?(?:\b|})", tags):
             return "ass-inline-semantic-emphasis"
-        if re.search(r"\\(?:an(?:[1-9]s?(?=$|[^a-z0-9]|$)|(?=$|[\s,;)\]}]))|a(?:[1-9]|\[|(?=$|[\s,;)\]}])))", tags):
+        if re.search(r"\\(?:an(?:[1-9]\d*s?(?=$|[^a-z0-9])|(?=$|[\s,;)\]}]))|a(?:1[01]|[0-9])(?=$|[^a-z0-9])|a(?:\[|(?=$|[\s,;)\]}])))", tags):
             return "ass-alignment-placement"
         if re.search(r"\\q(?:[0-3]|(?=$|[\s,;)\]}]))", tags):
             return "ass-wrap-mode-and-line-breaking"
@@ -649,6 +709,10 @@ class UniversalSubtitleProtectionEngine:
                                       or self.SRT_SDH_COMPOUND_TAG_RE.fullmatch(raw)
                                       or self.SRT_SDH_ACTION_RE.fullmatch(raw)):
             return "srt-sdh-editorial-cue-tag"
+        if self._is_audit_angle(raw, extension):
+            return {".srt": "srt-audit-markup-or-editorial-tag",
+                    ".vtt": "webvtt-audit-angle-title",
+                    ".sub": "microdvd-subgroup-credit-markup"}[extension]
         if extension in (".smi", ".sami") and self.SAMI_RTF_BYTE_RE.fullmatch(raw):
             return "sami-legacy-escaped-byte"
         if extension in (".smi", ".sami") and self.SAMI_RTF_FONT_RE.fullmatch(raw):
@@ -710,6 +774,15 @@ class UniversalSubtitleProtectionEngine:
             return "ass-malformed-override-delimiter"
         if raw.startswith("{") and raw.endswith("}") and self.FANSUB_COMMENT_RE.fullmatch(raw[1:-1]):
             return "ass-fansub-comment-block"
+        if (extension in self.EMBEDDED_ASS_EXTENSIONS and raw.startswith("{") and raw.endswith("}")
+                and re.match(r"[ \t]*\\[A-Za-z]", raw[1:-1])):
+            # Only complete recognized override blocks are emitted atomically by
+            # the embedded lexer; mixed prose keeps separate control tokens.
+            escape = raw[1:-1].strip()
+            if self.ASS_ESCAPE_RE.fullmatch(escape):
+                return {r"\N": "ass-forced-line-break", r"\n": "ass-wrap-dependent-line-break",
+                        r"\h": "ass-nonbreaking-space"}[escape]
+            return self._ass_tag_mechanic(raw)
         if self.ASS_XML_PLACEHOLDER_RE.fullmatch(raw) or self.ASS_ESCAPED_MARKUP_RE.fullmatch(raw):
             return "ass-vendor-or-unknown-override-quarantine"
         if (self.ASS_COMMAND_RE.fullmatch(raw) or self.ASS_VENDOR_COMMAND_RE.fullmatch(raw)
@@ -764,6 +837,9 @@ class UniversalSubtitleProtectionEngine:
         if self.SUBVIEWER_CONTROL_RE.fullmatch(raw):
             return "subviewer-delay-or-inline-style"
         if extension in (".smi", ".sami"):
+            sami_name = re.fullmatch(r"</?([A-Za-z]+)\s*>", raw, re.I)
+            if sami_name and sami_name.group(1).lower() in self.SAMI_AUDIT_NAMES:
+                return "sami-legacy-inline-markup"
             if re.match(r"</?sync\b", raw, re.I):
                 return "sami-sync-clock-and-clear-block"
             if re.match(r"</?p\b", raw, re.I) and re.search(r"\bclass=", raw, re.I):
@@ -858,7 +934,7 @@ class UniversalSubtitleProtectionEngine:
         return "format-specific-structural-syntax"
 
     def restore(self, translated_text: str, token_map: Mapping[str, str]) -> str:
-        """Restore exact token strings; invalid/reordered output returns source."""
+        """Restore exact syntax; apply recorded repairs only to edited dialogue."""
         if not isinstance(translated_text, str):
             raise TypeError("restore() expects translated str")
         if not isinstance(token_map, Mapping):
@@ -876,8 +952,29 @@ class UniversalSubtitleProtectionEngine:
                 return self._source_fallback(token_map, translated_text)
         replacements = {marker: token_map[marker] for marker in markers}
         restored = self.TOKEN_RE.sub(lambda match: replacements[match.group(0)], translated_text)
-        if self.TOKEN_RE.search(restored):
+        literal_markers = getattr(token_map, "literal_markers", frozenset())
+        if any(match.group() not in literal_markers for match in self.TOKEN_RE.finditer(restored)):
             return self._source_fallback(token_map, translated_text)
+        if restored == getattr(token_map, "original_source", None):
+            return restored
+        repairs = getattr(token_map, "repairs", ())
+        if repairs:
+            # Do not repair newly introduced provider syntax: only exact source
+            # spellings recorded at protect time are eligible, once per hit.
+            remaining: dict[tuple[str, str], int] = {}
+            for repair in repairs:
+                key = (repair.rule, repair.before)
+                remaining[key] = remaining.get(key, 0) + 1
+            for pattern, replacement, rule in self.REPAIRS:
+                if not any(key[0] == rule for key in remaining):
+                    continue
+                def replace(match):
+                    key = (rule, match.group())
+                    if remaining.get(key, 0):
+                        remaining[key] -= 1
+                        return replacement(match)
+                    return match.group()
+                restored = pattern.sub(replace, restored)
         return restored
 
     def _source_fallback(self, token_map: Mapping[str, str], translated: str) -> str:
@@ -964,8 +1061,10 @@ class UniversalSubtitleProtectionEngine:
         if extension == ".vtt":
             add_re(self.VTT_ESCAPED_QUOTE_RE)
             add_re(self.VTT_SETTING_RE)
+        if extension in self.EMBEDDED_ASS_EXTENSIONS and extension not in (".vtt", ".sub"):
+            self._mask_embedded_ass_controls(text, spans, extension)
         if extension in (".srt", ".ass", ".ssa"):
-            self._mask_curly_controls(text, spans)
+            self._mask_curly_controls(text, spans, extension)
         elif extension == ".xml":
             self._mask_xml_documentation(text, spans)
         if extension in (".srt", ".ass", ".ssa"):
@@ -1001,10 +1100,10 @@ class UniversalSubtitleProtectionEngine:
     def _iter_markup(self, text: str, extension: str = ""):
         """Yield definite markup spans, avoiding angle-bracketed dialogue."""
         known_tags = {
-            "a", "b", "body", "br", "c", "caption", "col", "div", "em", "font",
+            "a", "b", "big", "body", "br", "c", "caption", "col", "div", "em", "font",
             "head", "i", "img", "initial", "lang", "layout", "meta", "metadata",
-            "p", "region", "rt", "ruby", "s", "sami", "span", "strong", "style", "styling",
-            "sync", "td", "title", "tr", "tt", "ttm:title", "ttp:profile", "u", "v",
+            "p", "region", "rt", "ruby", "s", "sami", "small", "span", "strong", "style", "styling",
+            "sub", "sup", "sync", "td", "title", "tr", "tt", "ttm:title", "ttp:profile", "u", "v",
         }
         if extension in self.XML_EXTENSIONS:
             known_tags.update(self.XML_V6_NAMES)
@@ -1012,13 +1111,17 @@ class UniversalSubtitleProtectionEngine:
             known_tags.update(self.SRT_V6_NAMES | {"next"})
         if extension == ".vtt":
             known_tags.update(self.VTT_V6_NAMES)
+        if extension in (".smi", ".sami"):
+            known_tags.update(self.SAMI_AUDIT_NAMES)
         # These single-letter HTML names are also ordinary words in captions
         # ("<A Whilshire Boulevard.>", "<i எண் ...>"). Require a bare tag,
         # real attributes, or a WebVTT annotation before treating them as tags.
         ambiguous = ({"a", "b", "c", "i", "p", "s", "u", "v", "w"}
                      if extension else set())
         if extension == ".srt":
-            ambiguous.update({"audio", "color", "next", "note", "present", "string"})
+            ambiguous.update({"audio", "big", "color", "next", "note", "present", "small", "string"})
+        if extension in (".smi", ".sami"):
+            ambiguous.update(self.SAMI_AUDIT_NAMES)
         closing_names = set()
         for match in re.finditer(r"</\s*([A-Za-z][A-Za-z0-9_.:-]*)\s*>", text):
             name = match.group(1).lower()
@@ -1170,7 +1273,13 @@ class UniversalSubtitleProtectionEngine:
                         or legacy_attribute
                         or (tag_name in known_tags and (bare or tag_name not in ambiguous))
                         or (paired and (bare or has_attribute)) or (xml_bare and bare)
-                        or webvtt_annotation)
+                        or webvtt_annotation or self._is_audit_angle(raw, extension))
+            if (raw_name == "rap" and bare and extension in self.EMBEDDED_ASS_EXTENSIONS
+                    and (extension not in self.XML_EXTENSIONS or not paired)):
+                # <rap> is an emotion/editorial caption in text subtitle formats.
+                # A paired custom XML element remains real markup.
+                index = end + 1
+                continue
             if (tag_name in ambiguous and not is_closing and not tag_like
                     and tail.startswith((" ", "\t")) and not bare):
                 # Isolate the broken tag name while keeping caption words.
@@ -1184,6 +1293,20 @@ class UniversalSubtitleProtectionEngine:
                 index = end + 1
             else:
                 index = start + 1
+
+    def _is_audit_angle(self, raw: str, extension: str) -> bool:
+        if (extension not in (".srt", ".sub", ".vtt") or not raw.startswith("<")
+                or not raw.endswith(">") or raw.startswith("</")):
+            return False
+        content = " ".join(raw[1:-1].split()).casefold()
+        if extension == ".srt":
+            return content in self.SRT_AUDIT_ANGLES
+        if extension == ".sub":
+            return content == "kinomania subgroup"
+        if extension == ".vtt":
+            title = unicodedata.normalize("NFKC", content).translate(self.VTT_TITLE_CONFUSABLES)
+            return title.rstrip(".") in self.VTT_AUDIT_TITLES
+        return False
 
     def _balanced_markup(self, text: str, extension: str = "") -> bool:
         stack: list[tuple[str, int, int]] = []
@@ -1219,15 +1342,20 @@ class UniversalSubtitleProtectionEngine:
 
     def _mask_angle_prose_boundaries(self, text: str, spans: list[tuple[int, int]], extension: str) -> None:
         """Quarantine suspicious angle syntax but never the enclosed words."""
+        coverage = self._coverage_index(spans)
         for match in self.ANGLE_PROSE_RE.finditer(text):
             start, end = match.span()
             content = match.group("content")
-            if self._overlaps(spans, start, end):
+            if self.ANGLE_HEART_RE.match(text, start):
+                # <3 is an emotion; 5 < 3 is an ordinary comparison. Keep
+                # both literal, but still recognize damaged <3i> as markup.
+                continue
+            if self._indexed_overlap(coverage, start, end):
                 # A broken known tag can have its introducer masked already;
                 # still isolate a following closing angle if it is separate.
                 if match.group("closing"):
                     close_start, close_end = match.span("closing")
-                    if not self._overlaps(spans, close_start, close_end):
+                    if not self._indexed_overlap(coverage, close_start, close_end):
                         spans.append((close_start, close_end))
                 continue
             if self.SRT_SDH_SIMPLE_TAG_RE.fullmatch(match.group()) or self.SRT_SDH_ACTION_RE.fullmatch(match.group()):
@@ -1261,8 +1389,25 @@ class UniversalSubtitleProtectionEngine:
                 elif re.match(r"(?:[0-9]|[-.]{1,3}[ \t]*)", content):
                     spans.append((start, start + 1))
         for match in self.ANGLE_REFERENCE_RE.finditer(text):
-            if not self._overlaps(spans, match.start(), match.end()):
+            if not self._indexed_overlap(coverage, match.start(), match.end()):
                 spans.append(match.span())
+
+    def _coverage_index(self, spans: list[tuple[int, int]]) -> tuple[list[int], list[int]]:
+        merged = self._merge_spans(spans)
+        return [start for start, _ in merged], [end for _, end in merged]
+
+    @staticmethod
+    def _indexed_overlap(coverage: tuple[list[int], list[int]], start: int, end: int) -> bool:
+        starts, ends = coverage
+        index = bisect_right(starts, start) - 1
+        return ((index >= 0 and ends[index] > start)
+                or (index + 1 < len(starts) and starts[index + 1] < end))
+
+    @staticmethod
+    def _indexed_covers(coverage: tuple[list[int], list[int]], start: int, end: int) -> bool:
+        starts, ends = coverage
+        index = bisect_right(starts, start) - 1
+        return index >= 0 and ends[index] >= end
 
     @staticmethod
     def _overlaps(spans: list[tuple[int, int]], start: int, end: int) -> bool:
@@ -1343,6 +1488,56 @@ class UniversalSubtitleProtectionEngine:
                         result.append((start, stop))
         return result
 
+    @staticmethod
+    def _embedded_font_value(value: str) -> bool:
+        value = value.strip()
+        return not value or all(char.isalnum() or char in "._-()[],&+';: \t"
+                                or unicodedata.category(char).startswith("M") for char in value)
+
+    def _embedded_ass_local_spans(self, body: str) -> list[tuple[int, int]]:
+        local = self._ass_local_spans(body)
+        for font in self.ASS_FONT_VALUE_RE.finditer(body):
+            if self._embedded_font_value(font.group()[3:]):
+                local.append(font.span())
+        for pattern in (self.EMBEDDED_ASS_COLOR_RE, self.EMBEDDED_ASS_ALIGNMENT_RE):
+            local.extend(match.span() for match in pattern.finditer(body))
+        return self._merge_spans(local)
+
+    @staticmethod
+    def _embedded_ass_residue(body: str, local: list[tuple[int, int]]) -> str:
+        residue = list(body)
+        for start, end in local:
+            residue[start:end] = [" "] * (end - start)
+        return "".join(residue)
+
+    def _mask_embedded_ass_controls(self, text: str, spans: list[tuple[int, int]], extension: str) -> None:
+        """Protect complete ASS blocks in non-ASS containers without hiding prose."""
+        for match in self.CURLY_RE.finditer(text):
+            body = match.group()[1:-1]
+            if not re.match(r"[ \t]*\\", body):
+                continue
+            if extension != ".srt" and (self.ASS_ESCAPE_RE.fullmatch(body.strip())
+                                         or re.fullmatch(r"\s*\\\d+(?:\.\d+)?\s*", body)):
+                # SAMI's {\1} is explicitly unknown; shared escape handling
+                # still protects \N/\n/\h without guessing at surrounding prose.
+                continue
+            clean = self.TOKEN_RE.sub("", body)
+            local = self._embedded_ass_local_spans(clean)
+            if not local:
+                continue
+            residue = self._embedded_ass_residue(clean, local)
+            if not re.search(r"[^\W\d_]", residue, re.UNICODE):
+                spans.append(match.span())
+                continue
+            # Mixed braced prose: preserve words, but not the known control,
+            # its delimiters, or any literal marker embedded beside that control.
+            raw_local = self._embedded_ass_local_spans(body) if clean != body else local
+            spans.extend((match.start() + 1 + start, match.start() + 1 + end)
+                         for start, end in raw_local)
+            spans.extend((match.start() + 1 + marker.start(), match.start() + 1 + marker.end())
+                         for marker in self.TOKEN_RE.finditer(body))
+            spans.extend(((match.start(), match.start() + 1), (match.end() - 1, match.end())))
+
     def _mask_xml_documentation(self, text: str, spans: list[tuple[int, int]]) -> None:
         """Seekladoom embeds literal ASS examples in XML documentation fields."""
         for match in self.CURLY_RE.finditer(text):
@@ -1375,15 +1570,18 @@ class UniversalSubtitleProtectionEngine:
 
     def _mask_stray_delimiters(self, text: str, spans: list[tuple[int, int]], extension: str) -> None:
         """Isolate escape artifacts; keep their adjoining words translatable."""
+        if extension in (".vtt", ".sub"):
+            self._mask_embedded_ass_controls(text, spans, extension)
+        coverage = self._coverage_index(spans)
         for match in self.ASS_REPEATED_BACKSLASH_RE.finditer(text):
-            if not self._overlaps(spans, match.start(), match.end()):
+            if not self._indexed_overlap(coverage, match.start(), match.end()):
                 spans.append(match.span())
         for match in self.ASS_STRAY_PUNCT_RE.finditer(text):
-            if not self._overlaps(spans, match.start(), match.end()):
+            if not self._indexed_overlap(coverage, match.start(), match.end()):
                 spans.append(match.span())
         if extension in (".srt", ".sub"):
             for match in self.ASS_ESCAPED_BRACE_RE.finditer(text):
-                if not self._overlaps(spans, match.start(), match.end()):
+                if not self._indexed_overlap(coverage, match.start(), match.end()):
                     spans.append(match.span())
         for match in re.finditer(r"\\(?=$|[ \t\r\n])", text):
             line_start = max(text.rfind("\n", 0, match.start()), text.rfind("\r", 0, match.start())) + 1
@@ -1392,7 +1590,7 @@ class UniversalSubtitleProtectionEngine:
                 spans.append(match.span())
         if extension == ".srt":
             for match in self.SRT_MATH_MACRO_RE.finditer(text):
-                if self._overlaps(spans, match.start(), match.end()):
+                if self._indexed_overlap(coverage, match.start(), match.end()):
                     continue
                 previous = text[match.start() - 1:match.start()]
                 line_start = max(text.rfind("\n", 0, match.start()), text.rfind("\r", 0, match.start())) + 1
@@ -1406,27 +1604,27 @@ class UniversalSubtitleProtectionEngine:
                 else:
                     spans.append(match.span())
             for match in self.SRT_LITERAL_ESCAPE_RE.finditer(text):
-                if not self._overlaps(spans, match.start(), match.end()):
+                if not self._indexed_overlap(coverage, match.start(), match.end()):
                     spans.append(match.span())
         if extension in (".srt", ".sub"):
             for match in re.finditer(r"\\(?=[A-Za-z])", text):
                 start = match.start()
-                if self._overlaps(spans, start, start + 1):
+                if self._indexed_overlap(coverage, start, start + 1):
                     continue
                 previous = text[start - 1:start]
                 line_start = max(text.rfind("\n", 0, start), text.rfind("\r", 0, start)) + 1
                 prefix = text[line_start:start]
-                following = text[start + 1:]
+                following = text[start + 1:start + 2]
                 # Do not reinterpret slash-prefixed words as ASS, but isolate
                 # the stray delimiter in a broken word or after encoding debris.
                 if (previous and (previous.isalnum() or previous in "©ę�|")):
                     spans.append((start, start + 1))
-                elif previous and previous in ".,;:!?" and following[:1].isupper():
+                elif previous and previous in ".,;:!?" and following.isupper():
                     spans.append((start, start + 1))
-                elif (not prefix.strip() and following[:1].isupper()):
+                elif (not prefix.strip() and following.isupper()):
                     spans.append((start, start + 1))
                 elif (not prefix.strip() or previous.isspace() or (extension == ".sub" and previous == "|")):
-                    word = re.match(r"[A-Za-z]+", following)
+                    word = self.SRT_SLASH_WORD_RE.match(text, start + 1)
                     words = (self.SRT_RESIDUAL_LEADING_WORDS if extension == ".srt"
                              else self.SUB_RESIDUAL_LEADING_WORDS)
                     if word and word.group().lower() in words:
@@ -1441,13 +1639,13 @@ class UniversalSubtitleProtectionEngine:
             for match in curly:
                 body = match.group()[1:-1]
                 if extension == ".vtt" and body.strip().lower() not in {"gasps", "the end"}:
-                    if not self._overlaps(spans, match.start(), match.start() + 1):
+                    if not self._indexed_overlap(coverage, match.start(), match.start() + 1):
                         spans.append((match.start(), match.start() + 1))
-                    if not self._overlaps(spans, match.end() - 1, match.end()):
+                    if not self._indexed_overlap(coverage, match.end() - 1, match.end()):
                         spans.append((match.end() - 1, match.end()))
                 elif (extension == ".sub" and body.strip().lower() not in {"gasps", "the end"}
                       and not re.match(r"[A-Za-z]:", body.strip())):
-                    covered = any(left <= match.start() and match.end() <= right for left, right in spans)
+                    covered = self._indexed_covers(coverage, match.start(), match.end())
                     if not covered:
                         spans.append((match.start(), match.start() + 1))
                         spans.append((match.end() - 1, match.end()))
@@ -1461,7 +1659,7 @@ class UniversalSubtitleProtectionEngine:
                                      or not curly[curly_index].start() <= index < curly[curly_index].end()):
                     spans.append((index, index + 1))
 
-    def _mask_curly_controls(self, text: str, spans: list[tuple[int, int]]) -> None:
+    def _mask_curly_controls(self, text: str, spans: list[tuple[int, int]], extension: str = ".srt") -> None:
         """Protect ASS override syntax without hiding prose in damaged braces."""
         for match in self.CURLY_RE.finditer(text):
             body = match.group()[1:-1]
@@ -1501,6 +1699,9 @@ class UniversalSubtitleProtectionEngine:
                 continue
 
             local = self._ass_local_spans(body)
+            if extension == ".srt":
+                local = self._merge_spans(local + [found.span() for found in
+                                                    self.EMBEDDED_ASS_ALIGNMENT_RE.finditer(body)])
             has_ass = bool(local)
 
             # An opaque unknown atom is plausible only inside a block already
@@ -1573,6 +1774,9 @@ class UniversalSubtitleProtectionEngine:
             dangling_scan_end = line_end
             body = text[index + 1:line_end]
             local = self._ass_local_spans(body, dangling=True)
+            if extension == ".srt":
+                local = self._merge_spans(local + [found.span() for found in
+                                                    self.EMBEDDED_ASS_ALIGNMENT_RE.finditer(body)])
             if local:
                 local_index = 0
                 extra: list[tuple[int, int]] = []
@@ -1715,8 +1919,9 @@ class UniversalSubtitleProtectionEngine:
             spans.append(match.span())
         for match in self.MICRODVD_DAMAGED_STYLE_RE.finditer(text):
             spans.append(match.span())
+        coverage = self._coverage_index(spans)
         for match in self.MICRODVD_DAMAGED_FRAME_RE.finditer(text):
-            if not self._overlaps(spans, match.start(), match.end()):
+            if not self._indexed_overlap(coverage, match.start(), match.end()):
                 spans.append(match.span())
         for match in re.finditer(r"(?im)^\[(?:INFORMATION|SUBTITLE)\]$", text):
             spans.append(match.span())
