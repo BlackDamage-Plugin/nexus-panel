@@ -198,7 +198,13 @@ def parse_ai_response(raw: Any) -> dict[str, Any]:
             raise NormalizationError("invalid_json") from exc
     else:
         raise NormalizationError("invalid_json")
-    if not isinstance(data, dict) or set(data) != set(OUTPUT_FIELDS):
+    if not isinstance(data, dict):
+        raise NormalizationError("invalid_schema")
+    if set(data) != set(OUTPUT_FIELDS):
+        if set(data) < set(OUTPUT_FIELDS):
+            raise NormalizationError("missing_keys")
+        if set(OUTPUT_FIELDS) < set(data):
+            raise NormalizationError("unexpected_keys")
         raise NormalizationError("invalid_schema")
     title = data["title"]
     if title is not None:
@@ -399,6 +405,23 @@ def default_transport(request: AIRequest):
             return {"status_code": response.status, "body": response.read().decode("utf-8", errors="replace")}
 
 
+def _content_text(value: Any) -> str | None:
+    if isinstance(value, str):
+        return value if value.strip() else None
+    if not isinstance(value, list):
+        return None
+    chunks = []
+    for part in value:
+        if not isinstance(part, dict) or part.get("type") not in (None, "text", "output_text"):
+            continue
+        text = part.get("text")
+        if isinstance(text, dict):
+            text = text.get("value")
+        if isinstance(text, str) and text.strip():
+            chunks.append(text)
+    return "".join(chunks) if chunks else None
+
+
 def _extract_response(response: Any) -> str | dict[str, Any]:
     if isinstance(response, str):
         return response
@@ -407,11 +430,21 @@ def _extract_response(response: Any) -> str | dict[str, Any]:
         if isinstance(status, int) and status != 200:
             raise ProviderError(status, "provider_http_" + str(status))
         if "body" in response:
-            return response["body"]
+            body = response["body"]
+            if isinstance(body, str):
+                try:
+                    decoded = json.loads(body)
+                except (ValueError, TypeError):
+                    return body
+                if isinstance(decoded, dict) and any(key in decoded for key in ("choices", "candidates", "title")):
+                    return _extract_response(decoded)
+            return body
         if "choices" in response or "candidates" in response:
             data = response
-        elif "text" in response:
+        elif "text" in response and isinstance(response["text"], str):
             return response["text"]
+        elif "error" in response and "title" not in response:
+            raise ProviderError(reason="invalid_provider_response")
         else:
             return response
     else:
@@ -427,23 +460,22 @@ def _extract_response(response: Any) -> str | dict[str, Any]:
             raise ProviderError(reason="invalid_provider_response")
     if isinstance(data, dict):
         choices = data.get("choices") or []
-        if choices and isinstance(choices[0], dict):
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
             message = choices[0].get("message") or {}
             content = message.get("content") if isinstance(message, dict) else None
-            if isinstance(content, str):
-                _stripped = content.strip()
-                if _stripped.startswith("```"):
-                    _m = re.match(r"^```(?:json)?\s*(.*?)\s*```$", _stripped, re.S | re.I)
-                    if _m:
-                        return _m.group(1).strip()
-                return content
+            text = _content_text(content)
+            if text:
+                # Keep fences visible to strict JSON validation. A direct
+                # string and a provider envelope must have the same contract.
+                return text
         candidates = data.get("candidates") or []
-        if candidates and isinstance(candidates[0], dict):
+        if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict):
             content = candidates[0].get("content") or {}
             parts = content.get("parts") if isinstance(content, dict) else None
             if isinstance(parts, list):
-                text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str))
-                if text:
+                text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)
+                               and p.get("thought") is not True and isinstance(p.get("text"), str))
+                if text.strip():
                     return text
         if "title" in data:
             return data

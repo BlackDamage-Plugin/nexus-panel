@@ -13,35 +13,57 @@ from termbase.paths import (
 )
 
 def _parse(response: str, terms: dict) -> dict:
-    """'Terim = Ceviri' satirlarini parse eder. '?' donenleri EN=EN olarak birakir."""
+    """Parse only explicitly requested mappings; ambiguous duplicates fail closed."""
     result = {cat: {} for cat in _CAT_LABELS}
     flat = {}
+    if not isinstance(terms, dict):
+        return result
     for cat, tlist in terms.items():
-        for t in tlist:
-            flat[t.lower()] = (cat, t)
+        if not isinstance(tlist, (list, tuple, set, dict)):
+            continue
+        for term in tlist:
+            if isinstance(term, str) and term.strip():
+                flat.setdefault(term.strip().casefold(), []).append((cat, term.strip()))
 
-    if response:
-        for line in response.splitlines():
-            line = line.strip()
-            if '=' not in line or line.startswith('#'):
+    candidates = {}
+    if isinstance(response, str):
+        for raw in response.splitlines():
+            line = raw.strip()
+            if not line or line.startswith('#') or re.fullmatch(r'(```+|~~~+)(?:[A-Za-z0-9_-]+)?', line):
                 continue
-            parts = line.split('=', 1)
-            en_raw, tr_raw = parts[0].strip(), parts[1].strip()
-            if en_raw.lower() not in flat:
+            if line.startswith('{') or re.match(r'^</?[A-Za-z]', line):
                 continue
-            cat, orig = flat[en_raw.lower()]
-            # "?" veya boş → çeviri yok, orijinalini kullan
-            if tr_raw in ('?', '-', '—', '') or tr_raw == en_raw:
-                result[cat][orig] = orig
-            else:
-                result[cat][orig] = tr_raw
+            # Optional unambiguous list prefixes are not part of a term.
+            line = re.sub(r'^(?:[-*•]\s+|\d+[.)]\s+)', '', line).strip()
+            if '=' not in line:
+                continue
+            match = re.match(r'^(.*?)\s*=\s*(.*)$', line)
+            if not match:
+                continue
+            en_raw, tr_raw = match.group(1).strip(), match.group(2).strip()
+            if not en_raw or not tr_raw or tr_raw in ('?', '-', '—'):
+                continue
+            if len(tr_raw) > 120 or re.search(r'[\x00-\x1f\x7f]|\{[^{}]*\\|\\[Nnh]|</?[A-Za-z][^<>]*>', tr_raw):
+                continue
+            for cat, orig in flat.get(en_raw.casefold(), ()):
+                if tr_raw.casefold() == orig.casefold():
+                    tr_raw = orig
+                candidates.setdefault((cat, orig), []).append(tr_raw)
 
-    # Parse edilemeyenleri olduğu gibi bırak
+    for key, values in candidates.items():
+        cat, orig = key
+        if len(set(values)) == 1:
+            result.setdefault(cat, {})[orig] = values[0]
+
+    # Missing, invalid or conflicting entries remain source text, never guessed.
     for cat, tlist in terms.items():
-        for t in tlist:
-            if t not in result.get(cat, {}):
-                result.setdefault(cat, {})[t] = t
-
+        if not isinstance(tlist, (list, tuple, set, dict)):
+            continue
+        for term in tlist:
+            if isinstance(term, str) and term.strip():
+                term = term.strip()
+                if term not in result.get(cat, {}):
+                    result.setdefault(cat, {})[term] = term
     return result
 
 
