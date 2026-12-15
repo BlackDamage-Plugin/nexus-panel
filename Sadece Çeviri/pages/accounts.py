@@ -40,6 +40,20 @@ def _account_quota(account: dict) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _btn(label, *, click=None, variant="primary", full=False):
+    el = ui.element("button").classes(
+        f"nx-btn nx-btn-{variant}" + (" nx-btn-full" if full else ""))
+    with el:
+        ui.html(label)
+    if click is not None:
+        el.on("click", click)
+    return el
+
+
+def _badge(text, kind="info"):
+    return ui.html(f'<span class="nx-badge is-{kind}">{html.escape(str(text))}</span>')
+
+
 def build_accounts():
     import urllib.request as _ur, json as _jj, os as _os2, datetime as _dt
     from ng_config import load_prefs
@@ -232,11 +246,11 @@ def build_accounts():
         ui.timer(0.1, _prompt, once=True)
 
     # Show device fingerprints modal
-    with ui.dialog() as _fingerprint_dialog, ui.card().style("width:min(550px,95vw); background:var(--bg); color:var(--text); border:1px solid var(--border)"):
-        _fp_title = ui.html("").style("font-size:16px; font-weight:bold; border-bottom:1px solid var(--border); padding-bottom:8px; width:100%")
-        _fp_content = ui.html("").style("width:100%; display:flex; flex-direction:column; gap:12px")
-        with ui.row().style("justify-content: flex-end; width:100%"):
-            ui.button("Kapat", on_click=_fingerprint_dialog.close).props("flat").style("color:var(--cyan)")
+    with ui.dialog() as _fingerprint_dialog, ui.card().classes("nx-card"):
+        _fp_title = ui.html("").classes("nx-card-title")
+        _fp_content = ui.html("")
+        with ui.row():
+            _btn("Kapat", click=_fingerprint_dialog.close, variant="secondary")
 
     def _show_fingerprint(account_id):
         key, port = _get_api_info()
@@ -283,11 +297,11 @@ def build_accounts():
             _account_failure("Profil bilgisi alınamadı", _e)
 
     # Show account details modal dialog
-    with ui.dialog() as _details_dialog, ui.card().style("width:min(550px,95vw); background:var(--bg); color:var(--text); border:1px solid var(--border)"):
-        _det_title = ui.html("").style("font-size:16px; font-weight:bold; border-bottom:1px solid var(--border); padding-bottom:8px; width:100%")
-        _det_content = ui.html("").style("width:100%; display:flex; flex-direction:column; gap:12px")
-        with ui.row().style("justify-content: flex-end; width:100%"):
-            ui.button("Kapat", on_click=_details_dialog.close).props("flat").style("color:var(--cyan)")
+    with ui.dialog() as _details_dialog, ui.card().classes("nx-card"):
+        _det_title = ui.html("").classes("nx-card-title")
+        _det_content = ui.html("")
+        with ui.row():
+            _btn("Kapat", click=_details_dialog.close, variant="secondary")
 
     def _show_details(account_id):
         _target = None
@@ -317,10 +331,10 @@ def build_accounts():
         _details_dialog.open()
 
     # Add account modal dialog
-    with ui.dialog() as _add_dialog, ui.card().style("width:min(450px,95vw); background:var(--bg); color:var(--text); border:1px solid var(--border)"):
-        ui.html('<div class="card-title" style="font-size:16px; font-weight:bold; border-bottom:1px solid var(--border); padding-bottom:8px">Yeni Hesap Ekle</div>')
-        _email_inp = ui.input(placeholder="E-posta").style("width:100%; margin-top:12px; background:var(--panel); color:var(--text)")
-        _token_inp = ui.input(placeholder="Access Token / Refresh Token (Opsiyonel)", password=True).style("width:100%; margin-top:8px; background:var(--panel); color:var(--text)")
+    with ui.dialog() as _add_dialog, ui.card().classes("nx-card"):
+        ui.html('<div class="nx-card-title">Yeni Hesap Ekle</div>')
+        _email_inp = ui.input(placeholder="E-posta")
+        _token_inp = ui.input(placeholder="Access Token / Refresh Token (Opsiyonel)", password=True)
         
         def _submit_new_account():
             email = _email_inp.value.strip()
@@ -347,9 +361,9 @@ def build_accounts():
             except Exception as _e:
                 _account_failure("Hesap eklenemedi", _e)
 
-        with ui.row().style("justify-content: flex-end; width:100%; margin-top:16px"):
-            ui.button("İptal", on_click=_add_dialog.close).props("flat").style("color:var(--muted)")
-            ui.button("Ekle", on_click=_submit_new_account).style("background:var(--accent1); color:var(--text)")
+        with ui.row():
+            _btn("İptal", click=_add_dialog.close, variant="secondary")
+            _btn("Ekle", click=_submit_new_account, variant="primary")
 
     # Bulk refresh quotas
     def _refresh_all_quotas():
@@ -426,26 +440,25 @@ def build_accounts():
         _sliced = _filtered[_start_idx:_end_idx]
 
         # Top toolbar
-        with ui.element("div").style("display:flex; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap; padding: 0 28px"):
-            # Debounced search input (Prevents keypress lag!)
-            def _on_search_change(e):
-                _state["search"] = e.value
-                _state["page"] = 1
-                _body.refresh()
+        with ui.element("div").classes("nx-card"):
+            with ui.element("div").classes("nx-card-header"):
+                ui.html('<div class="nx-card-title">Hesap Listesi</div>')
+                _badge("Bağlı" if _state["accounts"] else "Eksik",
+                       "is-ok" if _state["accounts"] else "is-warn")
+            with ui.row():
+                # Debounced search input (Prevents keypress lag!)
+                def _on_search_change(e):
+                    _state["search"] = e.value
+                    _state["page"] = 1
+                    _body.refresh()
 
-            ui.input(
-                placeholder="Hesaplarda ara...",
-                value=_state["search"],
-                on_change=_on_search_change
-            ).props("debounce=300").style("flex:1; min-width:200px; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 12px; font-size:12px")
+                ui.input(
+                    placeholder="Hesaplarda ara...",
+                    value=_state["search"],
+                    on_change=_on_search_change
+                ).props("debounce=300")
 
-            # Quick time filter placeholders
-            with ui.row().style("gap:4px"):
-                ui.button("5H", color="primary").props("flat dense").style("font-size:11px; background:var(--card); border:1px solid var(--border); color:var(--text)")
-                ui.button("Weekly").props("flat dense").style("font-size:11px; color:var(--muted)")
-
-            # Tier selectors
-            with ui.row().style("gap:6px; margin:0 8px"):
+                # Tier selectors
                 _c_all = len(_accounts)
                 _c_pro = sum(1 for x in _accounts if "pro" in str(_account_quota(x).get("subscription_tier") or "").lower())
                 _c_ult = sum(1 for x in _accounts if "ultra" in str(_account_quota(x).get("subscription_tier") or "").lower())
@@ -453,21 +466,21 @@ def build_accounts():
 
                 for name, count in [("Tümü", _c_all), ("PRO", _c_pro), ("ULTRA", _c_ult), ("ÜCRETSİZ", _c_fre)]:
                     _active = (_state["filter"] == name)
-                    _bg = "background:var(--accent1); color:var(--text); border-color:var(--accent2)" if _active else "background:var(--card); color:var(--text); border-color:var(--border)"
                     def _set_filt(n=name):
                         _state["filter"] = n
                         _state["page"] = 1
                         _body.refresh()
-                    ui.button(f"{name} {count}", on_click=lambda _n=name: _set_filt(_n)).props("flat dense").style(f"font-size:11px; border:1px solid var(--border); border-radius:6px; {_bg}")
+                    _btn(f"{name} {count}", click=lambda _n=name: _set_filt(_n),
+                         variant="primary" if _active else "secondary")
 
-            # Global actions
-            ui.button("+", on_click=_add_dialog.open).props('flat dense title="Hesap Ekle"').style("font-size:14px; background:var(--card); color:var(--cyan); border:1px solid var(--border); border-radius:6px; padding:4px 12px")
-            ui.button("🔄", on_click=_trigger_fetch_accounts).props('flat dense title="Hesapları Yenile"').style("font-size:14px; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 12px")
-            ui.button("⚡", on_click=_refresh_all_quotas).props('flat dense title="Tüm Kotaları Yenile"').style("font-size:14px; background:var(--yellow); color:var(--text); border:1px solid var(--yellow); border-radius:6px; padding:4px 12px")
-            ui.button("📂", on_click=_sync_from_db).props('flat dense title="Veritabanından Senkronize Et"').style("font-size:14px; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 12px")
+                # Global actions
+                _btn("➕ Hesap Ekle", click=_add_dialog.open, variant="secondary")
+                _btn("🔄 Yenile", click=_trigger_fetch_accounts, variant="secondary")
+                _btn("⚡ Tüm Kotaları Yenile", click=_refresh_all_quotas, variant="secondary")
+                _btn("📂 Veritabanından Senkronize Et", click=_sync_from_db, variant="secondary")
 
         # Table container
-        with ui.element("div").style("margin:0 28px 28px; background:var(--bg); border:1px solid var(--border); border-radius:8px; overflow-x:auto"):
+        with ui.element("div").classes("nx-card"):
             ui.html("""
             <table style="width:100%;min-width:760px; border-collapse:collapse; color:var(--text); text-align:left">
               <thead>
@@ -685,27 +698,29 @@ def build_accounts():
                 if val: _delete_account(val)
 
             # Hidden NiceGUI buttons acting as clean API endpoints
-            ui.button("Details", on_click=_on_details_click).style("display:none").props('id="ag_btn_details"')
-            ui.button("Fingerprint", on_click=_on_fingerprint_click).style("display:none").props('id="ag_btn_fingerprint"')
-            ui.button("Label", on_click=_on_label_click).style("display:none").props('id="ag_btn_label"')
-            ui.button("Switch", on_click=_on_switch_click).style("display:none").props('id="ag_btn_switch"')
-            ui.button("Proxy Toggle", on_click=_on_proxy_toggle_click).style("display:none").props('id="ag_btn_proxy_toggle"')
-            ui.button("Quota Refresh", on_click=_on_quota_refresh_click).style("display:none").props('id="ag_btn_quota_refresh"')
-            ui.button("Delete", on_click=_on_delete_click).style("display:none").props('id="ag_btn_delete"')
+            for _hid_id, _hid_cb in (
+                ("ag_btn_details", _on_details_click),
+                ("ag_btn_fingerprint", _on_fingerprint_click),
+                ("ag_btn_label", _on_label_click),
+                ("ag_btn_switch", _on_switch_click),
+                ("ag_btn_proxy_toggle", _on_proxy_toggle_click),
+                ("ag_btn_quota_refresh", _on_quota_refresh_click),
+                ("ag_btn_delete", _on_delete_click),
+            ):
+                ui.button(_hid_id, on_click=_hid_cb).props(f'id="{_hid_id}"').style("display:none")
 
         # Pagination Footer (Fully Functional)
-        with ui.element("div").style("display:flex; justify-content:space-between; align-items:center; padding: 12px 28px; font-size:12px; color:var(--muted)"):
-            ui.html(f"<div>{_total_filtered} kayıttan {_start_idx + 1} - {min(_end_idx, _total_filtered)} arası gösteriliyor</div>")
-            
-            with ui.row().style("align-items:center; gap:8px"):
-                ui.html("<span>Sayfa başına</span>")
+        with ui.element("div").classes("nx-card"):
+            with ui.row():
+                ui.label(f"{_total_filtered} kayıttan {_start_idx + 1} - {min(_end_idx, _total_filtered)} arası gösteriliyor").classes("nx-card-desc")
+
+                ui.label("Sayfa başına").classes("nx-card-desc")
                 def _change_per_page(e):
                     _state["per_page"] = int(e.value)
                     _state["page"] = 1
                     _body.refresh()
-                ui.select({5: "5 öğe", 10: "10 öğe", 20: "20 öğe", 50: "50 öğe", 100: "100 öğe"}, value=_state["per_page"], on_change=_change_per_page).style("background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:4px; font-size:11px; padding:2px 6px")
-            
-            with ui.row().style("gap:4px; align-items:center"):
+                ui.select({5: "5 öğe", 10: "10 öğe", 20: "20 öğe", 50: "50 öğe", 100: "100 öğe"}, value=_state["per_page"], on_change=_change_per_page)
+
                 def _prev_page():
                     if _state["page"] > 1:
                         _state["page"] -= 1
@@ -714,23 +729,39 @@ def build_accounts():
                     if _state["page"] < _total_pages:
                         _state["page"] += 1
                         _body.refresh()
-                        
-                _prev_dis = "opacity:0.4; cursor:not-allowed;" if _state["page"] <= 1 else "cursor:pointer;"
-                _next_dis = "opacity:0.4; cursor:not-allowed;" if _state["page"] >= _total_pages else "cursor:pointer;"
-                
-                ui.button("<", on_click=_prev_page).props("flat dense").style(f"background:var(--card); border:1px solid var(--border); color:var(--text); font-size:10px; {_prev_dis}")
-                ui.html(f'<span style="padding:4px 8px; background:var(--accent1); border-radius:4px; color:var(--text); font-size:11px; font-weight:bold; font-family:monospace">{_state["page"]} / {_total_pages}</span>')
-                ui.button(">", on_click=_next_page).props("flat dense").style(f"background:var(--card); border:1px solid var(--border); color:var(--text); font-size:10px; {_next_dis}")
 
-    # ── Sayfa başlığı ──
-    with ui.element("div").classes("page-header"):
-        ui.html('<div class="ph-title">👥 Hesaplar</div>')
-        ui.html('<div class="ph-sub">Antigravity proxy hesaplarını yönet — ekle, sil, etiketle, değiştir</div>')
+                _prev_btn = _btn("<", click=_prev_page, variant="secondary")
+                if _state["page"] <= 1:
+                    _prev_btn.props("disable")
+                _badge(f'{_state["page"]} / {_total_pages}', "is-info")
+                _next_btn = _btn(">", click=_next_page, variant="secondary")
+                if _state["page"] >= _total_pages:
+                    _next_btn.props("disable")
+
+    # ── Sayfa başlığı + proxy kurulum kartı ──
+    with ui.element("div").classes("nx-page"):
+        with ui.element("div").classes("nx-page-header"):
+            ui.html('<div class="nx-page-title">👥 Hesaplar</div>')
+            ui.html('<div class="nx-page-sub">Antigravity proxy hesaplarını yönet — ekle, sil, etiketle, değiştir</div>')
+
+        with ui.element("div").classes("nx-card"):
+            with ui.element("div").classes("nx-card-header"):
+                ui.html('<div class="nx-card-title">⚡ Antigravity Proxy</div>')
+                _pkey, _pport = _get_api_info()
+                _badge("Bağlı" if _pkey else "Eksik", "is-ok" if _pkey else "is-warn")
+            with ui.row():
+                _masked_pkey = (_pkey[:4] + "••••••••" + _pkey[-2:]) if _pkey and len(_pkey) > 10 else ("••••" if _pkey else "")
+                ui.input(value=_masked_pkey, password=True,
+                         placeholder="Proxy API key (gui_config.json)").props("readonly")
+                _btn("🔄 Hesapları Yenile", click=_trigger_fetch_accounts, variant="primary")
+            with ui.expansion("Gelişmiş Ayarlar", icon="settings").classes("nx-card"):
+                ui.label(f"Proxy portu: {_pport or 8045}").classes("nx-card-desc")
+                ui.label("~/.antigravity_tools/gui_config.json içindeki proxy.api_key ile oturum açılır; "
+                         "anahtar bu ekranda maskeli gösterilir.").classes("nx-card-desc")
+
+        _body()
 
     # Init fetch
     _trigger_fetch_accounts()
-    
-    with ui.element("div").style("padding:20px 0 0"):
-        _body()
 
 

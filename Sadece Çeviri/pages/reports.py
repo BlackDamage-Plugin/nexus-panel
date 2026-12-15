@@ -360,22 +360,25 @@ def open_local_path(path):
 
 
 
+def _btn(label, *, click=None, variant="primary", full=False):
+    el = ui.element("button").classes(
+        f"nx-btn nx-btn-{variant}" + (" nx-btn-full" if full else ""))
+    with el:
+        ui.html(label)
+    if click is not None:
+        el.on("click", click)
+    return el
+
+
+def _badge(text, kind="info"):
+    return ui.html(f'<span class="nx-badge is-{kind}">{html.escape(str(text))}</span>')
+
+
 def build_reports():
     """HTML raporları, eski yan dosyaları ve beta.35 kara kutu günlükleri."""
     from datetime import datetime as dt
 
-    reports = scan_report_artifacts()
-
-    with ui.element("div").classes("page-header").style(
-        "display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"
-    ):
-        with ui.element("div"):
-            ui.html('<div class="ph-title">📄 Raporlar &amp; QA · Kara Kutu</div>')
-            ui.html(f'<div class="ph-sub">HTML raporları, Günlük Kayıtları ve QA kalite kontrolü '
-                    f'· <span style="color:{C["CYAN"]};font-size:10px">{html.escape(os.fspath(REPORTS_CENTRAL_DIR))}</span></div>')
-        with ui.element("div").style("display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-right:8px"):
-            nbtn("📂 Klasör Aç", click=lambda: _open(REPORTS_CENTRAL_DIR), variant="ghost", size="sm")
-            nbtn("🔄 Yenile", click=lambda: ui.run_javascript("location.reload()"), variant="ghost", size="sm")
+    records = scan_report_artifacts()
 
     def _open(path):
         try:
@@ -385,40 +388,61 @@ def build_reports():
             record("worker_error", level="WARNING", worker="qa", stage="reports", exc=exc)
             ui.notify("Klasör veya dosya açılamadı (ayrıntılar gizli).", type="negative")
 
-    with ui.element("div").style("padding:0 28px 28px;display:flex;flex-direction:column;gap:16px"):
-        if not reports:
-            with ui.element("div").classes("card").style("text-align:center;padding:28px"):
-                ui.html('<div style="font-size:32px;margin-bottom:10px">📭</div>')
-                ui.html(f'<div style="font-size:14px;font-weight:700;color:{C["TEXT"]};margin-bottom:6px">Henüz rapor veya kara kutu günlüğü yok</div>')
-                ui.html(f'<div style="font-size:12px;color:{C["MUTED"]}">Çeviri sonrası Günlük Kayıtları klasöründe otomatik üretilir; eski yan dosyalar da listelenir.</div>')
+    _summaries = {}
 
-        total_size = sum(r["size"] for r in reports)
-        size_str = f"{total_size/1024:.0f} KB" if total_size < 1024*1024 else f"{total_size/1024/1024:.1f} MB"
-        with ui.element("div").style("display:flex;gap:12px;flex-wrap:wrap"):
-            def _stat_chip(icon, val, lbl, col):
-                ui.html(f'<div style="display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:99px;background:{C["CARD"]};border:1px solid {C["BORDER"]}">'
-                        f'<span style="font-size:16px">{icon}</span><div><div style="font-size:13px;font-weight:800;color:{col}">{val}</div>'
-                        f'<div style="font-size:10px;color:{C["MUTED"]}">{lbl}</div></div></div>')
-            _stat_chip("📄", str(len(reports)), "Toplam Kayıt", C["CYAN"])
-            _stat_chip("💾", size_str, "Toplam Boyut", C["GREEN"])
-            _stat_chip("📁", str(len({r["directory"] for r in reports})), "Dizin", C["PURPLE2"])
+    def _summary(rec):
+        if rec["id"] not in _summaries:
+            _summaries[rec["id"]] = load_report_summary(rec)
+        return _summaries[rec["id"]]
+
+    def _is_problem(rec):
+        d = _summary(rec)
+        if d.get("ai_errors"):
+            return True
+        song = d.get("song") or {}
+        if song.get("errors") or song.get("timeout"):
+            return True
+        qa = d.get("qa") or {}
+        if qa.get("remaining"):
+            return True
+        q = d.get("quality") or {}
+        return q.get("grade") in ("C", "D")
+
+    def _has_flight(rec):
+        return any(k in rec["files"] for k in ("flight_md", "flight_json"))
+
+    with ui.element("div").classes("nx-page"):
+        with ui.element("div").classes("nx-page-header"):
+            ui.html('<div class="nx-page-title">📄 Raporlar &amp; Kara Kutu Günlükleri</div>')
+            ui.html(f'<div class="nx-page-sub">HTML raporları, Günlük Kayıtları ve QA kalite kontrolü · '
+                    f'{html.escape(os.fspath(REPORTS_CENTRAL_DIR))}</div>')
+
+        # ── Özet kartları ─────────────────────────────────────────────────────
+        scores = [v["quality"]["score"] for v in (_summary(r) for r in records)
+                  if v.get("quality") and v["quality"].get("score") is not None]
+        avg_score = f"{sum(scores) / len(scores):.1f} / 100" if scores else "—"
+        journal_count = sum(1 for r in records if JOURNAL_FOLDER in r.get("label", ""))
+        with ui.element("div").classes("nx-grid-3"):
+            for title, value, kind in (
+                ("Toplam Rapor", str(len(records)), "is-info"),
+                ("Ortalama Kalite Puanı", avg_score, "is-ok" if scores else "is-info"),
+                ("Günlük Kaydı Sayısı", str(journal_count), "is-info"),
+            ):
+                with ui.element("div").classes("nx-card"):
+                    with ui.element("div").classes("nx-card-header"):
+                        ui.html(f'<div class="nx-card-title">{title}</div>')
+                    _badge(value, kind)
 
         # ── QA Çalıştır Kartı ──────────────────────────────────────────────────
         from ng_config import SCRIPT_QA
         _qa_state = {"running": False, "ok": "—", "warn": "—", "err": "—", "tag": "—"}
 
-        with ui.element("div").classes("card card-cyan").style("padding:16px 20px"):
-            ui.html(f'<div class="card-title" style="color:{C["CYAN"]}">✅ QA KALİTE KONTROLÜ</div>')
+        with ui.element("div").classes("nx-card"):
+            with ui.element("div").classes("nx-card-header"):
+                ui.html('<div class="nx-card-title">✅ QA Kalite Kontrolü</div>')
 
-            # Dosya seç + çalıştır
-            with ui.element("div").style("display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap"):
-                qa_path_inp = ui.input(
-                    placeholder="ASS / SRT / VTT dosya yolu..."
-                ).style(
-                    f"flex:1;min-width:200px;background:{C['PANEL']};border:1px solid {C['BORDER']};"
-                    f"border-radius:9px;padding:8px 12px;color:{C['TEXT']};font-size:12px;"
-                    f"font-family:Consolas,monospace"
-                )
+            with ui.row():
+                qa_path_inp = ui.input(placeholder="ASS / SRT / VTT dosya yolu...")
 
                 def browse_ass():
                     try:
@@ -436,29 +460,24 @@ def build_reports():
                         record("worker_error", level="WARNING", worker="qa", stage="ui", exc=e)
                         ui.notify("Dosya seçimi başarısız; ayrıntılar gizli.", type="negative")
 
-                nbtn("📁", click=browse_ass, variant="icon", size="sm")
+                _btn("📁", click=browse_ass, variant="secondary")
 
                 # Stat etiketleri — canlı güncellenir
-                qa_ok_lbl   = ui.html(f'<span class="chip chip-green">✅ —</span>')
-                qa_warn_lbl = ui.html(f'<span class="chip chip-yellow">⚠️ —</span>')
-                qa_err_lbl  = ui.html(f'<span class="chip chip-red">❌ —</span>')
-                qa_tag_lbl  = ui.html(f'<span class="chip" style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.4);color:#a78bfa">🔠 —</span>')
+                qa_ok_lbl   = ui.html('<span class="nx-badge is-ok">✅ —</span>')
+                qa_warn_lbl = ui.html('<span class="nx-badge is-warn">⚠️ —</span>')
+                qa_err_lbl  = ui.html('<span class="nx-badge is-err">❌ —</span>')
+                qa_tag_lbl  = ui.html('<span class="nx-badge is-info">🔠 —</span>')
 
             def _set_qa_counts(counts):
                 ok, warn, err, tag = (map(str, counts) if counts is not None
                                       else ("—",) * 4)
-                qa_ok_lbl.set_content(f'<span class="chip chip-green">✅ {ok}</span>')
-                qa_warn_lbl.set_content(f'<span class="chip chip-yellow">⚠️ {warn}</span>')
-                qa_err_lbl.set_content(f'<span class="chip chip-red">❌ {err}</span>')
-                qa_tag_lbl.set_content(f'<span class="chip" style="background:rgba(139,92,246,0.2);border:1px solid rgba(139,92,246,0.4);color:#a78bfa">🔠 {tag}</span>')
+                qa_ok_lbl.set_content(f'<span class="nx-badge is-ok">✅ {ok}</span>')
+                qa_warn_lbl.set_content(f'<span class="nx-badge is-warn">⚠️ {warn}</span>')
+                qa_err_lbl.set_content(f'<span class="nx-badge is-err">❌ {err}</span>')
+                qa_tag_lbl.set_content(f'<span class="nx-badge is-info">🔠 {tag}</span>')
 
             # Progress log kutusu
-            qa_log = ui.element("div").style(
-                f"background:{C['BG']};border:1px solid {C['BORDER']};border-radius:9px;"
-                f"padding:10px 14px;font-family:Consolas,monospace;font-size:11px;"
-                f"color:{C['SUB']};min-height:48px;max-height:120px;overflow-y:auto;"
-                f"white-space:pre-wrap;margin-bottom:12px"
-            )
+            qa_log = ui.element("div").classes("nx-card")
             with qa_log:
                 ui.html(f'<span style="color:{C["MUTED"]}">QA çalıştırmak için dosya seçin ve butona basın...</span>')
 
@@ -544,171 +563,184 @@ def build_reports():
                 finally:
                     _qa_state["running"] = False
 
-            nbtn("▶ QA ÇALIŞTIR", click=run_qa, full=True)
+            _btn("▶ QA ÇALIŞTIR", click=run_qa, variant="primary", full=True)
 
+        # ── Önizleme dialogları ───────────────────────────────────────────────
         _selected = {"record": None, "kind": None, "path": None}
-        _summaries = {}
 
-        def _summary(record):
-            if record["id"] not in _summaries:
-                _summaries[record["id"]] = load_report_summary(record)
-            return _summaries[record["id"]]
-
-        def _badge(text, color, label=""):
-            ui.html(f'<span class="chip" style="color:{color};border:1px solid color-mix(in srgb,{color} 45%,transparent);'
-                    f'background:color-mix(in srgb,{color} 13%,transparent);white-space:nowrap">{html.escape(text)}'
-                    f'{" · " + html.escape(label) if label else ""}</span>')
-
-        def _badges(record):
-            summary = _summary(record)
-            if summary["sanitizer"] is not None:
-                _badge("Sanitizer-V2", C["CYAN"])
-            if summary["song"] is not None:
-                _badge("SongEngine", C["PURPLE2"])
-            if summary["qa"] is not None:
-                _badge("QA-Rescue", C["GREEN"])
-            if summary["ai_calls"] is not None or summary["ai_errors"] is not None:
-                _badge("AI", C["RED"] if summary["ai_errors"] else C["CYAN"])
-            if summary["quality"]:
-                q = summary["quality"]
-                color = C["GREEN"] if q["grade"] in ("S", "A") else C["YELLOW"] if q["grade"] in ("B", "C") else C["RED"]
-                _badge("Kalite " + q["grade"], color, f'{q["score"]:g}/100' if q["score"] is not None else "")
-
-        def _summary_cards(record):
-            data = _summary(record)
-            cards = []
-            if data["sanitizer"] is not None:
-                s = data["sanitizer"]
-                cards.append(("Sanitizer-V2", C["CYAN"], [f'{s.get("merged_groups", 0)} grup', f'{s.get("removed_layers", 0)} katman', f'{s.get("removed_vectors", 0)} vektör']))
-            if data["song"] is not None:
-                s = data["song"]
-                cards.append(("SongEngine", C["PURPLE2"], [f'{s.get("groups", 0)} grup', f'{s.get("translated_lines", 0)} satır', f'{s.get("timeout", 0)} zaman aşımı']))
-            if data["qa"] is not None:
-                s = data["qa"]
-                cards.append(("QA-Rescue", C["GREEN"] if not s.get("remaining") else C["YELLOW"], [f'{s.get("rescued", 0)} kurtarılan', f'{s.get("remaining", 0)} kalan']))
-            if data["ai_calls"] is not None or data["ai_errors"] is not None:
-                cards.append(("AI çağrı / hata", C["RED"] if data["ai_errors"] else C["CYAN"], [f'{data["ai_calls"] if data["ai_calls"] is not None else "—"} çağrı', f'{data["ai_errors"] if data["ai_errors"] is not None else "—"} hata']))
-            if data["quality"]:
-                q = data["quality"]
-                color = C["GREEN"] if q["grade"] in ("S", "A") else C["YELLOW"] if q["grade"] in ("B", "C") else C["RED"]
-                cards.append(("Çeviri Kalitesi", color, [q["grade"], f'{q["score"]:g}/100' if q["score"] is not None else "puan yok"]))
-            if not cards:
+        def _delete_selected():
+            path = _selected["path"]
+            if not path or not os.path.isfile(path):
                 return
-            with ui.element("div").style("display:flex;gap:8px;flex-wrap:wrap;padding:10px 12px"):
-                for title, color, values in cards:
-                    with ui.element("div").style(f"border:1px solid {C['BORDER']};border-radius:9px;padding:8px 10px;background:{C['PANEL']}"):
-                        _badge(title, color)
-                        ui.label(" · ".join(values)).style(f"font-size:11px;color:{C['SUB']};margin-top:5px")
+            try:
+                os.remove(path)
+                kind = _selected["kind"]
+                rec = _selected["record"]
+                rec["files"].pop(kind, None)
+                if not rec["files"] and rec in records:
+                    records.remove(rec)
+                _selected.update(record=None, kind=None, path=None)
+                _render_list()
+                _html_dialog.close()
+                _log_dialog.close()
+                ui.notify("Seçili dosya silindi", type="warning")
+            except OSError as exc:
+                record("worker_error", level="WARNING", worker="qa", stage="reports", exc=exc)
+                ui.notify("Rapor silinemedi (ayrıntılar gizli).", type="negative")
 
-        def _preferred(record):
-            return next((k for k in _ARTIFACT_ORDER if k in record["files"]), None)
+        with ui.dialog() as _html_dialog, ui.card().classes("nx-card"):
+            ui.html('<div class="nx-card-title">HTML Raporu</div>')
+            _html_wrap = ui.html("")
+            with ui.row():
+                _btn("🌐 Tarayıcıda Aç", click=lambda: _open(_selected["path"]), variant="secondary")
+                _btn("📁 Klasörü Aç",
+                     click=lambda: _open(os.path.dirname(_selected["path"]) if _selected["path"] else ""),
+                     variant="secondary")
+                _btn("🗑️ Sil", click=_delete_selected, variant="danger")
+                _btn("Kapat", click=_html_dialog.close, variant="secondary")
 
-        def _render_preview():
-            preview.clear()
-            rec, kind, path = _selected["record"], _selected["kind"], _selected["path"]
-            with preview:
-                if not rec or not kind:
-                    ui.label("Bir rapor veya kara kutu günlüğü seçin.").style(f"color:{C['MUTED']};padding:18px")
+        with ui.dialog() as _log_dialog, ui.card().classes("nx-card"):
+            ui.html('<div class="nx-card-title">Kara Kutu Günlüğü</div>')
+            with ui.tabs() as _log_tabs:
+                _tab_md = ui.tab("md", label="Kara Kutu (.md)")
+                _tab_json = ui.tab("json", label="Rapor JSON")
+            with ui.tab_panels(_log_tabs, value="md").classes("nx-card"):
+                with ui.tab_panel("md"):
+                    _md_view = ui.label("")
+                with ui.tab_panel("json"):
+                    _json_view = ui.label("")
+            with ui.row():
+                _btn("🌐 Tarayıcıda Aç", click=lambda: _open(_selected["path"]), variant="secondary")
+                _btn("📁 Klasörü Aç",
+                     click=lambda: _open(os.path.dirname(_selected["path"]) if _selected["path"] else ""),
+                     variant="secondary")
+                _btn("🗑️ Sil", click=_delete_selected, variant="danger")
+                _btn("Kapat", click=_log_dialog.close, variant="secondary")
+
+        def _open_html(rec):
+            _selected.update(record=rec, kind=None, path=None)
+            kind = "html" if "html" in rec["files"] else ("legacy_html" if "legacy_html" in rec["files"] else None)
+            if not kind:
+                _html_wrap.set_content('<div class="nx-card-desc">Bu kayıt için HTML raporu yok.</div>')
+            else:
+                path = rec["files"][kind]["path"]
+                _selected.update(kind=kind, path=path)
+                _html_wrap.set_content(
+                    f'<iframe id="report-iframe" title="HTML rapor önizleme" src="{html.escape(report_url(path), quote=True)}" '
+                    f'style="width:100%;height:min(70vh,640px);border:none;display:block;background:#fff"></iframe>')
+            _html_dialog.open()
+
+        def _open_log(rec):
+            _selected.update(record=rec, kind=None, path=None)
+            md_entry = rec["files"].get("flight_md") or rec["files"].get("flight_json")
+            json_entry = rec["files"].get("flight_json") or rec["files"].get("json")
+            if md_entry:
+                _selected["kind"] = "flight_md" if "flight_md" in rec["files"] else "flight_json"
+                _selected["path"] = md_entry["path"]
+            text, truncated = read_artifact_text(md_entry["path"]) if md_entry else ("", False)
+            if md_entry and _selected["kind"] == "flight_json":
+                data = read_artifact_json(md_entry["path"])
+                text = json.dumps(data, ensure_ascii=False, indent=2) if data else "JSON okunamadı."
+            _md_view.set_text(text or "Kara kutu günlüğü bulunamadı." +
+                              (" (Önizleme 2 MiB ile sınırlandı.)" if truncated else ""))
+            if json_entry:
+                data = read_artifact_json(json_entry["path"])
+                _json_view.set_text(json.dumps(data, ensure_ascii=False, indent=2)
+                                    if data is not None else "JSON okunamadı veya sınırdan büyük.")
+            else:
+                _json_view.set_text("Rapor JSON dosyası yok.")
+            _log_dialog.open()
+
+        # ── Arama + filtre çipleri ────────────────────────────────────────────
+        _filter_state = {"q": "", "mode": "all"}
+
+        def _matches(rec):
+            q = _filter_state["q"]
+            if q and q not in rec["name"].casefold() and q not in rec.get("label", "").casefold():
+                return False
+            mode = _filter_state["mode"]
+            if mode == "problem" and not _is_problem(rec):
+                return False
+            if mode == "flight" and not _has_flight(rec):
+                return False
+            return True
+
+        with ui.element("div").classes("nx-card"):
+            with ui.row():
+                search_inp = ui.input(placeholder="Raporlarda ara...")
+
+                def _on_search(e):
+                    _filter_state["q"] = (e.args if isinstance(e.args, str) else search_inp.value).strip().casefold()
+                    _render_list()
+                search_inp.on("update:model-value", _on_search)
+
+                _chip_defs = (("all", "Tümü"), ("problem", "Sorunlu"), ("flight", "Kara Kutu Var"))
+                _chip_btns = {}
+
+                def _make_chip(k):
+                    def _click():
+                        _filter_state["mode"] = k
+                        for k2, (b2, lbl2) in _chip_btns.items():
+                            b2.set_content(f'<span class="nx-badge {"is-ok" if k2 == k else "is-info"}">{lbl2}</span>')
+                        _render_list()
+                    return _click
+
+                for k, lbl in _chip_defs:
+                    chip = ui.element("button").classes("nx-btn nx-btn-secondary").on("click", _make_chip(k))
+                    with chip:
+                        inner = ui.html(f'<span class="nx-badge {"is-ok" if k == "all" else "is-info"}">{lbl}</span>')
+                    _chip_btns[k] = (inner, lbl)
+
+                _btn("📂 Klasör Aç", click=lambda: _open(REPORTS_CENTRAL_DIR), variant="secondary")
+                _btn("🔄 Yenile", click=lambda: ui.run_javascript("location.reload()"), variant="secondary")
+
+        # ── Kayıt listesi ─────────────────────────────────────────────────────
+        def _badges(rec):
+            d = _summary(rec)
+            q = d.get("quality")
+            if q:
+                kind = "is-ok" if q.get("grade") in ("S", "A") else "is-warn" if q.get("grade") in ("B", "C") else "is-err"
+                score = f' · {q["score"]:g}/100' if q.get("score") is not None else ""
+                _badge(f'Kalite {q.get("grade", "—")}{score}', kind)
+            if d.get("sanitizer") is not None:
+                _badge("Sanitizer-V2", "is-info")
+            if d.get("song") is not None:
+                _badge("SongEngine", "is-info")
+            if d.get("qa") is not None:
+                _badge("QA-Rescue", "is-ok" if not (d["qa"] or {}).get("remaining") else "is-warn")
+            if d.get("ai_calls") is not None or d.get("ai_errors") is not None:
+                _badge(f'AI {d.get("ai_calls") if d.get("ai_calls") is not None else "—"} çağrı / '
+                       f'{d.get("ai_errors") if d.get("ai_errors") is not None else "—"} hata',
+                       "is-err" if d.get("ai_errors") else "is-info")
+
+        _list_wrap = ui.element("div").classes("nx-card")
+
+        def _render_list():
+            _list_wrap.clear()
+            with _list_wrap:
+                ui.html('<div class="nx-card-header"><div class="nx-card-title">'
+                        f'Kayıtlar ({len(records)})</div></div>')
+                shown = [r for r in records if _matches(r)]
+                if not shown:
+                    with ui.element("div").classes("nx-empty-state"):
+                        if not records:
+                            ui.html("<div>Henüz çeviri raporu yok — Yeni Çeviri Başlat</div>")
+                            _btn("Yeni Çeviri Başlat", click=lambda: ui.navigate.to("/"), variant="primary")
+                        else:
+                            ui.html("<div>Bu filtreye uygun kayıt yok.</div>")
                     return
-                _summary_cards(rec)
-                if kind in ("html", "legacy_html"):
-                    ui.html(f'<iframe id="report-iframe" title="HTML rapor önizleme" src="{html.escape(report_url(path), quote=True)}" '
-                            f'style="width:100%;height:calc(100vh - 380px);min-height:360px;border:none;display:block;background:#fff"></iframe>')
-                    return
-                text, truncated = read_artifact_text(path)
-                if not text:
-                    ui.label("Dosya okunamadı veya boş.").style(f"color:{C['YELLOW']};padding:18px")
-                    return
-                if kind in ("json", "flight_json"):
-                    data = read_artifact_json(path)
-                    if data is None:
-                        ui.label("JSON okunamadı; dosya bozuk veya sınırdan büyük olabilir.").style(f"color:{C['YELLOW']};padding:18px")
-                        return
-                    text = json.dumps(data, ensure_ascii=False, indent=2)
-                if truncated:
-                    ui.label("Önizleme 2 MiB ile sınırlandı; tamamını yerel uygulamada açabilirsiniz.").style(f"color:{C['YELLOW']};padding:8px 14px")
-                ui.label(text).style(f"white-space:pre-wrap;overflow-wrap:anywhere;font-family:Consolas,monospace;font-size:12px;"
-                                     f"line-height:1.5;color:{C['TEXT']};padding:12px 16px;max-height:65vh;overflow:auto;display:block")
+                for rec in shown:
+                    with ui.element("div").classes("nx-card"):
+                        with ui.row():
+                            with ui.column():
+                                ui.html(f'<div class="nx-card-title">{html.escape(rec["name"])}</div>')
+                                ts = dt.fromtimestamp(rec["mtime"]).strftime("%d.%m.%Y %H:%M")
+                                ui.label(f'📁 {rec["label"]} · 🕐 {ts} · 💾 {rec["size"]/1024:.0f} KB').classes("nx-card-desc")
+                        with ui.row():
+                            _badges(rec)
+                        with ui.row():
+                            _btn("HTML Rapor", click=lambda r=rec: _open_html(r), variant="primary")
+                            _btn("Kara Kutu Günlüğü", click=lambda r=rec: _open_log(r), variant="secondary")
+                            _btn("Klasörü Aç", click=lambda r=rec: _open(r["directory"]), variant="secondary")
 
-        def _select(record, kind=None):
-            kind = kind or _preferred(record)
-            if not kind or kind not in record["files"]:
-                return
-            _selected.update(record=record, kind=kind, path=record["files"][kind]["path"])
-            _render_preview()
-
-        with ui.element("div").style("display:flex;gap:16px;min-height:400px;flex-wrap:wrap"):
-            with ui.element("div").classes("card").style("width:360px;max-width:100%;flex:0 1 360px;display:flex;flex-direction:column;padding:0;overflow:hidden"):
-                ui.html(f'<div style="padding:12px 16px;background:{C["PANEL"]};border-bottom:1px solid {C["BORDER"]}"><span class="card-title" style="margin:0">RAPORLAR ({len(reports)})</span></div>')
-                _BATCH_SIZE = 30
-                _rpt_idx, _rpt_timer = [0], [None]
-                with ui.element("div").style("flex:1;overflow-y:auto;max-height:70vh") as _list_wrap:
-                    def _render_one_row(record):
-                        with ui.element("div").classes("rpt-row").props(f'id="rpt-{record["id"]}"').style(
-                            f"padding:12px 14px;border-bottom:1px solid {C['BORDER']};"
-                            "display:flex;flex-direction:column;gap:7px"
-                        ):
-                            ui.html(f'<div style="font-size:12px;font-weight:700;color:{C["TEXT"]};overflow-wrap:anywhere">{html.escape(record["name"])}</div>')
-                            ts = dt.fromtimestamp(record["mtime"]).strftime("%d.%m.%Y %H:%M")
-                            ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};overflow-wrap:anywhere">📁 {html.escape(record["label"])} · 🕐 {ts} · 💾 {record["size"]/1024:.0f} KB</div>')
-                            with ui.element("div").style("display:flex;gap:5px;flex-wrap:wrap"):
-                                _badges(record)
-                            with ui.element("div").style("display:flex;gap:6px;flex-wrap:wrap"):
-                                for kind in _ARTIFACT_ORDER:
-                                    if kind in record["files"]:
-                                        nbtn(ARTIFACT_LABELS[kind], click=lambda r=record, k=kind: _select(r, k),
-                                             variant="ghost", size="sm")
-                                nbtn("📁 Klasör Aç", click=lambda r=record: _open(r["directory"]), variant="ghost", size="sm")
-
-                    def _render_batch():
-                        with _list_wrap:
-                            end = min(_rpt_idx[0] + _BATCH_SIZE, len(reports))
-                            for record in reports[_rpt_idx[0]:end]:
-                                _render_one_row(record)
-                            _rpt_idx[0] = end
-                        if _rpt_idx[0] >= len(reports) and _rpt_timer[0]:
-                            _rpt_timer[0].cancel()
-                    _render_batch()
-                    if _rpt_idx[0] < len(reports):
-                        _rpt_timer[0] = ui.timer(0.05, _render_batch)
-
-            with ui.element("div").classes("card").style("flex:1 1 380px;min-width:0;display:flex;flex-direction:column;padding:0;overflow:hidden"):
-                with ui.element("div").style(f"padding:10px 16px;background:{C['PANEL']};border-bottom:1px solid {C['BORDER']};display:flex;align-items:center;gap:10px;flex-wrap:wrap"):
-                    ui.html(f'<span class="card-title" style="margin:0;flex:1">Rapor Önizleme</span>')
-                    nbtn("🌐 Tarayıcıda Aç", click=lambda: _open(_selected["path"]), size="sm", variant="ghost")
-                    nbtn("📁 Klasörü Aç", click=lambda: _open(os.path.dirname(_selected["path"]) if _selected["path"] else ""), size="sm", variant="ghost")
-
-                    def delete_report():
-                        path = _selected["path"]
-                        if not path or not os.path.isfile(path):
-                            return
-                        try:
-                            os.remove(path)
-                            kind = _selected["kind"]
-                            rec = _selected["record"]
-                            rec["files"].pop(kind, None)
-                            if rec["files"]:
-                                _select(rec)
-                            else:
-                                reports.remove(rec)
-                                _selected.update(record=None, kind=None, path=None)
-                                _render_preview()
-                            _list_wrap.clear()
-                            _rpt_idx[0] = 0
-                            _render_batch()
-                            ui.notify("Seçili dosya silindi", type="warning")
-                        except OSError as exc:
-                            record("worker_error", level="WARNING", worker="qa", stage="reports", exc=exc)
-                            ui.notify("Rapor silinemedi (ayrıntılar gizli).", type="negative")
-                    nbtn("🗑️ Sil", click=delete_report, size="sm", variant="danger")
-
-                preview = ui.element("div").props('id="report-iframe-wrap"').style(f"flex:1;min-height:0;width:100%;overflow:auto;background:{C['BG']}")
-
-        if reports:
-            _select(reports[0])
-        else:
-            _render_preview()
-
-
-
-# ── VERİ KAYNAKLARI sayfası ───────────────────────────────────────────────────
+        _render_list()
