@@ -182,7 +182,7 @@ _TECH_PATTERNS = (
     ("codec", _atom(r"H[ ._-]?26[45]|HEVC|x[ ._-]?26[45]|XviD|AVC|AV1|VP9|MPEG[ ._-]?[24]|(?:8|10|12|16)[ ._-]?bit|Hi10P|YUV(?:420|422|444)P(?:8|10|12)?")),
     ("resolution", _atom(r"\d{3,4}[x×]\d{3,4}|(?:4320|2160|1440|1080|720|576|540|480|360)[pi]|4K|8K|UHD")),
     ("hdr", _atom(r"HDR10\+?|HDR|Dolby[ ._-]*Vision|DV|SDR")),
-    ("source", _atom(r"WEB[ ._-]*DL|WEB[ ._-]*Rip|Blu[ ._-]*Ray|BDRip|BRRip|HDRip|REMUX|HDTV|DVDRip|DVD|AMZN|NF|DSNP|ATVP|HULU|B[ ._-]*Global|CR")),
+    ("source", _atom(r"WEB[ ._-]*DL|WEB[ ._-]*Rip|Blu[ ._-]*Ray|BDRemux|BDRip|BRRip|HDRip|REMUX|HDTV|DVDRip|DVD|AMZN|NF|DSNP|ATVP|HULU|B[ ._-]*Global|CR")),
     ("track", _atom(r"track[ ._-]*\d+(?:[ ._-]*(?:eng|en|jpn|ja|ger|de|spa|es|fre|fr|por|pt|rus|ru|tur|tr|chs|cht|sc|tc|sq|alb))?")),
     ("language", _atom(r"CHT_CHS_JPN|CHT|CHS|JPN|ENG|MULTI[ ._-]*SUBS?|DUAL[ ._-]*AUDIO|MULTI[ ._-]*AUDIO|DUBBED|DUB|SUBBED")),
     ("edition", _atom(r"EXTENDED|UNRATED|UNCENSORED|REMASTERED|IMAX|DIRECTOR'?S[ ._-]*CUT|PROPER|REPACK\d*")),
@@ -658,6 +658,12 @@ def _parse_explicit_episode(text: str) -> tuple[str, int | None, int | None, int
         kind = "range" if end is not None else "local"
         ep_span = (m.start(), m.end())
         return _mask(text, m.start(), m.end()), season, part, episode, absolute, end, kind, end_season, ep_span
+    # Japanese/Chinese explicit episode marker: 第04話 / 第12集
+    m_jp = re.search(r"第\s*(\d{1,4})\s*[話话集回]", text)
+    if m_jp:
+        episode = int(m_jp.group(1))
+        ep_span = (m_jp.start(), m_jp.end())
+        return _mask(text, m_jp.start(), m_jp.end()), season, part, episode, absolute, end, "local", end_season, ep_span
     # S2P2 12 / Season 2 Part 2 E12
     m = re.search(r"(?<!\w)(?:S(?:eason)?[ ._-]*(\d{1,2})[ ._-]*P(?:art)?[ ._-]*(\d{1,2}))(?:[ ._-]*(?:E(?:P(?:ISODE)?)?[ ._-]*)?(\d{1,4}))?(?!\d)", text, re.I)
     if m:
