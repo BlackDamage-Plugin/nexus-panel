@@ -1383,7 +1383,8 @@ class SubtitleTranslator:
                 # Signs are identified locally; no technical cue marker is sent.
                 additional_rules += (
                     "- Translate on-screen text (locations, title cards, signs and labels) briefly and literally.\n"
-                    "  Keep proper nouns unchanged. ALL-CAPS source may use ALL-CAPS in Turkish.\n"
+                    "  ALWAYS translate English episode titles and Title-Case signs (e.g. 'Time Beyond Time' -> 'Zamanın Ötesindeki Zaman', 'Sub Control Room' -> 'Alt Kontrol Odası') — NEVER leave English title cards untranslated.\n"
+                    "  Keep only personal character names unchanged. ALL-CAPS source may use ALL-CAPS in Turkish.\n"
                     "  Do NOT add punctuation if the source has none.\n"
                 )
 
