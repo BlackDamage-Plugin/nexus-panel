@@ -441,12 +441,12 @@ def build_accounts():
         _sliced = _filtered[_start_idx:_end_idx]
 
         # Top toolbar
-        with ui.element("div").classes("nx-card"):
+        with ui.element("section").classes("nx-card"):
             with ui.element("div").classes("nx-card-header"):
                 ui.html('<div class="nx-card-title">Hesap Listesi</div>')
                 _badge("Bağlı" if _state["accounts"] else "Eksik",
                        "is-ok" if _state["accounts"] else "is-warn")
-            with ui.row():
+            with ui.element("div").classes("nx-wrap-row"):
                 # Debounced search input (Prevents keypress lag!)
                 def _on_search_change(e):
                     _state["search"] = e.value
@@ -478,24 +478,9 @@ def build_accounts():
                 _btn("➕ Hesap Ekle", click=_add_dialog.open, variant="secondary")
                 _btn("🔄 Yenile", click=_trigger_fetch_accounts, variant="secondary")
                 _btn("⚡ Tüm Kotaları Yenile", click=_refresh_all_quotas, variant="secondary")
-                _btn("📂 Veritabanından Senkronize Et", click=_sync_from_db, variant="secondary")
 
-        # Table container
-        with ui.element("div").classes("nx-card"):
-            ui.html("""
-            <table style="width:100%;min-width:760px; border-collapse:collapse; color:var(--text); text-align:left">
-              <thead>
-                <tr style="border-bottom:1px solid var(--border); background:var(--panel)">
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted); width:45px">::</th>
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted); width:220px">E-POSTA</th>
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted)">MODEL KOTASI (KALAN SÜRE / DOLULUK)</th>
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted); width:130px">SON KULLANIM</th>
-                  <th style="padding:12px; font-size:12px; font-weight:600; color:var(--muted); text-align:right; width:220px">İŞLEMLER</th>
-                </tr>
-              </thead>
-              <tbody id="ag-accounts-tbody">
-            """)
-
+        # Hesap kartları — yarım ekranda ve tam ekranda duyarlı düzen
+        with ui.element("div"):
             _rows = []
             for _a in _sliced:
                 _aid = _a.get("id", "")
@@ -509,20 +494,22 @@ def build_accounts():
                 _aid_js = _account_js_arg(_aid)
                 _is_proxy_off = not _a.get("proxy_enabled", True) or _a.get("proxy_disabled", False)
                 _is_forbidden = _quota.get("is_forbidden", False)
-                
+
                 _is_current = (_aid == _current_active_id)
-                _current_badge = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:var(--accent1); color:var(--text); font-weight:bold; margin-right:4px">MEVCUT</span>' if _is_current else ""
-                
+                _current_badge = ('<span class="nx-badge is-ok">MEVCUT</span>' if _is_current else "")
+
+                _role_kind = "is-info"
                 if _role_value == "ULTRA":
-                    _role_class = "background:linear-gradient(to right, var(--purple2), var(--pink)); color:var(--text); font-weight:bold"
+                    _role_kind = "is-info"
                 elif _role_value == "PRO":
-                    _role_class = "background:linear-gradient(to right, var(--cyan), var(--purple2)); color:var(--text); font-weight:bold"
-                else:
-                    _role_class = "background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:var(--muted)"
-                
-                _proxy_badge = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:color-mix(in srgb,var(--yellow) 15%,transparent); border:1px solid color-mix(in srgb,var(--yellow) 40%,transparent); color:var(--yellow)">Proxy Devre Dışı</span>' if _is_proxy_off else ""
-                _forbidden_badge = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:color-mix(in srgb,var(--red) 15%,transparent); border:1px solid color-mix(in srgb,var(--red) 40%,transparent); color:var(--red)">Yasaklı</span>' if _is_forbidden else ""
-                _label_badge = f'<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; background:color-mix(in srgb,var(--cyan) 10%,transparent); border:1px solid color-mix(in srgb,var(--cyan) 25%,transparent); color:var(--cyan)">{_label_html}</span>' if _label else ""
+                    _role_kind = "is-ok"
+
+                _proxy_badge = ('<span class="nx-badge is-warn">Proxy Devre Dışı</span>'
+                                if _is_proxy_off else "")
+                _forbidden_badge = ('<span class="nx-badge is-err">Yasaklı</span>'
+                                    if _is_forbidden else "")
+                _label_badge = (f'<span class="nx-badge is-info">{_label_html}</span>'
+                                if _label else "")
 
                 _models_list = _quota.get("models", [])
                 if not isinstance(_models_list, list):
@@ -538,18 +525,22 @@ def build_accounts():
                     if "T" in _time_left:
                         _time_left = _time_left.split("T", 1)[1][:5]
                     _time_left = _account_html(_time_left, 64)
-                    
+
                     _quota_html_list.append(f"""
-                    <div style="position:relative; display:flex; align-items:center; justify-content:space-between; gap:10px; width:48%; background:rgba(255,255,255,0.03); padding:4px 8px; border-radius:6px; border:1px solid var(--border); overflow:hidden; margin-bottom:4px">
+                    <div class="nx-field-group" style="position:relative; flex:1 1 180px; min-width:0; overflow:hidden">
                       <div style="position:absolute; inset:0; right:auto; width:{_pct}%; background:{_color}; opacity:0.1; z-index:0"></div>
-                      <span style="font-size:10px; color:var(--muted); font-family:Consolas,monospace; z-index:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:80px">🤖 {m_name}</span>
-                      <span style="font-size:10px; color:var(--muted); z-index:1">🕒 {_time_left}</span>
-                      <span style="font-size:10px; font-weight:bold; color:{_color}; z-index:1">{_pct}%</span>
+                      <div class="nx-wrap-row" style="position:relative; z-index:1">
+                        <span class="nx-field-caption">🤖 {m_name}</span>
+                        <span class="nx-field-caption">🕒 {_time_left}</span>
+                        <span class="nx-badge is-info">{_pct}%</span>
+                      </div>
                     </div>
                     """)
-                
-                _quota_section = f'<div style="display:flex; flex-wrap:wrap; gap:4px; width:100%">' + "".join(_quota_html_list) + '</div>' if _quota_html_list else '<span style="color:var(--muted); font-size:11px">Kota limiti tanımlı değil</span>'
-                
+
+                _quota_section = (f'<div class="nx-wrap-row">' + "".join(_quota_html_list) + '</div>'
+                                  if _quota_html_list else
+                                  '<span class="nx-field-caption">Kota limiti tanımlı değil</span>')
+
                 _last_used_val = _a.get("last_used") or 0
                 _last_used_str = "-"
                 try:
@@ -557,48 +548,47 @@ def build_accounts():
                         _last_used_str = _dt.datetime.fromtimestamp(_last_used_val).strftime("%d.%m.%Y %H:%M")
                 except (ValueError, OverflowError, OSError):
                     pass
-                
+
                 _rows.append(f"""
-                <tr style="border-bottom:1px solid var(--card); transition:background 0.15s" onmouseover="this.style.background='var(--panel)'" onmouseout="this.style.background='transparent'">
-                  <td style="padding:12px; vertical-align:middle; color:var(--muted); font-size:14px; cursor:grab">⠿</td>
-                  <td style="padding:12px; vertical-align:middle">
-                    <div style="font-weight:bold; font-size:13px; color:var(--text)">{_em_html}</div>
-                    <div style="display:flex; align-items:center; margin-top:4px; gap:4px; flex-wrap:wrap">
-                      {_current_badge}
-                      <span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:9px; {_role_class}">{_role}</span>
-                      {_proxy_badge}
-                      {_forbidden_badge}
-                      {_label_badge}
+                <div class="nx-card">
+                  <div class="nx-wrap-row">
+                    <div class="nx-setting-copy">
+                      <div class="nx-setting-label">{_em_html}</div>
+                      <div class="nx-wrap-row">
+                        {_current_badge}
+                        <span class="nx-badge {_role_kind}">{_role}</span>
+                        {_proxy_badge}
+                        {_forbidden_badge}
+                        {_label_badge}
+                      </div>
                     </div>
-                  </td>
-                  <td style="padding:12px; vertical-align:middle">{_quota_section}</td>
-                  <td style="padding:12px; vertical-align:middle; font-size:11px; color:var(--muted); font-family:Consolas,monospace">{_last_used_str}</td>
-                  <td style="padding:12px; vertical-align:middle; text-align:right">
-                    <div style="display:inline-flex; gap:4px">
-                      <button onclick="window.location.href='#'; ui_account_details({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--muted); padding:4px 8px; font-size:11px; cursor:pointer" title="Detaylar">ℹ️</button>
-                      <button onclick="window.location.href='#'; ui_account_fingerprint({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--purple2); padding:4px 8px; font-size:11px; cursor:pointer" title="Cihaz Parmak İzi">👣</button>
-                      <button onclick="window.location.href='#'; ui_account_label({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--yellow); padding:4px 8px; font-size:11px; cursor:pointer" title="Etiket Düzenle">🏷️</button>
-                      <button onclick="window.location.href='#'; ui_account_switch({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--cyan); padding:4px 8px; font-size:11px; cursor:pointer" title="Aktif Hesap Yap">⇄ Swap</button>
-                      <button onclick="window.location.href='#'; ui_account_proxy_toggle({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--yellow); padding:4px 8px; font-size:11px; cursor:pointer" title="Proxy Aç/Kapat">🔌 Toggle</button>
-                      <button onclick="window.location.href='#'; ui_account_quota_refresh({_aid_js})" style="background:var(--card); border:1px solid var(--border); border-radius:6px; color:var(--green); padding:4px 8px; font-size:11px; cursor:pointer" title="Kotayı Yenile">🔄</button>
-                      <button onclick="window.location.href='#'; ui_account_delete({_aid_js})" style="background:color-mix(in srgb,var(--red) 15%,transparent); border:1px solid color-mix(in srgb,var(--red) 30%,transparent); border-radius:6px; color:var(--red); padding:4px 8px; font-size:11px; cursor:pointer" title="Hesabı Sil">🗑️</button>
+                    <div class="nx-inline-row">
+                      <span class="nx-field-caption">⠿</span>
+                      <span class="nx-field-caption">🕓 {_last_used_str}</span>
                     </div>
-                  </td>
-                </tr>
+                  </div>
+                  {_quota_section}
+                  <div class="nx-wrap-row">
+                    <button class="nx-btn nx-btn-secondary" onclick="window.location.href='#'; ui_account_details({_aid_js})" title="Detaylar">ℹ️ Detaylar</button>
+                    <button class="nx-btn nx-btn-secondary" onclick="window.location.href='#'; ui_account_fingerprint({_aid_js})" title="Cihaz Parmak İzi">👣 Parmak İzi</button>
+                    <button class="nx-btn nx-btn-secondary" onclick="window.location.href='#'; ui_account_label({_aid_js})" title="Etiket Düzenle">🏷️ Etiket</button>
+                    <button class="nx-btn nx-btn-secondary" onclick="window.location.href='#'; ui_account_switch({_aid_js})" title="Aktif Hesap Yap">⇄ Swap</button>
+                    <button class="nx-btn nx-btn-secondary" onclick="window.location.href='#'; ui_account_proxy_toggle({_aid_js})" title="Proxy Aç/Kapat">🔌 Proxy</button>
+                    <button class="nx-btn nx-btn-secondary" onclick="window.location.href='#'; ui_account_quota_refresh({_aid_js})" title="Kotayı Yenile">🔄 Kota</button>
+                    <button class="nx-btn nx-btn-danger" onclick="window.location.href='#'; ui_account_delete({_aid_js})" title="Hesabı Sil">🗑️ Sil</button>
+                  </div>
+                </div>
                 """)
 
             if _state.get("loading"):
-                _tbody_content = (
-                    '<tr><td colspan="5" style="padding:40px; text-align:center; color:var(--cyan); font-size:13px">'
-                    '<div style="display:inline-block; width:14px; height:14px; border:2px solid var(--cyan); '
-                    'border-top-color:transparent; border-radius:50%; animation:spin-loader 0.8s linear infinite; '
-                    'margin-right:8px; vertical-align:middle"></div>'
-                    '<style>@keyframes spin-loader { to { transform: rotate(360deg); } }</style>'
-                    'Hesaplar yükleniyor...</td></tr>'
+                _rows_content = (
+                    '<div class="nx-empty-state">'
+                    '<div>Hesaplar yükleniyor...</div></div>'
                 )
             else:
-                _tbody_content = "".join(_rows) if _rows else '<tr><td colspan="5" style="padding:40px; text-align:center; color:var(--muted); font-size:13px">Kayıtlı proxy hesabı bulunamadı.</td></tr>'
-            ui.html(_tbody_content + "</tbody></table>")
+                _rows_content = "".join(_rows) if _rows else (
+                    '<div class="nx-empty-state"><div>Kayıtlı proxy hesabı bulunamadı.</div></div>')
+            ui.html(_rows_content)
 
             # Native hidden input to store selected account id/args securely
             ui.html('<input type="hidden" id="ag_target_acc_id" value="">')
@@ -711,8 +701,8 @@ def build_accounts():
                 ui.button(_hid_id, on_click=_hid_cb).props(f'id="{_hid_id}"').style("display:none")
 
         # Pagination Footer (Fully Functional)
-        with ui.element("div").classes("nx-card"):
-            with ui.row():
+        with ui.element("section").classes("nx-card"):
+            with ui.element("div").classes("nx-wrap-row"):
                 ui.label(f"{_total_filtered} kayıttan {_start_idx + 1} - {min(_end_idx, _total_filtered)} arası gösteriliyor").classes("nx-card-desc")
 
                 ui.label("Sayfa başına").classes("nx-card-desc")
@@ -740,25 +730,29 @@ def build_accounts():
                     _next_btn.props("disable")
 
     # ── Sayfa başlığı + proxy kurulum kartı ──
-    with ui.element("div").classes("nx-page"):
-        with ui.element("div").classes("nx-page-header"):
-            ui.html('<div class="nx-page-title">👥 Hesaplar</div>')
-            ui.html('<div class="nx-page-sub">Antigravity proxy hesaplarını yönet — ekle, sil, etiketle, değiştir</div>')
+    with ui.element("main").classes("nx-page nx-settings-page"):
+        with ui.element("header").classes("nx-page-header"):
+            with ui.element("div"):
+                ui.html('<div class="nx-page-title">👥 Hesaplar</div>')
+                ui.html('<div class="nx-page-sub">Antigravity proxy hesaplarını yönet — ekle, sil, etiketle, değiştir</div>')
 
-        with ui.element("div").classes("nx-card"):
+        with ui.element("section").classes("nx-card"):
             with ui.element("div").classes("nx-card-header"):
                 ui.html('<div class="nx-card-title">⚡ Antigravity Proxy</div>')
                 _pkey, _pport = _get_api_info()
                 _badge("Bağlı" if _pkey else "Eksik", "is-ok" if _pkey else "is-warn")
-            with ui.row():
-                _masked_pkey = (_pkey[:4] + "••••••••" + _pkey[-2:]) if _pkey and len(_pkey) > 10 else ("••••" if _pkey else "")
-                ui.input(value=_masked_pkey, password=True,
-                         placeholder="Proxy API key (gui_config.json)").props("readonly")
+            _masked_pkey = (_pkey[:4] + "••••••••" + _pkey[-2:]) if _pkey and len(_pkey) > 10 else ("••••" if _pkey else "")
+            ui.html(f'<div class="nx-provider-input">{html.escape(_masked_pkey)}</div>')
+            with ui.element("div").classes("nx-wrap-row"):
                 _btn("🔄 Hesapları Yenile", click=_trigger_fetch_accounts, variant="primary")
-            with ui.expansion("Gelişmiş Ayarlar", icon="settings").classes("nx-card"):
+            with ui.expansion("Gelişmiş Ayarlar", icon="settings").classes("nx-advanced-options"):
                 ui.label(f"Proxy portu: {_pport or 8045}").classes("nx-card-desc")
+                ui.label("Proxy URL / zaman aşımı ve senkron ayarları").classes("nx-setting-label")
                 ui.label("~/.antigravity_tools/gui_config.json içindeki proxy.api_key ile oturum açılır; "
-                         "anahtar bu ekranda maskeli gösterilir.").classes("nx-card-desc")
+                         "anahtar bu ekranda maskeli gösterilir. Veritabanı senkronizasyonu "
+                         "hesap listesini yerel kayıttan yeniden yükler.").classes("nx-card-desc")
+                with ui.element("div").classes("nx-wrap-row"):
+                    _btn("📂 Veritabanından Senkronize Et", click=_sync_from_db, variant="secondary")
 
         _body()
 

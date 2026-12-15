@@ -411,11 +411,12 @@ def build_reports():
     def _has_flight(rec):
         return any(k in rec["files"] for k in ("flight_md", "flight_json"))
 
-    with ui.element("div").classes("nx-page"):
-        with ui.element("div").classes("nx-page-header"):
-            ui.html('<div class="nx-page-title">📄 Raporlar &amp; Kara Kutu Günlükleri</div>')
-            ui.html(f'<div class="nx-page-sub">HTML raporları, Günlük Kayıtları ve QA kalite kontrolü · '
-                    f'{html.escape(os.fspath(REPORTS_CENTRAL_DIR))}</div>')
+    with ui.element("main").classes("nx-page nx-settings-page"):
+        with ui.element("header").classes("nx-page-header"):
+            with ui.element("div"):
+                ui.html('<div class="nx-page-title">📄 Raporlar &amp; Kara Kutu Günlükleri</div>')
+                ui.html(f'<div class="nx-page-sub">HTML raporları, Günlük Kayıtları ve QA kalite kontrolü · '
+                        f'{html.escape(os.fspath(REPORTS_CENTRAL_DIR))}</div>')
 
         # ── Özet kartları ─────────────────────────────────────────────────────
         scores = [v["quality"]["score"] for v in (_summary(r) for r in records)
@@ -441,7 +442,7 @@ def build_reports():
             with ui.element("div").classes("nx-card-header"):
                 ui.html('<div class="nx-card-title">✅ QA Kalite Kontrolü</div>')
 
-            with ui.row():
+            with ui.element("div").classes("nx-wrap-row"):
                 qa_path_inp = ui.input(placeholder="ASS / SRT / VTT dosya yolu...")
 
                 def browse_ass():
@@ -591,7 +592,7 @@ def build_reports():
         with ui.dialog() as _html_dialog, ui.card().classes("nx-card"):
             ui.html('<div class="nx-card-title">HTML Raporu</div>')
             _html_wrap = ui.html("")
-            with ui.row():
+            with ui.element("div").classes("nx-wrap-row"):
                 _btn("🌐 Tarayıcıda Aç", click=lambda: _open(_selected["path"]), variant="secondary")
                 _btn("📁 Klasörü Aç",
                      click=lambda: _open(os.path.dirname(_selected["path"]) if _selected["path"] else ""),
@@ -609,7 +610,7 @@ def build_reports():
                     _md_view = ui.label("")
                 with ui.tab_panel("json"):
                     _json_view = ui.label("")
-            with ui.row():
+            with ui.element("div").classes("nx-wrap-row"):
                 _btn("🌐 Tarayıcıda Aç", click=lambda: _open(_selected["path"]), variant="secondary")
                 _btn("📁 Klasörü Aç",
                      click=lambda: _open(os.path.dirname(_selected["path"]) if _selected["path"] else ""),
@@ -665,8 +666,8 @@ def build_reports():
                 return False
             return True
 
-        with ui.element("div").classes("nx-card"):
-            with ui.row():
+        with ui.element("section").classes("nx-card"):
+            with ui.element("div").classes("nx-wrap-row"):
                 search_inp = ui.input(placeholder="Raporlarda ara...")
 
                 def _on_search(e):
@@ -730,15 +731,13 @@ def build_reports():
                             ui.html("<div>Bu filtreye uygun kayıt yok.</div>")
                     return
                 for rec in shown:
-                    with ui.element("div").classes("nx-card"):
-                        with ui.row():
-                            with ui.column():
-                                ui.html(f'<div class="nx-card-title">{html.escape(rec["name"])}</div>')
-                                ts = dt.fromtimestamp(rec["mtime"]).strftime("%d.%m.%Y %H:%M")
-                                ui.label(f'📁 {rec["label"]} · 🕐 {ts} · 💾 {rec["size"]/1024:.0f} KB').classes("nx-card-desc")
-                        with ui.row():
+                    with ui.element("section").classes("nx-card"):
+                        with ui.element("div").classes("nx-wrap-row"):
+                            ui.html(f'<div class="nx-card-title">{html.escape(rec["name"])}</div>')
                             _badges(rec)
-                        with ui.row():
+                        ts = dt.fromtimestamp(rec["mtime"]).strftime("%d.%m.%Y %H:%M")
+                        ui.label(f'📁 {rec["label"]} · 🕐 {ts} · 💾 {rec["size"]/1024:.0f} KB').classes("nx-card-desc")
+                        with ui.element("div").classes("nx-wrap-row"):
                             _btn("HTML Rapor", click=lambda r=rec: _open_html(r), variant="primary")
                             _btn("Kara Kutu Günlüğü", click=lambda r=rec: _open_log(r), variant="secondary")
                             _btn("Klasörü Aç", click=lambda r=rec: _open(r["directory"]), variant="secondary")
