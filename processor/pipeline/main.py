@@ -466,34 +466,10 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     continue
             # ─────────────────────────────────────────────────────────────────────
 
-            # ── [ERKEN ÇIKIŞ — BLOK 3] ass_tag_reference kapsamlı junk kontrolü ─
-            # is_vector_clip_junk'un yeni senaryoları (D: title_typeset, E: midword)
-            # + invisible_alpha burada da yakalanır.
-            if _ATR_AVAILABLE:
-                _atr_junk, _atr_reason = _atr_is_clip_junk(raw_text)
-                if _atr_junk:
-                    structured_events.append({
-                        "line": line, "parts": parts, "text": raw_text,
-                        "type": "dialogue", "skip_translation": True,
-                        "reason": f"atr_{_atr_reason}",
-                        "_pysubs2_ev": _ev_item.get('_ev'),
-                    })
-                    continue
-
-            # ── [ERKEN ÇIKIŞ — BLOK 4] Invisible Alpha = görsel yok, çevirme ────
-            # \1a&HFF& veya \alpha&HFF& → primary kanal tam saydam → maskeleme katmanı
-            # Glow/blur efekti için kullanılır, gerçek metin değil.
-            # Kaynak: ass_content_classifier.py A9 kuralı
-            if re.search(r'\\(?:1a|alpha)&H(?:FF|ff)&?', raw_text):
-                _has_visible_outline = bool(re.search(r'\\[34]a&H[0-7][0-9A-Fa-f]', raw_text, re.IGNORECASE))
-                if not _has_visible_outline:
-                    structured_events.append({
-                        "line": line, "parts": parts, "text": raw_text,
-                        "type": "dialogue", "skip_translation": True,
-                        "reason": "invisible_alpha_mask",
-                        "_pysubs2_ev": _ev_item.get('_ev'),
-                    })
-                    continue
+            # [KALDIRILDI] Eski BLOK 3 (_atr_is_clip_junk) ve BLOK 4 (invisible_alpha_mask):
+            # \1a&HFF&\3a&HFF&\4a&HCA& gibi gölge/blur/fade-in katmanları ekranda GÖRÜNÜR;
+            # bunlar DEDUP sayesinde 0 ekstra tokenla ana cümlenin Türkçesini alır.
+            # Eskiden bunları atlamak Türkçenin arkasında İngilizce gölge bırakıyordu!
             # ─────────────────────────────────────────────────────────────────────
 
             # --- CLEANING LOGIC ---
@@ -2571,31 +2547,32 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             _frame['end'] = _frame['_orig_first_end']
                             if _frame.get('_orig_first_parts') is not None:
                                 _frame['parts'] = list(_frame['_orig_first_parts'])
-                        _f_tag_map = _frame.get('tag_map', {})
-                        _f_tags    = _frame.get('tags', [])
-                        if _f_tag_map:
-                            _f_final = restore_tags_from_placeholders(_tr_clean, _f_tag_map)
-                        elif _f_tags:
-                            _f_final = restore_tags(_tr_clean, _f_tags)
-                        else:
-                            _f_final = _tr_clean
+                        _frame_ev_ref = _frame.get('_pysubs2_ev')
+                        _orig_frame_raw = (
+                            (_frame_ev_ref.text if _frame_ev_ref is not None and _frame_ev_ref.text else None)
+                            or _frame.get('original_text')
+                            or (_frame['parts'][9] if _frame.get('parts') and len(_frame['parts']) >= 10 else '')
+                            or ''
+                        )
+                        _f_final = None
+                        if _orig_frame_raw:
+                            try:
+                                _fp_prot = _protect_inline(_orig_frame_raw, dialect='ass')
+                                if not _fp_prot.reason and len(_fp_prot.chunks) == 1:
+                                    _f_final = _fp_prot.rebuild([_tr_clean])
+                            except Exception:
+                                _f_final = None
+                        if not _f_final:
+                            _frame_tag_block = re.search(r'^((?:\{[^}]*\})+)', _orig_frame_raw)
+                            if _frame_tag_block and not _tr_clean.startswith('{'):
+                                _f_final = _frame_tag_block.group(1) + _tr_clean
+                            else:
+                                _f_final = _tr_clean
                         _frame['text'] = _f_final
                         if _frame.get('parts') and len(_frame['parts']) >= 10:
                             _frame['parts'][9] = _f_final
-                        # [FIX1] _pysubs2_ev referansi ile DOGRUDAN guncelle
-                        # Tag-heavy veya is_junk nedeniyle to_process_events'e
-                        # girmeyen frame'ler icin de yayilim garantilendi.
-                        _frame_ev_ref = _frame.get('_pysubs2_ev')
                         if _frame_ev_ref is not None:
-                            # Frame'in kendi orijinal tag bloklarini koru
-                            # Sadece metin kismini guncelle
-                            _orig_frame_text = _frame_ev_ref.text or ''
-                            _frame_tag_block = re.search(r'^((?:\{[^}]*\})+)', _orig_frame_text)
-                            if _frame_tag_block and _f_final and not _f_final.startswith('{'):
-                                _f_final_with_tags = _frame_tag_block.group(1) + _f_final
-                            else:
-                                _f_final_with_tags = _f_final
-                            _frame_ev_ref.text = _f_final_with_tags
+                            _frame_ev_ref.text = _f_final
                         # Geçici collapse alanlarını temizle
                         _frame.pop('_orig_first_start', None)
                         _frame.pop('_orig_first_end', None)
