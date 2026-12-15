@@ -14,12 +14,15 @@ Kullanım (standalone):
 """
 
 import os, re, sys, json, time
+from collections.abc import Mapping
 from typing import Optional, List, Dict, Tuple
 
 # ── Base dir ──────────────────────────────────────────────────────────────────
 _HERE = os.path.dirname(os.path.abspath(__file__))
 from nexus_diagnostics import configure_diagnostics, record
 from provider_guard import ProviderHalt
+from translation_report import (DEFAULT_JOURNAL_SUBFOLDER, redact_secrets,
+                                report_file_paths, resolve_report_output_dir)
 if __name__ == "__main__":
     configure_diagnostics("qa")
 
@@ -139,11 +142,12 @@ def _load_pnouns(anime_title: str, extra: list = None) -> set:
         _clean_title, _snum = _split_title_season(anime_title)
         _safe = re.sub(r'[^a-z0-9]', '_', _clean_title.lower())[:50].rstrip('_')
 
-        for _fname in os.listdir(_TB_DIR):
+        for _fname in (os.listdir(_TB_DIR) if _safe else []):
             if _fname.startswith(_safe) and _fname.endswith('.json'):
                 try:
                     _path = os.path.join(_TB_DIR, _fname)
-                    _data = _json.load(open(_path, encoding='utf-8'))
+                    with open(_path, encoding='utf-8') as handle:
+                        _data = _json.load(handle)
                     # 1. Terms
                     if isinstance(_data, dict) and 'terms' in _data:
                         for cat, mp in _data['terms'].items():
@@ -182,9 +186,8 @@ def _load_pnouns(anime_title: str, extra: list = None) -> set:
                          'series_glossary.json')
     if os.path.exists(gpath):
         try:
-            data  = _json.load(open(gpath, 'r', encoding='utf-8')) \
-                    if '_json' in dir() else \
-                    json.load(open(gpath, 'r', encoding='utf-8'))
+            with open(gpath, 'r', encoding='utf-8') as handle:
+                data = json.load(handle)
             title_stripped = _clean_title.lower().replace(' ','').replace('-','')
 
             best_entry = None
@@ -237,7 +240,95 @@ def _load_phrases(anime_title: str) -> frozenset:
 _TAG_RE = re.compile(r'\{[^}]*\}')
 
 def _strip(t: str) -> str:
+    if not isinstance(t, str):
+        return ''
     return _TAG_RE.sub('', t).replace('\\N', ' ').replace('\\n', ' ').strip()
+
+
+_NUMERIC_LIST_RE = re.compile(r'^\s*\d+[.\)]\s+')
+_MISSING = object()
+_LEADING_TAG_RE = re.compile(r'^(?:\s*\{[^{}]*\})*')
+_ASS_BLOCK_RE = re.compile(r'\{[^{}]*\}')
+_STATIC_ASS_BLOCK_RE = re.compile(
+    r'^\{(?:\s*\\(?:fad\(\s*\d+\s*(?:,\s*\d+\s*)?\)|an[1-9]|[ibus][01]|'
+    r'b(?:[1-9]\d*)|bord[-+]?\d+(?:\.\d+)?|shad[-+]?\d+(?:\.\d+)?|'
+    r'be[0-9]+|blur[0-9]+(?:\.[0-9]+)?|fs[-+]?\d+(?:\.\d+)?|fsp[-+]?\d+(?:\.\d+)?|'
+    r'fn[^\\{}]+|[1-4]?c&H[0-9A-Fa-f]{1,8}&?|alpha&H[0-9A-Fa-f]{1,8}&?|'
+    r'[1-4]a&H[0-9A-Fa-f]{1,8}&?|q[0-3]|r))+\s*\}$', re.IGNORECASE)
+
+
+def _visible_text(text: str) -> str:
+    text = _strip(text) if isinstance(text, str) else ''
+    text = re.sub(r'<[^>]+>', '', text)
+    return text.replace('\\h', ' ').replace('\\H', ' ').strip()
+
+
+def strip_ai_numeric_prefix(source: str, translated=_MISSING) -> str:
+    """Remove an AI-added list marker, but preserve source-owned numbering/tags."""
+    if translated is _MISSING:
+        source, translated = '', source
+    if not isinstance(translated, str):
+        return ''
+    if _NUMERIC_LIST_RE.match(_visible_text(source)):
+        return translated
+    leading = _LEADING_TAG_RE.match(translated).group(0)
+    remainder = translated[len(leading):]
+    return leading + _NUMERIC_LIST_RE.sub('', remainder, count=1)
+
+
+# Private spelling is convenient for callers that used QA cleanup helpers.
+_strip_ai_numeric_prefix = strip_ai_numeric_prefix
+
+
+def _rescue_prefix(text: str) -> Optional[str]:
+    """Return only a safe leading ASS prefix; never move inline/timed controls."""
+    if not isinstance(text, str):
+        return None
+    from subtitle_safety import protect_inline
+    check = protect_inline(text, dialect='ass')
+    if check.reason:
+        return None
+    if not any(kind == 'opaque' for kind, _ in check.parts):
+        return ''
+    start = 0
+    while start < len(text) and text[start] in ' \t':
+        start += 1
+    cursor = start
+    while cursor < len(text):
+        block = _ASS_BLOCK_RE.match(text, cursor)
+        if not block:
+            break
+        if not _STATIC_ASS_BLOCK_RE.fullmatch(block.group(0)):
+            return None
+        cursor = block.end()
+        while cursor < len(text) and text[cursor] in ' \t':
+            cursor += 1
+    if cursor == start or cursor == len(text):
+        return None
+    remainder = text[cursor:]
+    remainder_check = protect_inline(remainder, dialect='ass')
+    if remainder_check.reason or any(kind == 'opaque' for kind, _ in remainder_check.parts):
+        return None
+    return text[:cursor]
+
+
+def _translation_payload(translated: str, source: str) -> str:
+    """Remove only an exact source-owned leading prefix from a model echo."""
+    if not isinstance(translated, str):
+        return ''
+    prefix = _rescue_prefix(source)
+    if prefix:
+        # A model may put its list number before the original tag as well.
+        candidate = strip_ai_numeric_prefix(source, translated)
+        source_tags = ''.join(_ASS_BLOCK_RE.findall(prefix))
+        candidate_tags = ''.join(_ASS_BLOCK_RE.findall(_LEADING_TAG_RE.match(candidate).group(0)))
+        if source_tags and candidate_tags == source_tags:
+            leading = _LEADING_TAG_RE.match(candidate).group(0)
+            return candidate[len(leading):]
+        if translated.startswith(prefix):
+            return translated[len(prefix):]
+    return translated
+
 
 def _dedup_key(t: str) -> str:
     return _strip(t).lower()
@@ -440,6 +531,12 @@ def run_qa_rescue_pass(
         raise ValueError('QA cannot save directly; publish with the source-preserving writer')
     if pysubs2_subs is None:
         return {}
+    if not isinstance(prefs, Mapping):
+        prefs = {}
+    try:
+        pysubs2_subs = list(pysubs2_subs)
+    except Exception:
+        return {}
 
     # Hedef dil: prefs'tan (çok dilli QA desteği)
     try:
@@ -459,11 +556,12 @@ def run_qa_rescue_pass(
         from termbase_manager import _split_title_season, TERMBASE_DIR as _TB_DIR
         _ct, _sn = _split_title_season(_title)
         _safe2 = re.sub(r'[^a-z0-9]', '_', _ct.lower())[:50].rstrip('_')
-        for _fname in os.listdir(_TB_DIR):
+        for _fname in (os.listdir(_TB_DIR) if _safe2 else []):
             if _fname.startswith(_safe2) and _fname.endswith('.json'):
                 try:
                     _path = os.path.join(_TB_DIR, _fname)
-                    _data = json.load(open(_path, encoding='utf-8'))
+                    with open(_path, encoding='utf-8') as handle:
+                        _data = json.load(handle)
                     # 1. Terms
                     if isinstance(_data, dict) and 'terms' in _data:
                         for cat, mp in _data['terms'].items():
@@ -499,7 +597,7 @@ def run_qa_rescue_pass(
         try:
             _en_subs = _pysubs2.load(en_file_path, encoding='utf-8-sig')
             for _ev in _en_subs:
-                if _ev.type == 'Dialogue':
+                if getattr(_ev, 'type', '') == 'Dialogue':
                     _en_map[_ev.start] = _strip(_ev.text).strip().lower()
         except Exception:
             pass
@@ -516,35 +614,37 @@ def run_qa_rescue_pass(
     qa_signs_report        = []
 
     for ev in pysubs2_subs:
-        text  = ev.text
-        style = ev.style
-        # Rescue used to strip inline styles and prepend every block to the
-        # result, moving timed/word-level formatting. Only plain cue text is
-        # eligible; formatted or malformed cues retain their original layout.
+        text  = getattr(ev, 'text', '') or ''
+        style = getattr(ev, 'style', '') or ''
+        if not isinstance(text, str):
+            continue
+        if not isinstance(style, str):
+            style = str(style)
+        # Only plain text and a fixed, static leading ASS prefix are eligible.
+        # Inline/timed controls and malformed cues retain their original layout.
         from subtitle_safety import protect_inline as _protect_rescue
-        _check = _protect_rescue(text, dialect='ass')
-        if _check.reason or any(kind == 'opaque' for kind, _ in _check.parts):
+        if _rescue_prefix(text) is None:
             continue
 
         # Comment → sadece sign tespiti
-        if ev.type == 'Comment':
+        if getattr(ev, 'type', '') == 'Comment':
             raw = _strip(text)
             if not raw or len(raw) < 4: continue
             if _all_pnouns(raw, pn, phrases): continue
             if _song_style_fn(style) or _rom_style_jp(style): continue
             cr = _classify_line(text, style_name=style)
-            if cr.action in ('translate', 'translate_sign'):
+            if getattr(cr, 'action', 'translate') in ('translate', 'translate_sign'):
                 if not _is_turkish_ev(text, style, pn, phrases):
                     candidates_sign.append(ev)
                     qa_signs_report.append({
-                        'start': str(ev.start), 'style': style,
-                        'text': text[:120], 'action': cr.action
+                        'start': str(getattr(ev, 'start', '')), 'style': style,
+                        'text': text[:120], 'action': getattr(cr, 'action', 'translate')
                     })
             continue
 
         # Dialogue → ass_content_classifier ile sınıflandır
         cr = _classify_line(text, style_name=style)
-        if cr.action == 'skip':
+        if getattr(cr, 'action', 'translate') == 'skip':
             continue
 
         raw = _strip(text)
@@ -556,17 +656,20 @@ def run_qa_rescue_pass(
         # Aynı timestamp'deki EN metin ile karşılaştır.
         # TR metin != EN metin → KESİN çevrilmiş, rescue'ya ekleme.
         if _en_map:
-            _en_src = _en_map.get(ev.start, '')
+            _en_src = _en_map.get(getattr(ev, 'start', ''), '')
             _tr_raw = raw.strip().lower()
             if _en_src and _tr_raw and _tr_raw != _en_src:
                 continue  # Farklı → zaten çevrilmiş, atla
         # ─────────────────────────────────────────────────────────────────────
 
         if not _is_turkish_ev(text, style, pn, phrases):
-            sc = _tgt_score(raw)
+            try:
+                sc = float(_tgt_score(raw))
+            except (TypeError, ValueError):
+                sc = 0.0
             candidates_untr.append((ev, raw))
             qa_untranslated_report.append({
-                'start': str(ev.start), 'style': style,
+                'start': str(getattr(ev, 'start', '')), 'style': style,
                 'text': text[:120], 'score': round(sc, 3)
             })
 
@@ -588,11 +691,16 @@ def run_qa_rescue_pass(
             print(f"   [QA-Rescue] {len(candidates_sign)} kaçırılan sign Dialogue'a dönüştürüldü.")
 
     if total_checked == 0 or translator is None:
-        # Raporu güncelle ve dön
+        reason = ('Tüm satırlar çevrilmiş; kurtarma gerekmedi' if not total_checked else
+                  'Çevirmen yok; kurtarma yapılamadı')
+        code = 'no_candidates' if not total_checked else 'translator_unavailable'
+        rescue_stats = {'reason': reason, 'reason_code': code, 'rescued': 0,
+                        'remaining': total_checked, 'total_checked': total_checked,
+                        'signs_missed': len(candidates_sign)}
         _finalize_qa_report(report, output_path, qa_untranslated_report,
-                            qa_signs_report, [], pysubs2_subs)
-        return {'rescued': 0, 'remaining': 0, 'signs_missed': len(candidates_sign),
-                'total_checked': 0}
+                            qa_signs_report, [], pysubs2_subs, rescue_stats)
+        return {'rescued': 0, 'remaining': total_checked, 'signs_missed': len(candidates_sign),
+                'total_checked': total_checked}
 
     # ── Adım 3: DEDUP — Aynı metni grupla, tek temsilci çevir ────────────────
     dedup: Dict[str, List[object]] = {}  # clean_key → [ev_obj, ...]
@@ -613,6 +721,7 @@ def run_qa_rescue_pass(
     rescued     = 0
     still_en    = 0
     qa_vfail    = []
+    rescue_errors = 0
 
     for clean_key, rep_ev, group in unique_items:
         raw_text = _strip(rep_ev.text)
@@ -624,12 +733,26 @@ def run_qa_rescue_pass(
         except ProviderHalt:
             raise  # Never resend a denied subtitle or keep rescuing other cues.
         except Exception as ex:
+            rescue_errors += 1
+            if report is not None and hasattr(report, 'add_ai_error'):
+                try:
+                    report.add_ai_error('QA-Rescue', ex)
+                except Exception:
+                    pass
             if verbose:
                 print(f"{Fore.RED}     [QA-Rescue] HATA ({type(ex).__name__}); içerik gizli{Style.RESET_ALL}")
             still_en += len(group)
             time.sleep(0.5)
             continue
 
+        if not isinstance(translated, str) or not translated.strip():
+            still_en += len(group)
+            continue
+        if redact_secrets(translated) != translated:
+            still_en += len(group)
+            continue
+        translated = _translation_payload(translated, rep_ev.text)
+        translated = strip_ai_numeric_prefix(rep_ev.text, translated)
         if not translated or translated.strip().lower() == raw_text.strip().lower():
             if verbose:
                 print(f"{Fore.CYAN}     [QA-Rescue] Değişmedi (içerik gizli){Style.RESET_ALL}")
@@ -661,9 +784,10 @@ def run_qa_rescue_pass(
             time.sleep(0.5)
             continue
 
-        # Every eligible cue is plain text; there are no tags to move.
+        # Restore each event's own leading static prefix; never copy the model's tags.
         for ev in group:
-            ev.text = translated
+            prefix = _rescue_prefix(ev.text) or ''
+            ev.text = prefix + strip_ai_numeric_prefix(ev.text, translated)
 
         rescued += len(group)
         if verbose:
@@ -677,8 +801,13 @@ def run_qa_rescue_pass(
               f"{still_en} hâlâ İngilizce{Style.RESET_ALL}")
 
     # ── Adım 6: Rapor verilerini doldur ve HTML'e enjekte et ─────────────────
+    reason = ('Kurtarma tamamlandı; kalan satır yok' if not still_en else
+              'Kurtarma denendi; bazı satırlar hâlâ çevrilmedi')
+    rescue_stats = {'reason': reason, 'reason_code': 'completed' if not still_en else 'partial',
+                    'rescued': rescued, 'remaining': still_en, 'total_checked': total_checked,
+                    'signs_missed': len(candidates_sign), 'errors': rescue_errors}
     _finalize_qa_report(report, output_path, qa_untranslated_report,
-                        qa_signs_report, qa_vfail, pysubs2_subs)
+                        qa_signs_report, qa_vfail, pysubs2_subs, rescue_stats)
 
     return {
         'rescued':      rescued,
@@ -688,90 +817,171 @@ def run_qa_rescue_pass(
     }
 
 
-def _finalize_qa_report(report, output_path, untr_list, signs_list, vfail_list, pysubs2_subs):
-    """QA verilerini TranslationReport'a yaz ve HTML'e enjekte et."""
+def _qa_report_candidates(output_path, report=None):
+    """Prefer a configured/journal report, then the historical sibling path."""
+    if not output_path and report is not None:
+        output_path = getattr(report, 'output_file', '')
+    if not output_path:
+        return []
+    candidates = []
+    if report is not None:
+        try:
+            configured = report.report_paths() if hasattr(report, 'report_paths') else None
+            if isinstance(configured, (list, tuple)) and len(configured) == 2 and configured[0]:
+                candidates.append(str(configured[0]))
+        except Exception:
+            pass
+    try:
+        journal = report_file_paths(output_path, True)[0]
+        if journal:
+            candidates.append(journal)
+    except Exception:
+        pass
+    try:
+        from nexus_reports import report_html_path
+        legacy = str(report_html_path(output_path))
+        if legacy:
+            candidates.append(legacy)
+    except Exception:
+        legacy = report_file_paths(output_path, False)[0]
+        if legacy:
+            candidates.append(legacy)
+    return list(dict.fromkeys(candidates))
+
+
+def _qa_report_path(output_path, report=None):
+    candidates = _qa_report_candidates(output_path, report)
+    if not candidates:
+        return ''
+    return next((path for path in candidates if os.path.isfile(path)), candidates[0])
+
+
+def _finalize_qa_report(report, output_path, untr_list, signs_list, vfail_list, pysubs2_subs,
+                        rescue_stats=None):
+    """QA verilerini TranslationReport'a yaz ve mevcut HTML/JSON'u güncelle."""
     if report is None:
         return
     try:
-        # Genel istatistikler
-        total_tr = len([e for e in pysubs2_subs if e.type != 'Comment']) if pysubs2_subs else 0
+        total_tr = sum(1 for e in pysubs2_subs if getattr(e, 'type', '') != 'Comment') if pysubs2_subs else 0
+        previous = getattr(report, 'qa_stats', {})
+        previous = dict(previous) if isinstance(previous, dict) else {}
+        stats = {**previous, 'total_tr': total_tr, 'total_en': previous.get('total_en', 0),
+                 'ok': max(0, total_tr - len(untr_list)), 'proper': previous.get('proper', 0),
+                 'skip': previous.get('skip', 0), 'untranslated': len(untr_list),
+                 'signs': len(signs_list), 'vfail': len(vfail_list)}
+        if rescue_stats:
+            stats.update({key: rescue_stats[key] for key in ('rescued', 'remaining', 'total_checked', 'signs_missed', 'reason') if key in rescue_stats})
+            stats['qa_rescue'] = rescue_stats
         report.set_qa_untranslated(untr_list)
         report.set_qa_signs_missed(signs_list)
         report.set_qa_verify_fail(vfail_list)
-        report.set_qa_stats({
-            'total_tr': total_tr,
-            'total_en': 0,           # EN sayısı burada bilinmiyor, rapor sonradan güncellenebilir
-            'ok':       total_tr - len(untr_list),
-            'proper':   0,
-            'skip':     0,
-            'untranslated': len(untr_list),
-            'signs':    len(signs_list),
-            'vfail':    len(vfail_list),
-        })
-
-        # HTML rapor mevcut mu? Enjekte et
-        if output_path:
-            from nexus_reports import report_html_path
-            rpath = str(report_html_path(output_path))
-            if os.path.exists(rpath):
+        report.set_qa_stats(stats)
+        if rescue_stats and hasattr(report, 'set_qa_rescue_stats'):
+            report.set_qa_rescue_stats(rescue_stats)
+        target = output_path or getattr(report, 'output_file', '')
+        if target:
+            rpath = _qa_report_path(target, report)
+            if rpath and os.path.isfile(rpath):
                 _inject_qa_html(rpath, report)
-    except Exception as ex:
+            elif getattr(report, 'finalized', False) and hasattr(report, 'save'):
+                report.save()
+    except Exception:
         pass  # Rapor hatası pipeline'ı durdurmasın
 
 
 def _inject_qa_html(report_path: str, report) -> None:
-    """Mevcut HTML raporuna QA bölümünü ekle veya güncelle. JSON'ı da günceller."""
+    """Mevcut HTML raporuna QA bölümünü güvenle ekle; JSON'u da onar/güncelle."""
     try:
-        from translation_report import TranslationReport
         qa_html = report._build_qa_section()
-        if not qa_html:
+        if not isinstance(qa_html, str) or not qa_html:
             return
-
-        with open(report_path, 'r', encoding='utf-8') as f:
-            html = f.read()
-
-        QA_S  = '<!-- POST-ÇEVİRİ KALİTE DOĞRULAMA (QA) -->'
-        QA_E  = '<!-- /QA -->'
-        FOOT  = 'Otomatik Altyazı Çeviri Motoru'
-
-        # Önceki QA bölümünü sil
-        if QA_S in html:
-            s = html.find(QA_S)
-            e = html.find(QA_E)
-            if e != -1:
-                html = html[:s] + html[e + len(QA_E):]
-
-        qa_block = f"\n{QA_S}\n{qa_html}\n{QA_E}\n"
-
-        if FOOT in html:
-            html = html.replace(FOOT, qa_block + '  ' + FOOT, 1)
+        qa_html = redact_secrets(qa_html)
+        if not os.path.isfile(report_path):
+            os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
+            document = report._build_html() if hasattr(report, '_build_html') else '<html><body></body></html>'
         else:
-            html = html.replace('</div>\n</body>', qa_block + '\n</div>\n</body>', 1)
-
-        with open(report_path, 'w', encoding='utf-8') as f:
-            f.write(html)
-
+            with open(report_path, 'r', encoding='utf-8', errors='replace') as handle:
+                document = handle.read()
+        start_marker = '<!-- POST-ÇEVİRİ KALİTE DOĞRULAMA (QA) -->'
+        end_marker = '<!-- /QA -->'
+        block = f"\n{start_marker}\n{qa_html}\n{end_marker}\n"
+        start = document.find(start_marker)
+        if start >= 0:
+            end = document.find(end_marker, start)
+            if end >= 0:
+                document = document[:start] + block + document[end + len(end_marker):]
+            else:
+                footer = document.find('Otomatik Altyazı Çeviri Motoru', start)
+                footer = document.rfind('<div', start, footer) if footer >= 0 else -1
+                if footer < 0:
+                    footer = document.find('</div>\n</body>', start)
+                if footer < 0:
+                    footer = document.find('</body>', start)
+                if footer < 0:
+                    footer = len(document)
+                document = document[:start] + block + document[footer:]
+        elif '</body>' in document:
+            document = document.replace('</body>', block + '</body>', 1)
+        elif '</html>' in document:
+            document = document.replace('</html>', block + '</html>', 1)
+        else:
+            document += block
+        with open(report_path, 'w', encoding='utf-8') as handle:
+            handle.write(redact_secrets(document))
         print(f"{Fore.CYAN}   [QA-Rapor] HTML raporuna QA bölümü eklendi.{Style.RESET_ALL}")
-
-        # ── JSON companion dosyasını da güncelle ──────────────────────────────
-        json_path = report_path.replace('.report.html', '.report.json')
-        if os.path.exists(json_path):
-            try:
-                existing = json.load(open(json_path, encoding='utf-8'))
-                existing['qa_stats']        = report.qa_stats
-                existing['qa_untranslated'] = report.qa_untranslated
-                existing['qa_signs_missed'] = report.qa_signs_missed
-                existing['qa_verify_fail']  = report.qa_verify_fail
-                with open(json_path, 'w', encoding='utf-8') as jf:
-                    json.dump(existing, jf, ensure_ascii=False, indent=2)
-                print(f"{Fore.CYAN}   [QA-Rapor] JSON raporu da güncellendi.{Style.RESET_ALL}")
-            except Exception:
-                pass
-
-
     except Exception as ex:
         record("worker_error", level="WARNING", worker="qa", stage="reports", exc=ex)
         print(f"   [QA-Rapor] HTML enjeksiyon hatası ({type(ex).__name__}); ayrıntılar gizli")
+
+    # The companion may be missing, malformed or a non-object JSON value.
+    # Rebuild from the report in that case rather than leaving invalid JSON.
+    try:
+        json_path = os.path.splitext(report_path)[0] + '.json'
+        if report_path.lower().endswith('.report.html'):
+            json_path = report_path[:-len('.report.html')] + '.report.json'
+        existing = {}
+        if os.path.isfile(json_path):
+            try:
+                with open(json_path, 'r', encoding='utf-8', errors='replace') as handle:
+                    parsed = json.load(handle)
+                if isinstance(parsed, dict):
+                    existing = parsed
+            except (OSError, ValueError, TypeError):
+                pass
+        snapshot = report.to_dict() if hasattr(report, 'to_dict') else {}
+        if not isinstance(snapshot, dict):
+            snapshot = {}
+        merged = {**snapshot, **existing}
+        for key in ('duration_sec', 'total_events', 'cache_hits', 'translated_lines', 'batch_count',
+                    'total_retries', 'successful_retries', 'failed_retries', 'quality_flags',
+                    'cps_violations', 'color_lost', 'timing_overlaps', 'sim_events', 'sim_fixed', 'score'):
+            if key in snapshot and key in existing:
+                value = existing[key]
+                try:
+                    valid = isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
+                    if isinstance(value, float):
+                        import math
+                        valid = valid and math.isfinite(value)
+                except Exception:
+                    valid = False
+                if not valid:
+                    merged[key] = snapshot[key]
+        for key in ('qa_stats', 'qa_untranslated', 'qa_signs_missed', 'qa_verify_fail',
+                    'qa_rescue', 'qa_rescue_stats'):
+            if key in snapshot:
+                merged[key] = snapshot[key]
+            elif hasattr(report, key):
+                merged[key] = getattr(report, key)
+        if 'qa_rescue' not in merged and isinstance(merged.get('qa_stats'), dict):
+            nested = merged['qa_stats'].get('qa_rescue')
+            if isinstance(nested, dict):
+                merged['qa_rescue'] = nested
+        with open(json_path, 'w', encoding='utf-8') as handle:
+            json.dump(redact_secrets(merged), handle, ensure_ascii=False, indent=2, allow_nan=False)
+        print(f"{Fore.CYAN}   [QA-Rapor] JSON raporu da güncellendi.{Style.RESET_ALL}")
+    except Exception as ex:
+        record("worker_error", level="WARNING", worker="qa", stage="reports", exc=ex)
+        print(f"   [QA-Rapor] JSON enjeksiyon hatası ({type(ex).__name__}); ayrıntılar gizli")
 
 
 # ── Standalone çalışma (C:\tmp_ass_compare.py ile aynı işlev) ────────────────
@@ -851,9 +1061,8 @@ if __name__ == '__main__':
         'untranslated': len(_untr), 'signs': len(_signs), 'vfail': 0,
     })
 
-    from nexus_reports import report_html_path
-    _rpath = str(report_html_path(tr_f))
-    if os.path.exists(_rpath):
+    _rpath = _qa_report_path(tr_f, _report)
+    if _rpath and os.path.isfile(_rpath):
         _inject_qa_html(_rpath, _report)
         print(f"HTML raporu güncellendi: {_rpath}")
     else:
@@ -863,7 +1072,29 @@ if __name__ == '__main__':
             record("qa_report_missing", level="ERROR", worker="qa", stage="qa")
             print("QA raporu kaydedilemedi / Could not save QA report", file=_sys.stderr)
             _sys.exit(1)
+        _rpath = _saved
         print(f"Yeni rapor oluşturuldu: {_saved}")
+
+    # The legacy UI reads nexus_reports' sibling paths; retain a compatibility
+    # copy for standalone QA while the canonical report remains in the journal.
+    try:
+        import shutil
+        from nexus_reports import report_html_path
+        _legacy = str(report_html_path(tr_f))
+        _journal = report_file_paths(tr_f, True)[0]
+        if _rpath and os.path.abspath(_journal) != os.path.abspath(_rpath) and not os.path.isfile(_journal):
+            resolve_report_output_dir(tr_f, DEFAULT_JOURNAL_SUBFOLDER)
+            shutil.copy2(_rpath, _journal)
+            _json = os.path.splitext(_rpath)[0] + '.json'
+            if os.path.isfile(_json):
+                shutil.copy2(_json, os.path.splitext(_journal)[0] + '.json')
+        if _rpath and os.path.abspath(_legacy) != os.path.abspath(_rpath):
+            shutil.copy2(_rpath, _legacy)
+            _json = os.path.splitext(_rpath)[0] + '.json'
+            if os.path.isfile(_json):
+                shutil.copy2(_json, os.path.splitext(_legacy)[0] + '.json')
+    except Exception:
+        pass
 
     print(f"\nÖzet:")
     print(f"  ❌ Çevrilmemiş : {len(_untr)}")
