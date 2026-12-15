@@ -15,7 +15,7 @@ from nexus_diagnostics import record
 
 SETTINGS_TOGGLE_KEYS = (
     "natural_dialogue", "only_english", "nsfw_mode", "force_translate",
-    "protect_positioning", "collapse_animation_frames", "romaji_block",
+    "clean_complex_effects", "protect_positioning", "collapse_animation_frames", "romaji_block",
     "use_style_suffix_detection", "use_song_lyrics_pass", "translate_song_lyrics",
     "content_detect", "use_fandom_glossary", "use_episode_context",
     "hentai_glossary", "qa_rescue_pass", "qa_rescue_signs", "rescue_pass",
@@ -29,263 +29,228 @@ def build_settings():
     prefs = get_prefs()
     tcfg = load_trans_cfg()
 
-    with ui.element("div").classes("page-header"):
-        ui.html('<div class="ph-title">⚙️ Ayarlar</div>')
-        ui.html('<div class="ph-sub">Dört bölümde düzenli çeviri, ASS, sözlük ve sistem tercihleri</div>')
-
-    def persist_pref(key, value):
-        current = get_prefs()
-        current[key] = value
-        if key == "romaji_block":
-            current["skip_romaji_mode"] = bool(value)
-        save_prefs(current)
-
-    def pref_number(label, key, default, *, minimum=None, maximum=None, step=None, integer=True, hint=""):
-        with ui.element("div").classes("nx-pref-field"):
-            ui.label(label).classes("nx-pref-label")
-            number = ui.number(
-                value=prefs.get(key, default), min=minimum, max=maximum, step=step,
-            ).props("outlined dense").classes("nx-pref-input")
-            if hint:
-                ui.label(hint).classes("nx-pref-hint")
-            def save_number(event, _key=key, _widget=number, _integer=integer):
-                raw = getattr(event, "value", None)
-                if raw is None:
-                    raw = _widget.value
-                if raw is None:
-                    return
-                try:
-                    value = int(float(raw)) if _integer else float(raw)
-                except (TypeError, ValueError):
-                    return
-                persist_pref(_key, value)
-                if _key == "max_retries":
-                    cfg = load_trans_cfg()
-                    cfg["max_retries"] = value
-                    save_trans_cfg(cfg)
-                elif _key == "batch_size":
-                    cfg = load_trans_cfg()
-                    cfg["batch_size"] = value
-                    save_trans_cfg(cfg)
-            number.on("change", save_number)
-        return number
-
-    def section_title(number, title, subtitle):
-        with ui.element("div").classes("nx-step-heading"):
-            ui.html(f'<span class="nx-step-number">{number}</span>')
+    with ui.element("main").classes("nx-page nx-settings-page"):
+        with ui.element("header").classes("nx-page-header"):
             with ui.element("div"):
-                ui.html(f'<div class="nx-step-title">{title}</div>')
-                ui.html(f'<div class="nx-step-subtitle">{subtitle}</div>')
+                ui.html('<div class="nx-page-title">Ayarlar</div>')
+                ui.html('<div class="nx-page-sub">Dört sekmede yönetin; değişiklikler anında kaydedilir.</div>')
 
-    with ui.element("div").classes("nx-settings-grid"):
-        # 1 — Çeviri ve dil kuralları
-        with ui.element("section").classes("card nx-pref-card"):
-            section_title("1", "Çeviri &amp; Dil Kuralları", "Diyalog tonu, dil filtresi ve satır davranışı")
-            for key, label, hint in (
-                ("natural_dialogue", "Doğal diyalog", "Daha akıcı ve Türkçede doğal cümleler üretir."),
-                ("only_english", "Yalnızca İngilizce satırlar", "İngilizce olmayan kaynak satırlarını çeviri dışında bırakır."),
-                ("nsfw_mode", "Yetişkin içerik modu", "Yetişkin içerik ve argo terminolojisini korur."),
-                ("force_translate", "Önbelleği yok say", "Daha önce çevrilmiş satırları yeniden çevirir."),
-            ):
-                _settings_toggle(key, label, hint, prefs.get(key, False), prefs)
-            ui.label("Satır birleştirme yaklaşımı").classes("nx-pref-label")
-            line_merge = ui.select(
-                options=["default", "aggressive", "conservative", "none"],
-                value=prefs.get("line_merge_mode", "default"),
-            ).props("outlined dense").classes("nx-pref-input")
-            line_merge.on_value_change(lambda event: persist_pref("line_merge_mode", event.value))
+        with ui.tabs().classes("nx-settings-tabs") as tabs:
+            general_tab = ui.tab("Genel & Çeviri", icon="translate")
+            ass_tab = ui.tab("ASS, Vektör & Şarkı", icon="movie_edit")
+            wiki_tab = ui.tab("Sözlük & Wiki", icon="menu_book")
+            perf_tab = ui.tab("Performans & Arayüz", icon="tune")
+        with ui.tab_panels(tabs, value=general_tab).classes("nx-tab-content"):
+            with ui.tab_panel(general_tab):
+                with ui.element("section").classes("nx-card"):
+                    ui.html('<div class="nx-card-title">Genel & Çeviri</div>')
+                    ui.html('<div class="nx-card-desc">Diyalog biçimini ve çeviri kapsamını belirleyin.</div>')
+                    with ui.element("div").classes("nx-setting-grid"):
+                        for key, label, hint in (
+                            ("natural_dialogue", "Doğal diyalog", "Daha akıcı ve Türkçede doğal cümleler üretir."),
+                            ("only_english", "Yalnızca İngilizce satırlar", "İngilizce olmayan kaynak satırlarını çeviri dışında bırakır."),
+                            ("nsfw_mode", "Yetişkin içerik modu", "Yetişkin içerik ve argo terminolojisini korur."),
+                            ("force_translate", "Önbelleği yok say", "Daha önce çevrilmiş satırları yeniden çevirir."),
+                        ):
+                            _settings_toggle(key, label, hint, prefs.get(key, False), prefs)
+                    ui.label("Satır birleştirme yaklaşımı").classes("nx-pref-label")
+                    line_merge = ui.select(
+                        options=["default", "aggressive", "conservative", "none"],
+                        value=prefs.get("line_merge_mode", "default"),
+                        label="Satır birleştirme",
+                    ).props("outlined dense").classes("nx-pref-input")
+                    line_merge.on_value_change(lambda event: _persist_pref("line_merge_mode", event.value))
 
-        # 2 — ASS, vektör ve şarkı motorları
-        with ui.element("section").classes("card nx-pref-card"):
-            section_title("2", "ASS/Vektör &amp; Şarkı Motorları", "Biçimlendirme, işaretler ve şarkı sözleri")
-            for key, label, hint in (
-                ("clean_complex_effects", "Efekt & vektör temizliği", "Karmaşık ASS efekt katmanlarını ve çevrilemeyen vektörleri temizler."),
-                ("use_song_lyrics_pass", "Şarkı sözü geçişi", "Şarkı satırları için ayrı şiirsel çeviri geçişini kullanır."),
-                ("translate_song_lyrics", "Şarkı sözlerini çevir", "Şarkı sözü satırlarının hedef dile çevrilmesine izin verir."),
-                ("protect_positioning", "ASS konumlarını koru", "\\pos/\\move gibi ASS yerleşim denetimlerini korur."),
-                ("collapse_animation_frames", "Animasyon karelerini birleştir", "Ardışık eş animasyon karelerini tek çeviri adayı yapar."),
-                ("romaji_block", "Romaji satırlarını atla", "Romaji/hece satırlarının normal diyalog gibi çevrilmesini önler."),
-                ("use_style_suffix_detection", "Stil suffix algılama", "EN/JP/KARA stil etiketlerini içerik sınıflandırmasında kullanır."),
-            ):
-                _settings_toggle(key, label, hint, prefs.get(key, True), prefs)
-            _settings_toggle("force_no_style", "Stil ipuçlarını yok say", "Stil yerine yalnızca satır içeriğini değerlendirir.", prefs.get("force_no_style", False), prefs)
+            with ui.tab_panel(ass_tab):
+                with ui.element("section").classes("nx-card"):
+                    ui.html('<div class="nx-card-title">ASS, Vektör & Şarkı</div>')
+                    ui.html('<div class="nx-card-desc">Biçimlendirme, işaretler, karaoke ve şarkı sözü davranışı.</div>')
+                    with ui.element("div").classes("nx-setting-grid"):
+                        _settings_toggle(
+                            "clean_complex_effects", "Efekt & vektör temizliği",
+                            "Karmaşık ASS efekt katmanlarını ve çevrilemeyen vektörleri temizler.",
+                            prefs.get("clean_complex_effects", True), prefs,
+                        )
+                        for key, label, hint in (
+                            ("use_song_lyrics_pass", "Şarkı sözü geçişi", "Şarkı satırları için ayrı şiirsel geçiş."),
+                            ("translate_song_lyrics", "Şarkı sözlerini çevir", "Şarkı sözlerinin hedef dile çevrilmesine izin verir."),
+                            ("protect_positioning", "ASS konumlarını koru", r"\pos / \move yerleşim denetimlerini korur."),
+                            ("collapse_animation_frames", "Animasyon karelerini birleştir", "Ardışık eş animasyon karelerini tek aday yapar."),
+                            ("romaji_block", "Romaji satırlarını atla", "Romaji/hece satırlarını normal diyalogdan ayırır."),
+                            ("use_style_suffix_detection", "Stil suffix algılama", "EN/JP/KARA stil etiketlerini sınıflandırmada kullanır."),
+                            ("force_no_style", "Stil ipuçlarını yok say", "Yalnızca satır içeriğini değerlendirir."),
+                        ):
+                            _settings_toggle(key, label, hint, prefs.get(key, key not in {"force_no_style"}), prefs)
 
-        # 3 — Terim tabanı, wiki ve bölüm bağlamı
-        with ui.element("section").classes("card nx-pref-card"):
-            section_title("3", "Sözlük, Wiki &amp; Bölüm Bağlamı", "Medya türü ve tutarlı adlandırma")
-            content_type = ui.select(
-                options={"auto": "Otomatik", "anime": "Anime", "series": "Dizi", "movie": "Film"},
-                value=prefs.get("content_type", "auto"), label="İçerik türü",
-            ).props("outlined dense").classes("nx-pref-input")
-            content_type.on_value_change(lambda event: persist_pref("content_type", event.value))
-            for key, label, hint in (
-                ("content_detect", "İçerik türünü algıla", "Dosya ve medya bağlamından tür tespiti yapar."),
-                ("use_fandom_glossary", "Wiki/Fandom sözlüğü", "Wiki kaynaklı karakter ve terim eşleştirmelerini kullanır."),
-                ("use_episode_context", "Bölüm bağlamı", "Bölümler arasında onaylı terminoloji bağlamını taşır."),
-                ("hentai_glossary", "Yetişkin içerik sözlüğü", "Yetişkin içerik terim tabanını etkinleştirir."),
-            ):
-                _settings_toggle(key, label, hint, prefs.get(key, False), prefs)
+            with ui.tab_panel(wiki_tab):
+                with ui.element("section").classes("nx-card"):
+                    ui.html('<div class="nx-card-title">Sözlük & Wiki</div>')
+                    ui.html('<div class="nx-card-desc">Medya türü, wiki terimleri ve bölüm bağlamını yönetin.</div>')
+                    content_type = ui.select(
+                        options={"auto": "Otomatik", "anime": "Anime", "series": "Dizi", "movie": "Film"},
+                        value=prefs.get("content_type", "auto"), label="İçerik türü",
+                    ).props("outlined dense").classes("nx-pref-input")
+                    content_type.on_value_change(lambda event: _persist_pref("content_type", event.value))
+                    with ui.element("div").classes("nx-setting-grid"):
+                        for key, label, hint in (
+                            ("content_detect", "İçerik türünü algıla", "Dosya ve medya bağlamından tür tespiti yapar."),
+                            ("use_fandom_glossary", "Wiki/Fandom sözlüğü", "Wiki kaynaklı terim eşleştirmelerini kullanır."),
+                            ("use_episode_context", "Bölüm bağlamı", "Bölümler arasında onaylı terminoloji taşır."),
+                            ("hentai_glossary", "Yetişkin içerik sözlüğü", "Yetişkin içerik terim tabanını etkinleştirir."),
+                        ):
+                            _settings_toggle(key, label, hint, prefs.get(key, False), prefs)
 
-        # 4 — Hız, batch, arayüz ve kalite
-        with ui.element("section").classes("card nx-pref-card nx-pref-card-wide"):
-            section_title("4", "Hız, Batch, Arayüz &amp; Kalite/Rapor", "İstek temposu, güvenlik, çıktı ve görünüm")
-            with ui.element("div").classes("nx-pref-numbers"):
-                pref_number("Byte batch sınırı", "max_byte_batch", 1500, minimum=500, maximum=6000, step=500,
-                            hint="Daha büyük değer daha dolu AI paketleri oluşturur.")
-                pref_number("Batch arası gecikme (sn)", "batch_delay_seconds", 3, minimum=0, maximum=15, step=0.5, integer=False)
-                pref_number("Dosyalar arası gecikme (sn)", "delay_sn", 0, minimum=0, maximum=120, step=1)
-                pref_number("Hesap istek limiti / dk", "account_rpm_limit", 20, minimum=1, maximum=200, step=1)
-                pref_number("Maksimum tekrar", "max_retries", 6, minimum=1, maximum=15, step=1)
-                pref_number("Diyalog batch satır sayısı", "batch_size", 10, minimum=1, maximum=100, step=1)
-                pref_number("Maksimum satır uzunluğu", "max_line_length", 65, minimum=40, maximum=150, step=5)
-                pref_number("Özel yazı boyutu", "custom_font_size", 80, minimum=40, maximum=200, step=5)
-            delay_between_calls = ui.number(value=tcfg.get("delay_between_calls", 0), min=0, max=60, step=0.5).props("outlined dense").classes("nx-pref-input")
-            ui.label("API çağrıları arası gecikme (saniye)").classes("nx-pref-hint")
-            def save_api_delay(event):
-                raw = event.value if getattr(event, "value", None) is not None else delay_between_calls.value
-                try:
-                    cfg = load_trans_cfg()
-                    cfg["delay_between_calls"] = float(raw or 0)
-                    save_trans_cfg(cfg)
-                except (TypeError, ValueError):
-                    return
-            delay_between_calls.on("change", save_api_delay)
-            ui.label("Yazı boyutu davranışı").classes("nx-pref-label")
-            font_mode = ui.select(
-                options=["preserve", "normalize", "custom"],
-                value=prefs.get("font_size_mode", "preserve"),
-            ).props("outlined dense").classes("nx-pref-input")
-            font_mode.on_value_change(lambda event: persist_pref("font_size_mode", event.value))
-            for key, label, hint, default in (
-                ("qa_rescue_pass", "QA kurtarma", "Son QA taramasında güvenli, eksik çevirileri kurtarır.", True),
-                ("qa_rescue_signs", "İşaret satırlarını kurtar", "QA kurtarmasının güvenli işaret satırlarında çalışmasına izin verir.", True),
-                ("rescue_pass", "Satır-içi kurtarma", "Başarısız kalan uygun satırlar için kurtarma geçişi yapar.", True),
-                ("generate_html_report", "HTML kalite raporu", "Çeviri tamamlanınca kalite raporu üretir.", True),
-                ("validate_cps_cpl", "CPS/CPL doğrulaması", "Okuma hızı ve satır uzunluğunu doğrular.", True),
-                ("check_timing_overlaps", "Zamanlama çakışmalarını denetle", "Üst üste binen altyazı zamanlarını raporlar.", True),
-                ("write_language_header", "ASS dil başlığı yaz", "Çıktı dosyasına hedef dil bilgisini ekler.", True),
-                ("fail_safe_translation", "Fail-safe yayın koruması", "Hiç satır çevrilemezse mevcut çıktının üzerine yazmayı engeller.", False),
-                ("cps_shorten", "CPS kısaltma", "Aşırı hızlı okunacak satırları kısaltma adayı yapar.", False),
-                ("clean_sub", "Altyazı temizliği", "Çeviri öncesi etkinleştirilmiş altyazı temizleme adımlarını çalıştırır.", True),
-            ):
-                _settings_toggle(key, label, hint, prefs.get(key, default), prefs)
-
-            ui.label("Arayüz tercihleri").classes("nx-pref-label")
-            ui_sound = ui.switch("Bildirim sesleri", value=prefs.get("ui_sound", True))
-            ui_sound.on_value_change(lambda event: _save_ui_sound(event.value))
-            try:
-                import sys as _sys
-                _app_mod = _sys.modules.get("ng_app")
-                _theme_defs = getattr(_app_mod, "THEME_DEFS", {})
-            except Exception:
-                _app_mod, _theme_defs = None, {}
-            if not _theme_defs:
-                _theme_defs = {"nexus": {"name": "Nexus"}, "sakura": {"name": "Sakura"},
-                               "cyber": {"name": "Cyber"}, "midnight": {"name": "Midnight"},
-                               "ember": {"name": "Ember"}, "arctic": {"name": "Arctic"},
-                               "neontokyo": {"name": "Neon Tokyo"}, "goldrush": {"name": "Gold Rush"},
-                               "bloodmoon": {"name": "Blood Moon"}}
-            theme_select = ui.select(
-                options={key: value["name"] for key, value in _theme_defs.items()},
-                value=prefs.get("ui_theme", "nexus"), label="Renk teması",
-            ).props("outlined dense").classes("nx-pref-input")
-            def save_theme(event):
-                theme_id = event.value
-                if not theme_id:
-                    return
-                persist_pref("ui_theme", theme_id)
-                if _app_mod and hasattr(_app_mod, "apply_theme_js"):
-                    _app_mod._theme["current"] = theme_id
-                    ui.run_javascript(_app_mod.apply_theme_js(theme_id))
-                    if getattr(_app_mod, "_sidebar", None) is not None:
-                        _app_mod._sidebar.refresh()
-            theme_select.on_value_change(save_theme)
-
-            # Mevcut API endpoint, API anahtarı ve prompt işlevleri korunur.
-            with ui.expansion("API bağlantısı ve sistem promptu", icon="tune").classes("nx-settings-extra"):
-                ui.label("Özel API endpoint").classes("nx-pref-label")
-                api_inp = ui.input(
-                    placeholder="https://openrouter.ai/api/v1 (boş = varsayılan)",
-                    value=tcfg.get("api_url", ""),
-                ).props("outlined dense").classes("nx-pref-input")
-                def save_api_endpoint(event):
-                    cfg = load_trans_cfg()
-                    cfg["api_url"] = (event.value or api_inp.value or "").strip()
-                    save_trans_cfg(cfg)
-                    current = get_prefs()
-                    current.pop("api_endpoint", None)
-                    save_prefs(current)
-                api_inp.on("change", save_api_endpoint)
-                api_ok, api_ex = api_counts()
-                ui.html(f'<div class="nx-inline-badges"><span class="chip chip-green">✅ {api_ok} Aktif</span><span class="chip chip-red">❌ {api_ex} Tükenmiş</span></div>')
-                new_key = ui.input(placeholder="Yeni API anahtarı ekle").props("outlined dense type=password").classes("nx-pref-input")
-                with ui.element("div").classes("nx-pref-actions"):
-                    def add_key():
-                        key = (new_key.value or "").strip()
-                        if not key:
-                            ui.notify("Anahtar boş.", type="warning")
-                            return
-                        with open(API_FILE, "a", encoding="utf-8") as key_file:
-                            key_file.write(f"\n{key}")
-                        new_key.set_value("")
-                        ui.notify("API anahtarı eklendi.", type="positive")
-                    def reset_exhausted():
+            with ui.tab_panel(perf_tab):
+                with ui.element("section").classes("nx-card"):
+                    ui.html('<div class="nx-card-title">Performans & Arayüz</div>')
+                    ui.html('<div class="nx-card-desc">İstek temposu, kalite denetimi ve görünüm.</div>')
+                    with ui.element("div").classes("nx-pref-numbers"):
+                        _pref_number("Byte batch sınırı", "max_byte_batch", 1500, 500, 6000, 500)
+                        _pref_number("Batch arası gecikme (sn)", "batch_delay_seconds", 3, 0, 15, .5, integer=False)
+                        _pref_number("Dosyalar arası gecikme (sn)", "delay_sn", 0, 0, 120, 1)
+                        _pref_number("Hesap istek limiti / dk", "account_rpm_limit", 20, 1, 200, 1)
+                        _pref_number("Maksimum tekrar", "max_retries", 6, 1, 15, 1)
+                        _pref_number("Diyalog batch satır sayısı", "batch_size", 10, 1, 100, 1)
+                        _pref_number("Maksimum satır uzunluğu", "max_line_length", 65, 40, 150, 5)
+                    call_delay = ui.number(value=tcfg.get("delay_between_calls", 0), min=0, max=60, step=.5).props("outlined dense").classes("nx-pref-input")
+                    ui.label("API çağrıları arası gecikme (saniye)").classes("nx-pref-hint")
+                    def save_call_delay(event):
+                        raw = event.value if getattr(event, "value", None) is not None else call_delay.value
                         try:
-                            exhausted = []
-                            if os.path.exists(EX_FILE):
-                                with open(EX_FILE, "r", encoding="utf-8") as exhausted_file:
-                                    exhausted = [line.strip() for line in exhausted_file if line.strip()]
-                            if exhausted:
-                                with open(API_FILE, "a", encoding="utf-8") as key_file:
-                                    for key in exhausted:
-                                        key_file.write(f"\n{key}")
-                                with open(EX_FILE, "w", encoding="utf-8"):
-                                    pass
-                                ui.notify(f"{len(exhausted)} anahtar geri yüklendi.", type="positive")
-                            else:
-                                ui.notify("Tükenmiş anahtar yok.", type="info")
-                        except Exception as error:
-                            record("worker_error", level="WARNING", stage="ui", exc=error)
-                            ui.notify("Anahtar işlemi başarısız (ayrıntılar gizli).", type="negative")
-                    nbtn("➕ Ekle", click=add_key, size="sm")
-                    nbtn("🔄 Tükenmişleri sıfırla", click=reset_exhausted, size="sm", variant="ghost")
-                ui.label("Sistem promptu").classes("nx-pref-label")
-                prompt_now = _load_prompt_template()
-                prompt_ta = ui.textarea(
-                    value=(prompt_now.get("system_prompt") or "").strip() or tcfg.get("system_prompt", "")
-                ).props("outlined autogrow").classes("nx-pref-input")
+                            cfg = load_trans_cfg(); cfg["delay_between_calls"] = float(raw or 0); save_trans_cfg(cfg)
+                        except (TypeError, ValueError):
+                            return
+                    call_delay.on("change", save_call_delay)
+                    with ui.element("div").classes("nx-setting-grid"):
+                        for key, label, hint, default in (
+                            ("qa_rescue_pass", "QA kurtarma", "Güvenli eksik çevirileri kurtar.", True),
+                            ("qa_rescue_signs", "İşaret satırlarını kurtar", "QA kurtarmasına güvenli işaretleri ekle.", True),
+                            ("rescue_pass", "Satır-içi kurtarma", "Uygun başarısız satırlar için tekrar dene.", True),
+                            ("generate_html_report", "HTML kalite raporu", "İşlem sonunda rapor oluştur.", True),
+                            ("validate_cps_cpl", "CPS/CPL doğrulaması", "Okuma hızı ve satır uzunluğunu doğrula.", True),
+                            ("check_timing_overlaps", "Zamanlama çakışmalarını denetle", "Üst üste binen zamanları raporla.", True),
+                            ("write_language_header", "ASS dil başlığı yaz", "Çıktıya hedef dil bilgisini ekle.", True),
+                            ("fail_safe_translation", "Fail-safe yayın koruması", "Boş çıktı ile mevcut dosyanın üstüne yazmayı engelle.", False),
+                            ("cps_shorten", "CPS kısaltma", "Hızlı okunacak satırları kısaltma adayı yap.", False),
+                            ("clean_sub", "Altyazı temizliği", "Etkin temizleme adımlarını çalıştır.", True),
+                        ):
+                            _settings_toggle(key, label, hint, prefs.get(key, default), prefs)
+                    _pref_select_font(prefs)
+                    ui.switch("Bildirim sesleri", value=prefs.get("ui_sound", True)).on_value_change(
+                        lambda event: _save_ui_sound(event.value)
+                    )
+                    _theme_control(prefs)
 
+        with ui.expansion("Gelişmiş Bağlantı & Sistem Promptu", icon="tune").classes("nx-settings-extra"):
+            ui.label("Özel API endpoint").classes("nx-pref-label")
+            api_inp = ui.input(
+                placeholder="https://openrouter.ai/api/v1 (boş = varsayılan)", value=tcfg.get("api_url", ""),
+            ).props("outlined dense").classes("nx-pref-input")
+            def save_api_endpoint(event):
+                cfg = load_trans_cfg(); cfg["api_url"] = (event.value or api_inp.value or "").strip(); save_trans_cfg(cfg)
+                current = get_prefs(); current.pop("api_endpoint", None); save_prefs(current)
+            api_inp.on("change", save_api_endpoint)
+            api_ok, api_ex = api_counts()
+            ui.html(f'<div class="nx-inline-badges"><span class="nx-badge is-ok">{api_ok} etkin anahtar</span><span class="nx-badge is-err">{api_ex} tükenmiş</span></div>')
+            new_key = ui.input(placeholder="Yeni API anahtarı ekle").props("outlined dense type=password").classes("nx-pref-input")
+            with ui.element("div").classes("nx-pref-actions"):
+                def add_key():
+                    key = (new_key.value or "").strip()
+                    if not key:
+                        ui.notify("Anahtar boş.", type="warning"); return
+                    with open(API_FILE, "a", encoding="utf-8") as key_file: key_file.write(f"\n{key}")
+                    new_key.set_value(""); ui.notify("API anahtarı eklendi.", type="positive")
+                def reset_exhausted():
+                    try:
+                        exhausted = []
+                        if os.path.exists(EX_FILE):
+                            with open(EX_FILE, "r", encoding="utf-8") as exhausted_file:
+                                exhausted = [line.strip() for line in exhausted_file if line.strip()]
+                        if exhausted:
+                            with open(API_FILE, "a", encoding="utf-8") as key_file:
+                                for key in exhausted: key_file.write(f"\n{key}")
+                            with open(EX_FILE, "w", encoding="utf-8"): pass
+                            ui.notify(f"{len(exhausted)} anahtar geri yüklendi.", type="positive")
+                        else: ui.notify("Tükenmiş anahtar yok.", type="info")
+                    except Exception as error:
+                        record("worker_error", level="WARNING", stage="ui", exc=error)
+                        ui.notify("Anahtar işlemi başarısız (ayrıntılar gizli).", type="negative")
+                nbtn("Ekle", click=add_key, size="sm")
+                nbtn("Tükenmişleri sıfırla", click=reset_exhausted, size="sm", variant="ghost")
+            prompt_now = _load_prompt_template()
+            prompt_ta = ui.textarea(
+                label="Sistem promptu",
+                value=(prompt_now.get("system_prompt") or "").strip() or tcfg.get("system_prompt", ""),
+            ).props("outlined autogrow").classes("nx-pref-input")
             def save_all():
-                current = get_prefs()
-                current["font_size_mode"] = font_mode.value or "preserve"
-                current["custom_font_size"] = int(current.get("custom_font_size", 80) or 80)
-                save_prefs(current)
-                cfg = load_trans_cfg()
-                cfg["api_url"] = (api_inp.value or "").strip()
-                cfg["delay_between_calls"] = float(delay_between_calls.value or 0)
-                cfg["max_retries"] = int(current.get("max_retries", 6) or 6)
-                cfg["batch_size"] = int(current.get("batch_size", 10) or 10)
-                cfg["system_prompt"] = prompt_ta.value or ""
-                save_trans_cfg(cfg)
+                current = get_prefs(); save_prefs(current)
+                cfg = load_trans_cfg(); cfg.update({
+                    "api_url": (api_inp.value or "").strip(),
+                    "delay_between_calls": float(call_delay.value or 0),
+                    "max_retries": int(current.get("max_retries", 6) or 6),
+                    "batch_size": int(current.get("batch_size", 10) or 10),
+                    "system_prompt": prompt_ta.value or "",
+                }); save_trans_cfg(cfg)
                 try:
-                    with open(_prompt_template_path(), "r", encoding="utf-8") as prompt_file:
-                        prompt_data = json.load(prompt_file)
-                    if not isinstance(prompt_data, dict):
-                        prompt_data = {}
-                except Exception:
-                    prompt_data = {"_comment": "Otomatik oluşturuldu (settings.py)"}
-                prompt_data["system_prompt"] = prompt_ta.value or ""
-                try:
-                    with open(_prompt_template_path(), "w", encoding="utf-8") as prompt_file:
+                    prompt_path = _prompt_template_path()
+                    try:
+                        with open(prompt_path, "r", encoding="utf-8") as prompt_file: prompt_data = json.load(prompt_file)
+                        if not isinstance(prompt_data, dict): prompt_data = {}
+                    except Exception: prompt_data = {"_comment": "Otomatik oluşturuldu (settings.py)"}
+                    prompt_data["system_prompt"] = prompt_ta.value or ""
+                    with open(prompt_path, "w", encoding="utf-8") as prompt_file:
                         json.dump(prompt_data, prompt_file, ensure_ascii=False, indent=2)
                 except Exception as error:
                     record("worker_error", level="WARNING", stage="ui", exc=error)
-                ui.notify("Ayarlar kaydedildi ✅", type="positive")
-                try:
-                    ui.run_javascript("if(window.NexusSound) NexusSound.save();")
-                except Exception:
-                    pass
-            nbtn("💾 Tüm Ayarları Kaydet", click=save_all, size="lg", full=True)
+                ui.notify("Ayarlar kaydedildi", type="positive")
+            nbtn("Tüm bağlantı ayarlarını kaydet", click=save_all, size="md")
+
+
+def _persist_pref(key, value):
+    current = get_prefs(); current[key] = value
+    if key == "romaji_block": current["skip_romaji_mode"] = bool(value)
+    save_prefs(current)
+
+
+def _pref_number(label, key, default, minimum, maximum, step, *, integer=True):
+    prefs = get_prefs()
+    with ui.element("div").classes("nx-pref-field"):
+        ui.label(label).classes("nx-pref-label")
+        number = ui.number(value=prefs.get(key, default), min=minimum, max=maximum, step=step).props("outlined dense").classes("nx-pref-input")
+        def save_number(event, k=key, widget=number, as_int=integer):
+            raw = event.value if getattr(event, "value", None) is not None else widget.value
+            try: val = int(float(raw)) if as_int else float(raw)
+            except (TypeError, ValueError): return
+            _persist_pref(k, val)
+            if k in {"max_retries", "batch_size"}:
+                cfg = load_trans_cfg(); cfg[k] = val; save_trans_cfg(cfg)
+        number.on("change", save_number)
+    return number
+
+
+def _pref_select_font(prefs):
+    ui.label("Yazı boyutu davranışı").classes("nx-pref-label")
+    font_mode = ui.select(options=["preserve", "normalize", "custom"], value=prefs.get("font_size_mode", "preserve"), label="ASS yazı boyutu").props("outlined dense").classes("nx-pref-input")
+    font_mode.on_value_change(lambda event: _persist_pref("font_size_mode", event.value))
+    _pref_number("Özel yazı boyutu", "custom_font_size", 80, 40, 200, 5)
+
+
+def _theme_control(prefs):
+    import sys as _sys
+    app_module = _sys.modules.get("ng_app")
+    theme_defs = getattr(app_module, "THEME_DEFS", {}) if app_module else {}
+    if not theme_defs:
+        theme_defs = {"nexus": {"name": "Nexus"}, "sakura": {"name": "Sakura"}, "cyber": {"name": "Cyber"}, "midnight": {"name": "Midnight"}, "ember": {"name": "Ember"}, "arctic": {"name": "Arctic"}, "neontokyo": {"name": "Neon Tokyo"}, "goldrush": {"name": "Gold Rush"}, "bloodmoon": {"name": "Blood Moon"}}
+    theme_select = ui.select(options={key: val["name"] for key, val in theme_defs.items()}, value=prefs.get("ui_theme", "nexus"), label="Renk teması").props("outlined dense").classes("nx-pref-input")
+    def save_theme(event):
+        theme_id = event.value
+        if not theme_id: return
+        _persist_pref("ui_theme", theme_id)
+        if app_module and hasattr(app_module, "apply_theme_js"):
+            app_module._theme["current"] = theme_id
+            ui.run_javascript(app_module.apply_theme_js(theme_id))
+            if getattr(app_module, "_sidebar", None) is not None: app_module._sidebar.refresh()
+    theme_select.on_value_change(save_theme)
 
 
 def _save_ui_sound(value):
@@ -376,45 +341,15 @@ def _vfx_toggle(label, hint, initial, js_code):
 
 
 def _settings_toggle(key: str, label: str, hint: str, initial: bool, prefs: dict):
-    """Settings sayfası toggle satırı — prefs'e anında kaydeder."""
-    is_on = [bool(initial)]
-
-    _act_s = "display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:99px;cursor:pointer;transition:all 0.2s;font-size:11px;font-weight:600;background:color-mix(in srgb,var(--accent1) 20%,transparent);border:1px solid color-mix(in srgb,var(--accent1) 55%,transparent);color:var(--accent1)"
-    _ina_s = f"display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:99px;cursor:pointer;transition:all 0.2s;font-size:11px;font-weight:600;background:{C['PANEL']};border:1px solid {C['BORDER']};color:{C['MUTED']}"
-    _dot_a = '<span style="width:6px;height:6px;border-radius:50%;background:var(--accent1);flex-shrink:0"></span>'
-    _dot_i = f'<span style="width:6px;height:6px;border-radius:50%;background:{C["MUTED"]};flex-shrink:0"></span>'
-
-    with ui.element("div").style(
-        f"border-radius:10px;padding:10px 14px;margin-bottom:8px;"
-        f"background:{C['PANEL']};border:1px solid {C['BORDER']};"
-        "display:flex;align-items:center;justify-content:space-between;gap:10px"
-    ):
-        with ui.element("div").style("flex:1"):
-            ui.html(f'<div style="font-size:12px;font-weight:600;color:{C["TEXT"]}">{label}</div>')
+    """Accessible preference switch; persist immediately and mirror legacy keys."""
+    with ui.element("div").classes("nx-setting-row"):
+        with ui.element("div").classes("nx-setting-copy"):
+            ui.label(label).classes("nx-setting-label")
             if hint:
-                ui.html(f'<div style="font-size:10px;color:{C["MUTED"]};margin-top:2px">{hint}</div>')
-
-        chip = ui.html(
-            f'<div style="{_act_s if is_on[0] else _ina_s}">'
-            f'{_dot_a if is_on[0] else _dot_i}'
-            f'{"Açık" if is_on[0] else "Kapalı"}</div>'
-        )
-
-        def _toggle(c=chip, k=key, v=is_on, a=_act_s, i=_ina_s, da=_dot_a, di=_dot_i):
-            from ng_config import save_prefs as _s; from pages.helpers import get_prefs as _l
-            v[0] = not v[0]
-            p = _l(); p[k] = v[0]
-            # FIX6: pipeline romaji_block AND skip_romaji_mode ister — ikisini birlikte yaz
-            if k == "romaji_block":
-                p["skip_romaji_mode"] = v[0]
-            _s(p)
-            c.set_content(
-                f'<div style="{a if v[0] else i}">'
-                f'{da if v[0] else di}'
-                f'{"Açık" if v[0] else "Kapalı"}</div>'
-            )
-        chip.on("click", _toggle)
-    return chip
+                ui.label(hint).classes("nx-setting-hint")
+        toggle = ui.switch(value=bool(initial)).props("dense")
+        toggle.on_value_change(lambda event, pref_key=key: _persist_pref(pref_key, bool(event.value)))
+    return toggle
 
 
 def _num_field(label: str, value):

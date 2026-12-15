@@ -775,7 +775,7 @@ def main_page():
 
     ui.add_head_html("""<script>
     (function() {
-        // 'mini' = sadece ikonlar (60px) | 'full' = tam acik (220px)
+        // 'mini' = sadece ikonlar (60px) | 'full' = tam açık (230px)
         var NX_SB_MODE = localStorage.getItem('nx_sidebar') || 'full';
 
         window.nxApplySidebar = function(mode) {
@@ -973,6 +973,7 @@ def _sidebar():
             NiceGUI {__import__("nicegui").__version__} &middot; Python {sys.version[:6]}
           </div>
         </div>""")
+        ui.html(f'<div class="nx-sidebar-version nx-mini-hide">v{VERSION}</div>')
 
     # ── Sidebar yeniden render edilince mini modu koru ─────────────────────
     # setTimeout ile DOM tamamen render olduktan sonra modu uygula

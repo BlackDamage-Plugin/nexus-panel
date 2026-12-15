@@ -13,6 +13,8 @@ SOURCE_FILES = (
     UI_DIR / "ng_app.py",
     UI_DIR / "pages" / "translate.py",
     UI_DIR / "pages" / "settings.py",
+    UI_DIR / "pages" / "dashboard.py",
+    UI_DIR / "pages" / "about.py",
 )
 CONFIG_FILE = UI_DIR / "ng_config.py"
 
@@ -92,7 +94,7 @@ class PythonSourceContractTests(unittest.TestCase):
     def test_config_ast_parses(self):
         _parse(CONFIG_FILE)
 
-    def test_all_six_sources_have_valid_python_ast(self):
+    def test_all_eight_sources_have_valid_python_ast(self):
         for path in (*SOURCE_FILES, CONFIG_FILE):
             with self.subTest(path=path.name):
                 self.assertIsInstance(_parse(path), ast.Module)
@@ -118,6 +120,21 @@ class PreferenceContractTests(unittest.TestCase):
     def test_config_default_snapshot_has_no_unexpected_loss(self):
         self.assertGreaterEqual(len(self.config_keys), len(EXPECTED_PREF_KEYS))
 
+    def test_sound_and_theme_controls_match_config_default_values(self):
+        tree = _parse(CONFIG_FILE)
+        load_prefs = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "load_prefs")
+        defaults = next(node.value for node in ast.walk(load_prefs)
+                        if isinstance(node, ast.Assign)
+                        and any(isinstance(target, ast.Name) and target.id == "defaults" for target in node.targets)
+                        and isinstance(node.value, ast.Dict))
+        values = {key.value: value.value for key, value in zip(defaults.keys, defaults.values)
+                  if isinstance(key, ast.Constant) and isinstance(value, ast.Constant)}
+        self.assertEqual(values["ui_theme"], "nexus")
+        self.assertIs(values["ui_sound"], True)
+        settings = (UI_DIR / "pages" / "settings.py").read_text(encoding="utf-8")
+        self.assertIn('prefs.get("ui_theme", "nexus")', settings)
+        self.assertIn('prefs.get("ui_sound", True)', settings)
+
     def test_sound_preference_is_present_in_settings(self):
         self.assertIn("ui_sound", self.settings_source)
         self.assertIn("_save_ui_sound", self.settings_source)
@@ -136,8 +153,7 @@ class PreferenceContractTests(unittest.TestCase):
         self.assertIn('current["skip_romaji_mode"] = bool(value)', self.settings_source)
 
     def test_every_settings_card_heading_is_declared(self):
-        for title in ("Çeviri &amp; Dil Kuralları", "ASS/Vektör &amp; Şarkı Motorları",
-                      "Sözlük, Wiki &amp; Bölüm Bağlamı", "Hız, Batch, Arayüz &amp; Kalite/Rapor"):
+        for title in ("Genel & Çeviri", "ASS, Vektör & Şarkı", "Sözlük & Wiki", "Performans & Arayüz"):
             with self.subTest(title=title):
                 self.assertIn(title, self.settings_source)
 
@@ -186,8 +202,7 @@ class TranslationLoggingContractTests(unittest.TestCase):
         self.assertIn("if len(ll) > 800", self.source)
 
     def test_three_step_translation_flow_is_labeled(self):
-        for phrase in ("1. ADIM", "Model, Dil &amp; Hızlı Çeviri",
-                       "Canlı İlerleme &amp; İşçi Terminali"):
+        for phrase in ("Dosya Seç", "Ayarlar &amp; Model", "Çeviri &amp; İzleme"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.source)
 
@@ -239,11 +254,88 @@ class NavigationAndDesignContractTests(unittest.TestCase):
         self.assertIn("@media (max-width:900px)", self.style_source)
 
     def test_theme_page_uses_shared_layout_class(self):
-        self.assertIn('classes("nx-theme-page")', self.theme_source)
+        self.assertIn('classes("nx-page nx-theme-page")', self.theme_source)
 
     def test_primary_and_secondary_button_sizes_remain_consistent(self):
         self.assertIn(".nx-btn-sm", self.style_source)
         self.assertIn(".nx-btn-lg", self.style_source)
+
+    def test_shared_token_contract_is_declared(self):
+        for token in ("--nx-bg", "--nx-surface", "--nx-elevated", "--nx-border", "--nx-text",
+                      "--nx-muted", "--nx-accent", "--nx-success", "--nx-warn", "--nx-danger",
+                      "--nx-radius", "--nx-radius-sm"):
+            with self.subTest(token=token):
+                self.assertIn(token, self.style_source)
+
+    def test_shared_layout_contract_classes_are_declared(self):
+        for class_name in (".nx-page", ".nx-page-header", ".nx-page-title", ".nx-page-sub",
+                           ".nx-grid-2", ".nx-grid-3", ".nx-grid-workspace", ".nx-card",
+                           ".nx-card-header", ".nx-card-title", ".nx-card-desc"):
+            with self.subTest(class_name=class_name):
+                self.assertIn(class_name, self.style_source)
+
+    def test_badge_state_classes_are_declared(self):
+        for class_name in (".nx-badge.is-ok", ".nx-badge.is-warn", ".nx-badge.is-err", ".nx-badge.is-info"):
+            with self.subTest(class_name=class_name):
+                self.assertIn(class_name, self.style_source)
+
+    def test_studio_steps_sticky_bar_and_terminal_classes_are_declared(self):
+        for class_name in (".nx-step-bar", ".nx-step-pill", ".nx-sticky-bar", ".nx-terminal-shell"):
+            with self.subTest(class_name=class_name):
+                self.assertIn(class_name, self.style_source)
+
+    def test_translation_inline_style_calls_are_under_budget(self):
+        tree = _parse(UI_DIR / "pages" / "translate.py")
+        style_calls = [node for node in ast.walk(tree)
+                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                       and node.func.attr == "style"]
+        self.assertLess(len(style_calls), 35)
+
+    def test_translation_uses_two_column_studio_layout(self):
+        source = (UI_DIR / "pages" / "translate.py").read_text(encoding="utf-8")
+        self.assertIn('classes("nx-grid-workspace")', source)
+        self.assertIn('classes("nx-workspace-main")', source)
+        self.assertIn('classes("nx-workspace-monitor")', source)
+
+    def test_provider_expert_settings_start_collapsed(self):
+        source = (UI_DIR / "pages" / "translate.py").read_text(encoding="utf-8")
+        self.assertIn('ui.expansion("Gelişmiş Çeviri Seçenekleri", icon="tune")', source)
+        self.assertIn('ui.expansion("Sağlayıcı ayarları", icon="tune")', source)
+
+    def test_terminal_has_clear_copy_and_scroll_controls(self):
+        source = (UI_DIR / "pages" / "translate.py").read_text(encoding="utf-8")
+        for control in ("Temizle", "Kopyala", "En alta in", "nx-autoscroll-btn"):
+            with self.subTest(control=control):
+                self.assertIn(control, source)
+
+    def test_settings_page_uses_four_tabs(self):
+        source = (UI_DIR / "pages" / "settings.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count("ui.tab(\""), 4)
+        self.assertIn('ui.expansion("Gelişmiş Bağlantı & Sistem Promptu"', source)
+
+    def test_dashboard_contains_one_prominent_start_action(self):
+        tree = _parse(UI_DIR / "pages" / "dashboard.py")
+        buttons = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                   and isinstance(node.func, ast.Attribute) and node.func.attr == "button"]
+        self.assertEqual(len(buttons), 1)
+        self.assertIn("Yeni Çeviri Başlat", (UI_DIR / "pages" / "dashboard.py").read_text(encoding="utf-8"))
+
+    def test_dashboard_has_three_summary_cards_and_three_step_guide(self):
+        source = (UI_DIR / "pages" / "dashboard.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count("_summary_card("), 4)  # declaration + three cards
+        self.assertIn("3 Adımda Çeviri", source)
+        self.assertIn("Dosya veya klasör seç", source)
+
+    def test_dashboard_and_about_use_shared_page_shell(self):
+        for page in ("dashboard.py", "about.py"):
+            source = (UI_DIR / "pages" / page).read_text(encoding="utf-8")
+            with self.subTest(page=page):
+                self.assertIn('classes("nx-page', source)
+                self.assertIn('classes("nx-card', source)
+
+    def test_sidebar_is_230px_and_has_bottom_version_label(self):
+        self.assertIn("width:230px;min-width:230px", self.style_source)
+        self.assertIn("nx-sidebar-version", self.app_source)
 
 
 if __name__ == "__main__":
