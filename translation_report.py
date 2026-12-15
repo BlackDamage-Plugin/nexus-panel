@@ -169,6 +169,7 @@ def resolve_report_output_dir(output_path: str, subfolder: str = DEFAULT_JOURNAL
     """Return (and create) the report directory beside the subtitle, in a child folder."""
     directory = _output_dir(output_path, subfolder)
     if directory:
+        directory = os.path.normpath(directory)
         os.makedirs(directory, exist_ok=True)
     return directory
 

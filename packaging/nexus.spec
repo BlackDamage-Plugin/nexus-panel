@@ -132,6 +132,7 @@ hiddenimports = [
     "processor.ass_effect_sanitizer",
     "processor.song_classifier",
     "processor.song_translation_engine",
+    "processor.pipeline_flight_recorder",
     # UI page modules are assembled by compatibility shims.
     "pages",
     "pages.about",

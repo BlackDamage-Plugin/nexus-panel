@@ -157,6 +157,24 @@ except ImportError:
 
 def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=None, time_offset=0.0):
     print(f"{Fore.CYAN}[*] Altyazı işleniyor...{Style.RESET_ALL}")
+    _flight = None
+    try:
+        from processor.pipeline_flight_recorder import PipelineFlightRecorder as _PFR
+        _flight = _PFR(
+            source_file=str(filepath or ''),
+            output_file=str(output_path or ''),
+            model=str(prefs.get('ai_model', '') or (getattr(translator, 'model', '') if translator else '') or ''),
+            provider=str(prefs.get('ai_provider', '') or ''),
+        )
+        _flight.record_stage('media_id', 'ok', f"Dosya başlatıldı: {os.path.basename(str(filepath or ''))}", metrics={
+            'series_title': str(prefs.get('media_title', '') or prefs.get('series_title', '') or ''),
+            'season': prefs.get('season'),
+            'episode': prefs.get('episode'),
+            'clean_complex_effects': bool(prefs.get('clean_complex_effects', False)),
+            'use_song_lyrics_pass': bool(prefs.get('use_song_lyrics_pass', True)),
+        })
+    except Exception:
+        _flight = None
     # [ANTI-SPAM] Her yeni dosya için kredi ve skip log state'ini sıfırla
     process_and_replace_subtitle._credit_seen = set()
     process_and_replace_subtitle._credit_counts = {}
@@ -401,6 +419,21 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             f"{Fore.CYAN}   [Sanitizer-V2] {_before_cnt} -> {len(_new_events)} temiz satır "
                             f"({_san_res.collapsed_groups} grup birleşti, {_san_res.dropped_layers} katman + "
                             f"{_total_vec_dropped} vektör silindi){Style.RESET_ALL}"
+                        )
+                    if _flight is not None:
+                        _flight.record_stage('sanitizer_v2', 'ok', f"{_before_cnt} -> {len(_new_events)} temiz satır", metrics={
+                            'before_events': _before_cnt,
+                            'after_events': len(_new_events),
+                            'collapsed_groups': _san_res.collapsed_groups,
+                            'dropped_layers': _san_res.dropped_layers,
+                            'dropped_vectors': _total_vec_dropped,
+                        })
+                    _rpt_san = get_report()
+                    if _rpt_san and hasattr(_rpt_san, 'set_sanitizer_stats'):
+                        _rpt_san.set_sanitizer_stats(
+                            collapsed_groups=_san_res.collapsed_groups,
+                            dropped_layers=_san_res.dropped_layers,
+                            dropped_vectors=_total_vec_dropped,
                         )
             except Exception as _san_err:
                 print(f"{Fore.YELLOW}   [Sanitizer-V2] Atlandı ({type(_san_err).__name__}){Style.RESET_ALL}")
@@ -3177,6 +3210,21 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                                 f"{Fore.MAGENTA}   [♫ SongEngine] {_sres.translated_groups} şarkı grubu → "
                                 f"{_song_count} satır çevrildi ({_sres.api_calls} API çağrısı){Style.RESET_ALL}"
                             )
+                        if _flight is not None:
+                            _flight.record_stage('song_engine', 'ok', f"{_sres.translated_groups} şarkı grubu -> {_song_count} satır", metrics={
+                                'translated_groups': _sres.translated_groups,
+                                'broadcast_lines': _song_count,
+                                'failed_groups': _sres.failed_groups,
+                                'api_calls': _sres.api_calls,
+                            })
+                        _rpt_se = get_report()
+                        if _rpt_se and hasattr(_rpt_se, 'set_song_engine_stats'):
+                            _rpt_se.set_song_engine_stats(
+                                groups=_sres.translated_groups,
+                                translated_lines=_song_count,
+                                api_calls=_sres.api_calls,
+                                failed_groups=_sres.failed_groups,
+                            )
             except Exception as _se_err:
                 print(f"{Fore.YELLOW}   [♫ SongEngine] Fallback ({type(_se_err).__name__}){Style.RESET_ALL}")
             # ─────────────────────────────────────────────────────────────────
@@ -3415,6 +3463,11 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             from notif_bus import push_notif as _pn
                             _pn('qa_rescue', 'positive', 6000)
                         except Exception: pass
+                    if _flight is not None:
+                        _flight.record_stage('qa_rescue', 'ok', f"{_qa_res.get('rescued', 0)} satır kurtarıldı", metrics={
+                            'rescued': int(_qa_res.get('rescued', 0) or 0),
+                            'remaining': int(_qa_res.get('remaining', 0) or 0),
+                        })
             except ProviderHalt:
                 raise
             except Exception as _qa_err:
@@ -3570,7 +3623,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 pass
         # ────────────────────────────────────────────────────────────────
 
-        # ── Kalite Raporu Finaliz et ────────────────────────────────
+        # ── Kalite Raporu + Kara Kutu Günlük Kaydı Finalize ─────────
         if prefs.get('generate_html_report', True):
             try:
                 _rpt = get_report()
@@ -3583,6 +3636,21 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                     if _rpath:
                         print(f"{Fore.CYAN}   [Rapor] HTML raporu oluşturuldu: {os.path.basename(_rpath)}{Style.RESET_ALL}")
             except Exception as _re:
+                pass
+        if _flight is not None and output_path:
+            try:
+                _flight.record_stage('save_output', 'ok', f"Çıktı kaydedildi: {os.path.basename(output_path)}", metrics={
+                    'translated': int(stats_translated),
+                    'skipped': int(stats_skipped),
+                })
+                _flight.finalize(success=True, final_stats={
+                    'translated': int(stats_translated),
+                    'skipped': int(stats_skipped),
+                })
+                _fl_paths = _flight.save_bundle(output_path)
+                if _fl_paths and _fl_paths.get('markdown'):
+                    print(f"{Fore.CYAN}   [Günlük] Kara kutu kaydı oluşturuldu: Günlük Kayıtları/{os.path.basename(_fl_paths['markdown'])}{Style.RESET_ALL}")
+            except Exception:
                 pass
         # ───────────────────────────────────────────────────────────
 
