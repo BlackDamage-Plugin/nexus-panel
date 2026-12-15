@@ -348,10 +348,11 @@ def build_glossary():
     _saved_sort = feature_prefs.get("glossary_sort_mode", "az")
     _sort_mode  = [_saved_sort]  # az | za | date_desc | date_asc | terms_desc | terms_asc
 
-    with ui.element("div").classes("nx-page"):
-        with ui.element("div").classes("nx-page-header"):
-            ui.html('<div class="nx-page-title">📚 Sözlük &amp; Wiki</div>')
-            ui.html('<div class="nx-page-sub">Fandom Wiki terminoloji sözlükleri — seri kanıtı ve terim tabloları</div>')
+    with ui.element("main").classes("nx-page nx-settings-page"):
+        with ui.element("header").classes("nx-page-header"):
+            with ui.element("div"):
+                ui.html('<div class="nx-page-title">📚 Sözlük &amp; Wiki</div>')
+                ui.html('<div class="nx-page-sub">Fandom Wiki terminoloji sözlükleri — seri kanıtı ve terim tabloları</div>')
 
         # ── Wiki işlem kartı ──────────────────────────────────────────────────
         with ui.element("div").classes("nx-card"):
@@ -472,11 +473,11 @@ def build_glossary():
                 _btn("🧹 Temizle", click=dedupe_glossary, variant="secondary")
 
         # ── Sekmeler ──────────────────────────────────────────────────────────
-        with ui.tabs() as _tabs:
-            _tab_series = ui.tab("series", label="Seri & Wiki Kanıtı")
-            _tab_terms = ui.tab("terms", label="Terimler, Karakterler & Mekânlar")
+        with ui.tabs().classes("nx-settings-tabs") as _tabs:
+            _tab_series = ui.tab("series", label="Aktif Seri & Wiki Kanıtı", icon="menu_book")
+            _tab_terms = ui.tab("terms", label="Terimler, Karakterler & Mekânlar", icon="translate")
 
-        with ui.tab_panels(_tabs, value="series").classes("nx-card"):
+        with ui.tab_panels(_tabs, value="series").classes("nx-tab-content"):
             with ui.tab_panel("series"):
                 # Seri seçici
                 with ui.element("div").classes("nx-card"):

@@ -23,16 +23,17 @@ def _badge(text, kind="info"):
 
 
 def build_diagnostics():
-    with ui.element("div").classes("nx-page"):
-        with ui.element("div").classes("nx-page-header"):
-            ui.html('<div class="nx-page-title">🩺 Tanılama Günlüğü</div>')
-            ui.html('<div class="nx-page-sub">Uygulama, çeviri ve arka plan işçilerinin kalıcı olay kayıtları</div>')
+    with ui.element("main").classes("nx-page nx-settings-page"):
+        with ui.element("header").classes("nx-page-header"):
+            with ui.element("div"):
+                ui.html('<div class="nx-page-title">🩺 Tanılama Günlüğü</div>')
+                ui.html('<div class="nx-page-sub">Uygulama, çeviri ve arka plan işçilerinin kalıcı olay kayıtları</div>')
 
-        with ui.element("div").classes("nx-card"):
-            with ui.element("div").classes("nx-card-header"):
-                ui.html('<div class="nx-card-title">Kayıt Durumu ve Gizlilik</div>')
+        with ui.element("section").classes("nx-card"):
+            ui.html('<div class="nx-card-title">Kayıt Durumu ve Gizlilik</div>')
             enabled = diagnostics_enabled()
-            _badge("Etkin" if enabled else "Devre dışı", "is-ok" if enabled else "is-warn")
+            with ui.element("div").classes("nx-wrap-row"):
+                _badge("Etkin" if enabled else "Devre dışı", "is-ok" if enabled else "is-warn")
             ui.label("Kayıt durumu: etkin" if enabled else
                      "Kayıt durumu: devre dışı (veri klasörü yazılamıyor olabilir)").classes("nx-card-desc")
             ui.label(f"Yerel klasör: {logs_dir()}").classes("nx-card-desc")
@@ -50,27 +51,29 @@ def build_diagnostics():
                 "Ayrıntı için aynı run değerine sahip olayları ve o anki canlı logu birlikte inceleyin."
             ).classes("nx-card-desc")
 
-        with ui.row():
-            level = ui.select({"WARNING": "Uyarı ve hatalar", "ERROR": "Yalnızca hatalar",
-                               "INFO": "Tüm olaylar"}, value="WARNING", label="Göster")
-            _btn("🔄 Yenile", click=lambda: refresh(), variant="secondary")
-            if os.name == "nt":
-                def open_folder():
-                    try:
-                        logs_dir().mkdir(parents=True, exist_ok=True)
-                        os.startfile(logs_dir())
-                    except OSError:
-                        ui.notify("Tanılama klasörü açılamadı.", type="negative")
-                _btn("📂 Klasörü Aç", click=open_folder, variant="secondary")
+        with ui.element("section").classes("nx-card"):
+            ui.html('<div class="nx-card-title">Filtre</div>')
+            with ui.element("div").classes("nx-wrap-row"):
+                level = ui.select({"WARNING": "Uyarı ve hatalar", "ERROR": "Yalnızca hatalar",
+                                   "INFO": "Tüm olaylar"}, value="WARNING", label="Göster")
+                _btn("🔄 Yenile", click=lambda: refresh(), variant="secondary")
+                if os.name == "nt":
+                    def open_folder():
+                        try:
+                            logs_dir().mkdir(parents=True, exist_ok=True)
+                            os.startfile(logs_dir())
+                        except OSError:
+                            ui.notify("Tanılama klasörü açılamadı.", type="negative")
+                    _btn("📂 Klasörü Aç", click=open_folder, variant="secondary")
 
-        with ui.element("div").classes("nx-card") as entries:
-            ui.html('<div class="nx-card-header"><div class="nx-card-title">Son Olaylar</div></div>')
+        with ui.element("section").classes("nx-card") as entries:
+            ui.html('<div class="nx-card-title">Son Olaylar</div>')
 
         def refresh():
             items = recent_events(limit=100, min_level=level.value)
             entries.clear()
             with entries:
-                ui.html('<div class="nx-card-header"><div class="nx-card-title">Son Olaylar</div></div>')
+                ui.html('<div class="nx-card-title">Son Olaylar</div>')
                 if not items:
                     with ui.element("div").classes("nx-empty-state"):
                         ui.html("<div>Bu filtreye uygun kayıt yok.</div>")

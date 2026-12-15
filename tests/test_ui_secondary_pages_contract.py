@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import py_compile
+import re
 import sys
 import tempfile
 import unittest
@@ -332,6 +333,39 @@ class PageContractTests(unittest.TestCase):
                 self.assertIn("nx-badge", source)
                 self.assertLessEqual(source.count(".style("), 1,
                                      f"{name}.py inline .style() budget exceeded")
+
+    def test_pages_have_zero_legacy_card_classes(self):
+        for name in PAGES:
+            with self.subTest(page=name):
+                source = (UI / "pages" / (name + ".py")).read_text(encoding="utf-8")
+                self.assertNotIn('classes("card"', source)
+                self.assertNotIn("classes('card'", source)
+
+    def test_pages_have_no_horizontal_overflow_fixed_widths(self):
+        for name in PAGES:
+            with self.subTest(page=name):
+                source = (UI / "pages" / (name + ".py")).read_text(encoding="utf-8")
+                self.assertNotIn("<table", source)
+                self.assertIsNone(re.search(r"min-width\s*:\s*\d+px", source),
+                                  f"{name}.py has a fixed min-width")
+                self.assertIsNone(re.search(r"(?<!min-)width\s*:\s*\d+px", source),
+                                  f"{name}.py has a fixed pixel width")
+
+    def test_pages_use_settings_page_shell_and_advanced_options(self):
+        for name in PAGES:
+            with self.subTest(page=name):
+                source = (UI / "pages" / (name + ".py")).read_text(encoding="utf-8")
+                self.assertIn("nx-settings-page", source)
+                self.assertIn("nx-page-header", source)
+        for name in ("datasources", "api_keys", "accounts"):
+            with self.subTest(page=name):
+                source = (UI / "pages" / (name + ".py")).read_text(encoding="utf-8")
+                self.assertIn("nx-advanced-options", source)
+        for name in ("glossary_page", "datasources", "subtitle_syntax"):
+            with self.subTest(page=name):
+                source = (UI / "pages" / (name + ".py")).read_text(encoding="utf-8")
+                self.assertIn("nx-settings-tabs", source)
+                self.assertIn("nx-tab-content", source)
 
     def test_reports_actions_and_safe_markdown_preview(self):
         with tempfile.TemporaryDirectory() as tmp:

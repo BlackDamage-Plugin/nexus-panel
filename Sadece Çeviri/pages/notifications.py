@@ -37,8 +37,9 @@ def build_notifications():
         from notif_bus import get_history, clear_history, get_history_stats
         _hist_path = _os.path.join(PARENT_DIR, "_notif_history.jsonl")
     except ImportError:
-        with ui.element("div").classes("nx-empty-state"):
-            ui.html("<div>Bildirim modülü bulunamadı.</div>")
+        with ui.element("main").classes("nx-page nx-settings-page"):
+            with ui.element("div").classes("nx-empty-state"):
+                ui.html("<div>Bildirim modülü bulunamadı.</div>")
         return
 
     TYPE_META = {
@@ -49,11 +50,56 @@ def build_notifications():
     }
 
     _filter = {"type": "all", "search": ""}
+    _live = [True]   # Canlı yenileme anahtarı (yerel davranış)
 
-    with ui.element("div").classes("nx-page"):
-        with ui.element("div").classes("nx-page-header"):
-            ui.html('<div class="nx-page-title">🔔 Bildirim Geçmişi</div>')
-            ui.html('<div class="nx-page-sub">Pipeline olayları — çeviri, DB, API, QA bildirimleri</div>')
+    with ui.element("main").classes("nx-page nx-settings-page"):
+        with ui.element("header").classes("nx-page-header"):
+            with ui.element("div"):
+                ui.html('<div class="nx-page-title">🔔 Bildirim Geçmişi</div>')
+                ui.html('<div class="nx-page-sub">Pipeline olayları — çeviri, DB, API, QA bildirimleri</div>')
+
+        # ── BİLDİRİM TERCİHLERİ (Ayarlar standardında ayar satırları) ─────
+        with ui.element("section").classes("nx-card"):
+            ui.html('<div class="nx-card-title">Bildirim Tercihleri</div>')
+            ui.html('<div class="nx-card-desc">Bildirim ekranının davranışını yönetin.</div>')
+            with ui.element("div").classes("nx-setting-grid"):
+                with ui.element("div").classes("nx-setting-row"):
+                    with ui.element("div").classes("nx-setting-copy"):
+                        ui.label("Canlı yenileme").classes("nx-setting-label")
+                        ui.label("Bildirim listesini ve istatistikleri birkaç saniyede bir otomatik yeniler.").classes("nx-setting-hint")
+                    _live_switch = ui.switch(value=True).props("dense")
+                    _live_switch.on_value_change(lambda e: _live.__setitem__(0, bool(e.value)))
+                with ui.element("div").classes("nx-setting-row"):
+                    with ui.element("div").classes("nx-setting-copy"):
+                        ui.label("Bildirim sesleri").classes("nx-setting-label")
+                        ui.label("Başarı ve hata bildirimlerinde arayüz sesleri çalar.").classes("nx-setting-hint")
+                    _sound_switch = ui.switch(value=bool(load_prefs().get("ui_sound", True))).props("dense")
+
+                    def _save_sound(e):
+                        _prefs_now = load_prefs()
+                        _prefs_now["ui_sound"] = bool(e.value)
+                        save_prefs(_prefs_now)
+                        try:
+                            app_module = _sys.modules.get("ng_app")
+                            if app_module is not None:
+                                app_module._sound["on"] = bool(e.value)
+                            ui.run_javascript("if(window.NexusSound) NexusSound.toggle();")
+                            if app_module is not None and getattr(app_module, "_sidebar", None) is not None:
+                                app_module._sidebar.refresh()
+                        except Exception:
+                            pass
+                    _sound_switch.on_value_change(_save_sound)
+
+        # ── TEST BİLDİRİMİ ──────────────────────────────────────────────
+        with ui.element("section").classes("nx-card"):
+            ui.html('<div class="nx-card-title">Test Bildirimi</div>')
+            ui.html('<div class="nx-card-desc">Bildirim görünümünü ve seslerini denemek için örnek bir bildirim gönderin.</div>')
+            with ui.element("div").classes("nx-wrap-row"):
+                for _tkey, _tlbl in (("positive", "✅ Başarı"), ("warning", "⚠️ Uyarı"),
+                                     ("negative", "❌ Hata"), ("info", "ℹ️ Bilgi")):
+                    def _send_test(k=_tkey):
+                        ui.notify(f"Test bildirimi — {TYPE_META[k]['label']}", type=k)
+                    _btn(_tlbl, click=_send_test, variant="secondary")
 
         # ── İSTATİSTİK KARTLARI ─────────────────────────────────────────
         def _render_stats():
@@ -71,11 +117,12 @@ def build_notifications():
             for ico, val, kind, lbl in cards:
                 rows += (
                     f'<div class="nx-card">'
-                    f'<div style="text-align:center">'
-                    f'<div style="font-size:18px;margin-bottom:4px">{ico}</div>'
-                    f'<div class="nx-badge {kind}" style="font-size:16px">{html.escape(str(val))}</div>'
+                    f'<div class="nx-wrap-row">'
+                    f'<div class="nx-card-title">{ico}</div>'
+                    f'<span class="nx-badge {kind}">{html.escape(str(val))}</span>'
+                    f'</div>'
                     f'<div class="nx-card-desc">{lbl}</div>'
-                    f'</div></div>'
+                    f'</div>'
                 )
             rows += '</div>'
             return rows
@@ -83,9 +130,9 @@ def build_notifications():
         stats_el = ui.html(_render_stats())
 
         # ── ARAÇ ÇUBUĞU ─────────────────────────────────────────────────
-        with ui.element("div").classes("nx-card"):
-            ui.html('<div class="nx-card-header"><div class="nx-card-title">Filtreler ve İşlemler</div></div>')
-            with ui.row():
+        with ui.element("section").classes("nx-card"):
+            ui.html('<div class="nx-card-title">Filtreler ve İşlemler</div>')
+            with ui.element("div").classes("nx-wrap-row"):
                 _filt_items = [
                     ("all",      "🔔 Tümü"),
                     ("positive", "✅ Başarı"),
@@ -161,60 +208,62 @@ def build_notifications():
                 _btn("📄 TXT",         click=_export_txt,  variant="secondary")
                 _btn("🗑️ Tümünü Sil", click=_clear_all,   variant="danger")
 
-        # ── BİLDİRİM LİSTESİ ────────────────────────────────────────────
-        ui.html('<div class="nx-card-header"><div class="nx-card-title">Bildirimler</div></div>')
-        _lw = ui.element("div").classes("nx-card")
-        list_wrap[0] = _lw
+        # ── BİLDİRİM GEÇMİŞİ ────────────────────────────────────────────
+        with ui.element("section").classes("nx-card"):
+            ui.html('<div class="nx-card-title">Bildirimler</div>')
+            _lw = ui.element("div")
+            list_wrap[0] = _lw
 
-        def _render_list(container):
-            hist = get_history(limit=200)
-            ftype = _filter["type"]
-            fsrch = _filter["search"]
-            if ftype != "all":
-                hist = [n for n in hist if n.get("type") == ftype]
-            if fsrch:
-                hist = [n for n in hist if fsrch in n.get("msg", "").lower()]
-            with container:
-                container.clear()
-                if not hist:
-                    with ui.element("div").classes("nx-empty-state"):
-                        ui.html('<div>🔕</div><div>Bildirim yok</div>'
-                                '<div>Çeviri başlatıldığında bildirimler burada görünecek</div>')
-                    return
-                for n in hist:
-                    ntype = n.get("type", "info")
-                    meta  = TYPE_META.get(ntype, TYPE_META["info"])
-                    msg   = html.escape(str(n.get("msg", "")))
-                    ts    = n.get("ts", 0)
-                    ts_str = _dt.datetime.fromtimestamp(ts).strftime("%d.%m.%Y %H:%M:%S") if ts else "—"
-                    diff   = _time.time() - ts
-                    if   diff < 60:    age = f"{int(diff)}sn önce"
-                    elif diff < 3600:  age = f"{int(diff//60)}dk önce"
-                    elif diff < 86400: age = f"{int(diff//3600)}sa önce"
-                    else:              age = f"{int(diff//86400)}g önce"
+            def _render_list(container):
+                hist = get_history(limit=200)
+                ftype = _filter["type"]
+                fsrch = _filter["search"]
+                if ftype != "all":
+                    hist = [n for n in hist if n.get("type") == ftype]
+                if fsrch:
+                    hist = [n for n in hist if fsrch in n.get("msg", "").lower()]
+                with container:
+                    container.clear()
+                    if not hist:
+                        with ui.element("div").classes("nx-empty-state"):
+                            ui.html('<div>🔕</div><div>Bildirim yok</div>'
+                                    '<div>Çeviri başlatıldığında bildirimler burada görünecek</div>')
+                        return
+                    for n in hist:
+                        ntype = n.get("type", "info")
+                        meta  = TYPE_META.get(ntype, TYPE_META["info"])
+                        msg   = html.escape(str(n.get("msg", "")))
+                        ts    = n.get("ts", 0)
+                        ts_str = _dt.datetime.fromtimestamp(ts).strftime("%d.%m.%Y %H:%M:%S") if ts else "—"
+                        diff   = _time.time() - ts
+                        if   diff < 60:    age = f"{int(diff)}sn önce"
+                        elif diff < 3600:  age = f"{int(diff//60)}dk önce"
+                        elif diff < 86400: age = f"{int(diff//3600)}sa önce"
+                        else:              age = f"{int(diff//86400)}g önce"
 
-                    ui.html(
-                        f'<div class="nx-card">'
-                        f'<div style="display:flex;align-items:center;gap:12px">'
-                        f'<span style="font-size:18px;flex-shrink:0">{meta["icon"]}</span>'
-                        f'<div style="flex:1;min-width:0">'
-                        f'<div>{msg}</div>'
-                        f'<div class="nx-card-desc">{meta["label"]} · {ts_str} · {age}</div>'
-                        f'</div>'
-                        f'<span class="nx-badge {meta["kind"]}">{html.escape(str(ntype).upper())}</span>'
-                        f'</div></div>'
-                    )
+                        ui.html(
+                            f'<div class="nx-setting-row">'
+                            f'<div class="nx-setting-copy">'
+                            f'<div class="nx-setting-label">{meta["icon"]} {msg}</div>'
+                            f'<div class="nx-setting-hint">{meta["label"]} · {ts_str} · {age}</div>'
+                            f'</div>'
+                            f'<span class="nx-badge {meta["kind"]}">{html.escape(str(ntype).upper())}</span>'
+                            f'</div>'
+                        )
 
-        _render_list(_lw)
+            _render_list(_lw)
 
         # ── OTO-YENİLE (çeviri sırasında canlı) ─────────────────────────
         def _auto():
+            if not _live[0]:
+                return
             stats_el.set_content(_render_stats())
-            _render_list(_lw)
+            if list_wrap[0]:
+                _render_list(list_wrap[0])
         ui.timer(4.0, _auto)
 
         # ── ALT BİLGİ ────────────────────────────────────────────────────
-        with ui.element("div").classes("nx-card"):
+        with ui.element("section").classes("nx-card"):
             ui.label(f"📁 Geçmiş: {_hist_path} · Son 200 gösteriliyor (max 500 saklanır)").classes("nx-card-desc")
 
 
