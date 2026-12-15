@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 import unittest
 
-from subtitle_safety import protect_inline, translate_cues
+from subtitle_safety import protect_inline, same_control_spans, translate_cues
 
 
 class RouterPipelineWiringTests(unittest.TestCase):
@@ -32,6 +32,7 @@ class RouterPipelineWiringTests(unittest.TestCase):
         self.assertIn(r"\fad(280,0)\fs70\fnFutura", out[0])
         self.assertEqual(re.sub(r"\{[^}]*\}", "", out[0]), "doğru cevabın ne olduğunu")
         self.assertIn(r"\frz", out[0])
+        self.assertTrue(same_control_spans(line, out[0]))
         self.assertNotIn("what the right answer is", out[0])
 
     def test_36_layer_clip_gradient_dedups_to_single_api_call_and_broadcasts(self):

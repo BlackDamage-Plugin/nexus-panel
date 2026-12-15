@@ -639,6 +639,15 @@ def same_control_spans(original: str, candidate: str) -> bool:
                 pass
         return original == candidate
     if after.reason:
+        if after.reason == 'per-character typesetting':
+            try:
+                from ass_gradient_interpolator import detect_per_char_gradient as _det_grad
+                _g_orig = _det_grad(original)
+                _g_cand = _det_grad(candidate)
+                if _g_orig is not None and _g_cand is not None and _g_orig.leading_prefix == _g_cand.leading_prefix:
+                    return True
+            except Exception:
+                pass
         return False
     orig = tuple(value for kind, value in before.parts if kind == 'opaque')
     result = tuple(value for kind, value in after.parts if kind == 'opaque')
