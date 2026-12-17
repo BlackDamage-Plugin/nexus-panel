@@ -237,7 +237,7 @@ def _load_phrases(anime_title: str) -> frozenset:
 
 
 # ── Yardımcı: temizleme ───────────────────────────────────────────────────────
-_TAG_RE = re.compile(r'\{[^}]*\}')
+_TAG_RE = re.compile(r'\{[^{}]*\}')
 
 def _strip(t: str) -> str:
     if not isinstance(t, str):
@@ -249,17 +249,44 @@ _NUMERIC_LIST_RE = re.compile(r'^\s*\d+[.\)]\s+')
 _MISSING = object()
 _LEADING_TAG_RE = re.compile(r'^(?:\s*\{[^{}]*\})*')
 _ASS_BLOCK_RE = re.compile(r'\{[^{}]*\}')
-_STATIC_ASS_BLOCK_RE = re.compile(
-    r'^\{(?:\s*\\(?:fad\(\s*\d+\s*(?:,\s*\d+\s*)?\)|an[1-9]|[ibus][01]|'
-    r'b(?:[1-9]\d*)|bord[-+]?\d+(?:\.\d+)?|shad[-+]?\d+(?:\.\d+)?|'
-    r'be[0-9]+|blur[0-9]+(?:\.[0-9]+)?|fs[-+]?\d+(?:\.\d+)?|fsp[-+]?\d+(?:\.\d+)?|'
-    r'fn[^\\{}]+|[1-4]?c&H[0-9A-Fa-f]{1,8}&?|alpha&H[0-9A-Fa-f]{1,8}&?|'
-    r'[1-4]a&H[0-9A-Fa-f]{1,8}&?|q[0-3]|r))+\s*\}$', re.IGNORECASE)
+_STATIC_ASS_TAG_RE = re.compile(
+    r"\\(?:fad\(\s*\d+\s*(?:,\s*\d+\s*)?\)|an[1-9]|[ibus][01]|"
+    r"b[1-9]\d*|bord[-+]?\d+(?:\.\d+)?|shad[-+]?\d+(?:\.\d+)?|"
+    r"be[0-9]+|blur[0-9]+(?:\.[0-9]+)?|fs[-+]?\d+(?:\.\d+)?|"
+    r"fsp[-+]?\d+(?:\.\d+)?|fn[^\\{}]+|[1-4]?c&H[0-9A-Fa-f]{1,8}&?|"
+    r"alpha&H[0-9A-Fa-f]{1,8}&?|[1-4]a&H[0-9A-Fa-f]{1,8}&?|q[0-3]|r)",
+    re.IGNORECASE,
+)
 
+
+def _is_static_ass_block(block: str) -> bool:
+    """Validate a block's static tags incrementally instead of with a
+    backtracking ``(...)+`` expression over whitespace-bearing font names.
+    """
+    if len(block) < 3 or block[0] != "{" or block[-1] != "}":
+        return False
+    inner = block[1:-1]
+    cursor = 0
+    matched = False
+    while cursor < len(inner):
+        while cursor < len(inner) and inner[cursor].isspace():
+            cursor += 1
+        if cursor == len(inner):
+            break
+        if inner[cursor] != "\\":
+            return False
+        tag = _STATIC_ASS_TAG_RE.match(inner, cursor)
+        if tag is None:
+            return False
+        cursor = tag.end()
+        if cursor < len(inner) and not (inner[cursor].isspace() or inner[cursor] == "\\"):
+            return False
+        matched = True
+    return matched
 
 def _visible_text(text: str) -> str:
     text = _strip(text) if isinstance(text, str) else ''
-    text = re.sub(r'<[^>]+>', '', text)
+    text = re.sub(r'<[^<>]+>', '', text)
     return text.replace('\\h', ' ').replace('\\H', ' ').strip()
 
 
@@ -298,7 +325,7 @@ def _rescue_prefix(text: str) -> Optional[str]:
         block = _ASS_BLOCK_RE.match(text, cursor)
         if not block:
             break
-        if not _STATIC_ASS_BLOCK_RE.fullmatch(block.group(0)):
+        if not _is_static_ass_block(block.group(0)):
             return None
         cursor = block.end()
         while cursor < len(text) and text[cursor] in ' \t':
@@ -433,7 +460,7 @@ def _is_valid_translation(original: str, translated: str) -> bool:
     if not translated or not translated.strip():
         return False
     # ASS tag kontrolu
-    if re.search(r'\{\\[^}]+\}', translated):
+    if re.search(r'\{\\[^{}]+\}', translated):
         return False
     # Uzunluk kontrolu: ceviri orijinalin 3 katindan uzunsa red
     orig_len = len(original.strip())

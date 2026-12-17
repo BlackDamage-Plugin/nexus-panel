@@ -514,9 +514,9 @@ _LANG_TR_RE  = re.compile(r'\b(?:tr|tur|turk(?:ish|ce)?|trk)\b', re.IGNORECASE)
 # 4. ICERIK TESPITI REGEX
 # ─────────────────────────────────────────────────────────────────────────────
 
-_ASS_TAG_RE      = re.compile(r'\{[^}]*\}')
+_ASS_TAG_RE      = re.compile(r'\{[^{}]*\}')
 _MUSIC_NOTE_RE   = re.compile(r'[♪♫~～]')
-_KARAOKE_TAG_RE  = re.compile(r'\{[^}]*\\k[fo]?\d+[^}]*\}', re.IGNORECASE)
+_KARAOKE_TAG_RE  = re.compile(r'\{[^{}]*\\k[fo]?\d+[^{}]*\}', re.IGNORECASE)
 _DRAW_RE         = re.compile(r'\\p\s*[1-9]', re.IGNORECASE)
 _CJK_RE          = re.compile(r'[\u3040-\u30FF\u4E00-\u9FFF\uFF00-\uFFEF]')
 _APOSTROPHE_RE   = re.compile(r"[a-z]'[a-z]", re.IGNORECASE)
@@ -532,6 +532,7 @@ _JP_3_SYLLABLES = frozenset({
 _JP_VOWELS = frozenset('aeiou')
 _JP_ONSETS = frozenset('kstpbmndghrzwfy')
 _JP_CODA_ONSETS = frozenset('kstpbmndhrzwfy')
+_JP_GEMINATE_ONSETS = frozenset('kstpbmnh')
 _JP_CODAS = frozenset('tnrs')
 _JP_DIGRAPHS = frozenset({'ja', 'ji', 'ju', 'jo', 'nn', 'aa', 'ii', 'uu', 'ee', 'oo', 'ou'})
 
@@ -560,6 +561,9 @@ def is_jp_phonotactic(word: str) -> bool:
             c1 = w[i + 1]
             if (c0 in _JP_ONSETS and c1 in _JP_VOWELS) or w[i:i + 2] in _JP_DIGRAPHS:
                 dp[i + 2] = True
+            # Preserve the historical detector's two-consonant geminate token.
+            if c0 in _JP_GEMINATE_ONSETS and c1 in _JP_GEMINATE_ONSETS:
+                dp[i + 2] = True
         # 3-char: 3-letter syllable or onset+vowel+coda
         if i + 3 <= n:
             if w[i:i + 3] in _JP_3_SYLLABLES or (
@@ -568,22 +572,6 @@ def is_jp_phonotactic(word: str) -> bool:
                 dp[i + 3] = True
     return dp[n]
 
-
-_JP_PHONOTACTIC = re.compile(
-    r'^(?:'
-    r'tsu|chi|shi|sha|shu|sho|cha|cho|chu|'
-    r'nya|nyu|nyo|mya|myu|myo|rya|ryu|ryo|'
-    r'hya|hyu|hyo|bya|byu|byo|pya|pyu|pyo|'
-    r'kya|kyu|kyo|gya|gyu|gyo|'
-    r'ja|ji|ju|jo|jya|jyu|jyo|'
-    r'[kstpbmndghrzwfy][aeiou]|'
-    r'[aeiou]|'
-    r'n(?![aeiou])|nn|'
-    r'[kstpbmndhrzwfy][aeiou][tnrs]?|'
-    r'(?:aa|ii|uu|ee|oo|ou)'
-    r')+$',
-    re.IGNORECASE
-)
 
 # Ingilizce fonetik engel — 3+ unsuz art arda (Japonca'da olmaz)
 _ENG_CONSONANT_CLUSTER = re.compile(r'[bcdfghjklmnpqrstvwxyz]{3,}', re.IGNORECASE)

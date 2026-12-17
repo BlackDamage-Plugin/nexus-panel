@@ -115,9 +115,8 @@ def _vector_drawing(text: str) -> bool:
 
 
 def _ass_blocks_without_tags(raw: str, *, karaoke: bool = False, gradient: bool = False) -> list[str]:
-    """Collect unique ASS override blocks while optionally removing regenerated tags."""
+    """Return override blocks in source order, preserving every occurrence."""
     blocks: list[str] = []
-    seen_animation: set[str] = set()
     for match in _BLOCK_RE.finditer(raw or ""):
         block = match.group(0)
         body = block[1:-1]
@@ -125,54 +124,96 @@ def _ass_blocks_without_tags(raw: str, *, karaoke: bool = False, gradient: bool 
             body = _KARAOKE_RE.sub("", body)
         if gradient:
             body = _GRADIENT_RE.sub("", body)
-        if not body.strip():
-            continue
-        rendered = "{" + body + "}"
-        if _ANIMATION_BLOCK_RE.search(rendered):
-            if rendered in seen_animation:
-                continue
-            seen_animation.add(rendered)
-        blocks.append(rendered)
+        if body.strip():
+            blocks.append("{" + body + "}")
     return blocks
 
 
-def _dedupe_animation_blocks(raw: str) -> str:
-    seen: set[str] = set()
+def _distribute_translation(translated: str, source_chunks: tuple[str, ...]) -> list[str] | None:
+    """Split one translated lyric across the source's visible control slots.
 
-    def replace(match: re.Match[str]) -> str:
-        block = match.group(0)
-        if not _ANIMATION_BLOCK_RE.search(block):
-            return block
-        if block in seen:
-            return ""
-        seen.add(block)
-        return block
+    Each slot must remain populated for ``same_control_spans`` to accept the
+    cue. Words are allocated proportionally to the source slot lengths, with a
+    minimum of one word per slot; if that is impossible the caller fails closed.
+    """
+    slot_count = len(source_chunks)
+    words = translated.split()
+    if slot_count == 0 or len(words) < slot_count:
+        return None
+    if slot_count == 1:
+        return [translated]
 
-    return _BLOCK_RE.sub(replace, raw or "")
+    weights = [max(1, sum(char.isalpha() for char in chunk)) for chunk in source_chunks]
+    remaining = len(words) - slot_count
+    total_weight = sum(weights)
+    extras = [(remaining * weight) // total_weight for weight in weights]
+    remainders = [(remaining * weight) % total_weight for weight in weights]
+    left = remaining - sum(extras)
+    for index in sorted(range(slot_count), key=lambda i: (-remainders[i], i))[:left]:
+        extras[index] += 1
+    counts = [1 + extra for extra in extras]
+
+    chunks: list[str] = []
+    cursor = 0
+    for count in counts:
+        chunks.append(" ".join(words[cursor:cursor + count]))
+        cursor += count
+    return chunks
 
 
 def _safe_rebuild(raw: str, translated: str) -> str:
-    """Use subtitle_safety; retain opaque controls safely if it cannot rebuild."""
+    """Rebuild through opaque control slots; never move or deduplicate tags."""
     if not re.search(r"\\[A-Za-z]+", raw):
         return translated
+
     try:
         safety = importlib.import_module("subtitle_safety")
-        protected = safety.protect_inline(raw, dialect="ass")
-        if protected.reason:
-            return raw
-        if len(protected.chunks) == 1:
-            rebuilt = protected.rebuild([translated])
-            return rebuilt
-        # Many animated karaoke styles split text into numerous tiny chunks.
-        # Preserve every distinct opaque block verbatim without duplicating the
-        # translation once per chunk.
-        controls = _ass_blocks_without_tags(raw)
-        return "".join(controls) + translated if controls else raw
     except Exception:
-        # Dependency-free fallback: retain distinct override blocks verbatim
-        # and translate the visible payload once, never once per animation frame.
-        controls = _ass_blocks_without_tags(raw)
-        return "".join(controls) + translated if controls else translated
+        safety = None
+    if safety is not None:
+        try:
+            protected = safety.protect_inline(raw, dialect="ass")
+            if protected.reason or not protected.chunks:
+                return raw
+            chunks = _distribute_translation(translated, protected.chunks)
+            if chunks is None:
+                return raw
+            return protected.rebuild(chunks)
+        except Exception:
+            return raw
+
+    # Dependency-free fallback uses the repository's authoritative ASS scanner
+    # and keeps every non-text segment in its original position.
+    try:
+        protection = importlib.import_module("ass_protection_engine")
+        analyzed = protection.AssProtectionEngine(apply_repairs=False).analyze(raw, "ass")
+        if analyzed.skipped:
+            return raw
+        text_segments = [
+            segment for segment in analyzed.segments
+            if segment.kind == "text" and any(char.isalpha() for char in segment.value)
+        ]
+        source_chunks = tuple(segment.value for segment in text_segments)
+        chunks = _distribute_translation(translated, source_chunks)
+        if chunks is None:
+            return raw
+        slot_index = 0
+        rebuilt: list[str] = []
+        for segment in analyzed.segments:
+            if segment.kind == "text" and any(char.isalpha() for char in segment.value):
+                source = segment.value
+                replacement = chunks[slot_index].strip()
+                slot_index += 1
+                leading = source[:len(source) - len(source.lstrip())]
+                trailing = source[len(source.rstrip()):]
+                rebuilt.append(leading + replacement + trailing)
+            else:
+                rebuilt.append(segment.value)
+        return "".join(rebuilt)
+    except Exception:
+        # Never fall back to "controls + translation": it changes control
+        # spans and is rejected by the writer. Preserve source on ambiguity.
+        return raw
 
 
 def _strip_unrequested_list_number(raw_ass_text: str, translated: str) -> str:
@@ -211,7 +252,7 @@ def reconstruct_song_member(raw_ass_text: str, translated_clean: str) -> str:
     Unsafe/empty output, physical line breaks, vector drawings, or unavailable
     optional helpers fall back to the original cue rather than corrupting ASS.
     """
-    raw = _dedupe_animation_blocks(str(raw_ass_text or ""))
+    raw = str(raw_ass_text or "")
     translated = translated_clean if isinstance(translated_clean, str) else ""
     if not translated.strip() or "\n" in translated or "\r" in translated:
         return raw

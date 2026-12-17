@@ -203,10 +203,19 @@ class ReconstructionTests(unittest.TestCase):
         block = "{\\t(0,500,\\blur2)}"
         self.assertIn(block, reconstruct_song_member(block + "hello", "merhaba"))
 
-    def test_repeated_animation_blocks_are_deduplicated(self):
+    def test_multiple_girly_air_force_style_controls_keep_their_slots(self):
+        first = r"{\an5\move(127,40,132,41)\blur1}"
+        second = r"{\t(0,500,\blur2)}"
+        raw = first + "Kimi" + second + "no"
+        output = reconstruct_song_member(raw, "Göğe yüksel")
+        self.assertEqual(output, first + "Göğe" + second + "yüksel")
+        self.assertEqual(_ENGINE._BLOCK_RE.findall(output), _ENGINE._BLOCK_RE.findall(raw))
+
+    def test_repeated_animation_blocks_are_preserved_verbatim(self):
         block = "{\\fad(1,2)}"
-        output = reconstruct_song_member(block + "hello" + block, "merhaba")
-        self.assertEqual(output.count(block), 1)
+        raw = block + "hello" + block
+        output = reconstruct_song_member(raw, "merhaba")
+        self.assertEqual(output, block + "merhaba" + block)
 
     def test_large_iclip_payload_survives_verbatim(self):
         payload = "{\\iclip(m " + " ".join(f"{i} {i}" for i in range(1000)) + ") }"
@@ -214,12 +223,17 @@ class ReconstructionTests(unittest.TestCase):
         output = reconstruct_song_member(payload + "hello", "merhaba")
         self.assertIn(payload, output)
 
-    def test_duplicate_control_blocks_are_deduplicated_on_multi_chunk_fallback(self):
-        # Two visible chunks force the safe opaque-control fallback; repeated
-        # identical animation controls are retained once, not multiplied.
+    def test_multi_chunk_rebuild_keeps_each_control_at_its_source_slot(self):
         block = "{\\fad(1,2)}"
-        output = reconstruct_song_member("hello" + block + "world" + block, "merhaba")
-        self.assertEqual(output.count(block), 1)
+        raw = "hello" + block + "world" + block
+        output = reconstruct_song_member(raw, "merhaba dünya")
+        self.assertEqual(output, "merhaba" + block + "dünya" + block)
+        self.assertEqual(_ENGINE._BLOCK_RE.findall(output), _ENGINE._BLOCK_RE.findall(raw))
+
+    def test_multi_chunk_rebuild_fails_closed_when_translation_has_too_few_words(self):
+        block = "{\\fad(1,2)}"
+        raw = "hello" + block + "world"
+        self.assertEqual(reconstruct_song_member(raw, "merhaba"), raw)
 
     def test_music_symbol_at_line_start_is_retained(self):
         self.assertTrue(reconstruct_song_member("♪hello", "merhaba").startswith("♪"))

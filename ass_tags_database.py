@@ -1094,7 +1094,9 @@ JP_CHAR_PATTERN = _re.compile(
 # Drawing komutları (p tag olmasa da vector data olabilir)
 # Kaynak: Aegisub resmi - Drawing commands: m n l b s p c
 DRAWING_CMD_PATTERN = _re.compile(
-    r'^\s*(?:[mlbnscpNP]\s+-?\d+\s+-?\d+[\s,]*)+\s*$',
+    # Coordinate fields require a separator; this removes the old nested
+    # whitespace/number ambiguity while retaining repeated point pairs.
+    r'^\s*(?:[mlbnscp]\s+-?\d+\s+-?\d+(?:\s+-?\d+\s+-?\d+)*[\s,]*)+\s*$',
     _re.IGNORECASE
 )
 
@@ -1170,7 +1172,7 @@ def extract_tag_names_from_text(raw_text: str) -> set:
     # veya harfle başlar (blur, pos, fn...), ardından rakam değeri gelir
     # Regex: \\(rakam?harf+) şeklinde — sonraki & ( rakam'ı almaz
     _TAG_FULL_RE = _re.compile(r'\\(\d?[a-zA-Z]+)(?=[\d&.(\\]|$)')
-    for blk in _re.finditer(r'\{([^}]*)\}', raw_text):
+    for blk in _re.finditer(r'\{([^{}]*)\}', raw_text):
         for tag in _TAG_FULL_RE.finditer(blk.group(1)):
             names.add(tag.group(1).lower())
     return names
