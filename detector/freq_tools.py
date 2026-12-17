@@ -522,7 +522,53 @@ _CJK_RE          = re.compile(r'[\u3040-\u30FF\u4E00-\u9FFF\uFF00-\uFFEF]')
 _APOSTROPHE_RE   = re.compile(r"[a-z]'[a-z]", re.IGNORECASE)
 _LATIN_WORD_RE   = re.compile(r'[a-zA-Z]{2,}')
 
-# Japonca fonotaktik regex
+# Japonca fonotaktik eslesme (O(N) DP — ReDoS / exponential backtracking yok)
+_JP_3_SYLLABLES = frozenset({
+    'tsu', 'chi', 'shi', 'sha', 'shu', 'sho', 'cha', 'cho', 'chu',
+    'nya', 'nyu', 'nyo', 'mya', 'myu', 'myo', 'rya', 'ryu', 'ryo',
+    'hya', 'hyu', 'hyo', 'bya', 'byu', 'byo', 'pya', 'pyu', 'pyo',
+    'kya', 'kyu', 'kyo', 'gya', 'gyu', 'gyo', 'jya', 'jyu', 'jyo',
+})
+_JP_VOWELS = frozenset('aeiou')
+_JP_ONSETS = frozenset('kstpbmndghrzwfy')
+_JP_CODA_ONSETS = frozenset('kstpbmndhrzwfy')
+_JP_CODAS = frozenset('tnrs')
+_JP_DIGRAPHS = frozenset({'ja', 'ji', 'ju', 'jo', 'nn', 'aa', 'ii', 'uu', 'ee', 'oo', 'ou'})
+
+
+def is_jp_phonotactic(word: str) -> bool:
+    """Lineer O(N) Japonca fonotaktik kontrolu (eski regex ReDoS korumali)."""
+    if not word:
+        return False
+    w = word.lower()
+    n = len(w)
+    if n > 200 or not w.isascii():
+        return False
+    dp = [False] * (n + 1)
+    dp[0] = True
+    for i in range(n):
+        if not dp[i]:
+            continue
+        c0 = w[i]
+        # 1-char: vowel or 'n' not followed by vowel
+        if c0 in _JP_VOWELS:
+            dp[i + 1] = True
+        elif c0 == 'n' and (i + 1 == n or w[i + 1] not in _JP_VOWELS):
+            dp[i + 1] = True
+        # 2-char: digraphs or onset+vowel
+        if i + 2 <= n:
+            c1 = w[i + 1]
+            if (c0 in _JP_ONSETS and c1 in _JP_VOWELS) or w[i:i + 2] in _JP_DIGRAPHS:
+                dp[i + 2] = True
+        # 3-char: 3-letter syllable or onset+vowel+coda
+        if i + 3 <= n:
+            if w[i:i + 3] in _JP_3_SYLLABLES or (
+                c0 in _JP_CODA_ONSETS and w[i + 1] in _JP_VOWELS and w[i + 2] in _JP_CODAS
+            ):
+                dp[i + 3] = True
+    return dp[n]
+
+
 _JP_PHONOTACTIC = re.compile(
     r'^(?:'
     r'tsu|chi|shi|sha|shu|sho|cha|cho|chu|'

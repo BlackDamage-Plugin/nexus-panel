@@ -112,7 +112,7 @@ def score_word(word: str) -> Tuple[float, str]:
         return 0.05, 'ext_english_only'
 
     # ── ADIM 5: Fonetik analiz ─────────────────────────────────────────────────
-    if _JP_PHONOTACTIC.match(w):
+    if _ft.is_jp_phonotactic(w):
         if _ENG_CONSONANT_CLUSTER.search(w):
             return 0.35, 'phonotactic_with_cluster'
         return 0.80, 'phonotactic_jp'
