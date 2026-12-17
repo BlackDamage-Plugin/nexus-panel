@@ -2163,6 +2163,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         for i in range(result_count):
                             res = results[i]
                             original_idx = indices_to_translate[i]
+                            item = chunk[original_idx]
                             original_text_ai = texts_to_translate[i]
 
                             if chunk[original_idx].get('_safe_direct'):
