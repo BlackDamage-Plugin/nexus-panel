@@ -47,6 +47,8 @@ class JpPhonotacticRedosTests(unittest.TestCase):
                 )
 
     def test_adversarial_redos_inputs_finish_immediately(self):
+        # Warm up lazy frequency-DB loading before timing the O(N) matcher.
+        score_word("hello")
         adversarial = [
             "a" * 40 + "x",
             "nananana" * 8 + "x",
