@@ -167,6 +167,49 @@ _ROMAJI_LOWER = {s.lower() for s in _ROMAJI_SYLLABLES}
 # 2. JAPONCA FONOTAKTİK REGEX
 #    Japonca romaji: V, CV, CCV (shi, chi, tsu), N sonu, geminatlar
 # ─────────────────────────────────────────────────────────────────────────────
+_JP3 = frozenset({
+    'tsu', 'chi', 'shi', 'sha', 'shu', 'sho', 'cha', 'cho', 'chu',
+    'nya', 'nyu', 'nyo', 'mya', 'myu', 'myo', 'rya', 'ryu', 'ryo',
+    'hya', 'hyu', 'hyo', 'bya', 'byu', 'byo', 'pya', 'pyu', 'pyo',
+    'kya', 'kyu', 'kyo', 'gya', 'gyu', 'gyo', 'jya', 'jyu', 'jyo',
+})
+_JPV = frozenset('aeiou')
+_JPO = frozenset('kstpbmndghrzwfy')
+_JPCO = frozenset('kstpbmndhrzwfy')
+_JPC = frozenset('tnrs')
+_JPGEM = frozenset('kstpbmnh')
+_JP2 = frozenset({'ja', 'ji', 'ju', 'jo', 'nn', 'aa', 'ii', 'uu', 'ee', 'oo', 'ou'})
+
+
+def _is_jp_phonotactic_linear(word: str) -> bool:
+    if not word:
+        return False
+    w = word.lower()
+    n = len(w)
+    if n > 200 or not w.isascii():
+        return False
+    dp = [False] * (n + 1)
+    dp[0] = True
+    for i in range(n):
+        if not dp[i]:
+            continue
+        c0 = w[i]
+        if c0 in _JPV or (c0 == 'n' and (i + 1 == n or w[i + 1] not in _JPV)):
+            dp[i + 1] = True
+        if i + 2 <= n:
+            c1 = w[i + 1]
+            if ((c0 in _JPO and c1 in _JPV)
+                    or (c0 in _JPGEM and c1 in _JPGEM)
+                    or w[i:i + 2] in _JP2):
+                dp[i + 2] = True
+        if i + 3 <= n:
+            if w[i:i + 3] in _JP3 or (
+                c0 in _JPCO and w[i + 1] in _JPV and w[i + 2] in _JPC
+            ):
+                dp[i + 3] = True
+    return dp[n]
+
+
 _JP_PHONOTACTIC = re.compile(
     r'^(?:'
     # Özel heceler
@@ -284,7 +327,7 @@ def score_syllable(syl: str) -> Tuple[float, str]:
         return 1.0, 'known_romaji'
 
     # Fonotaktik uyum
-    if _JP_PHONOTACTIC.match(s):
+    if _is_jp_phonotactic_linear(s):
         return 0.85, 'phonotactic_match'
 
     # Tamamen Latin ama kısa (1-3 harf) → muhtemelen romaji
