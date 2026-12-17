@@ -474,11 +474,18 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         )
                         for pos, i in enumerate(_dlg_indices)
                     ]
+                    _romaji_block_active = bool(
+                        prefs.get('romaji_block', True)
+                        and prefs.get('skip_romaji_mode', True)
+                        and not prefs.get('ignore_song_style_for_romaji', False)
+                    )
                     _san_res = _sanitize_ass_events(
                         _san_inputs,
                         enabled=True,
                         drop_overlapping_vectors=True,
                         drop_standalone_vectors=True,
+                        drop_romaji_styles=_romaji_block_active,
+                        preserve_romaji_karaoke=(not _romaji_block_active),
                     )
                     _new_events = [
                         ev for ev in _all_sub_events
@@ -523,6 +530,7 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             f"{_total_vec_dropped} vektör silindi){Style.RESET_ALL}"
                         )
                     if _flight is not None:
+                        _flight_seen_stages.add('sanitizer_v2')
                         _flight.record_stage('sanitizer_v2', 'ok', f"{_before_cnt} -> {len(_new_events)} temiz satır", metrics={
                             'before_events': _before_cnt,
                             'after_events': len(_new_events),

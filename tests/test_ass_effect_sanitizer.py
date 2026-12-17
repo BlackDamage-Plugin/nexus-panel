@@ -520,5 +520,30 @@ for _idx, (_combo, _expected) in enumerate(_RISK_MATRIX):
     setattr(V2EscapeClosureTests, "test_risk_matrix_%02d" % _idx, _risk_matrix_case(_combo, _expected))
 
 
+class RomajiKaraokePolicyTests(unittest.TestCase):
+    def test_drop_romaji_styles_removes_animated_romaji_without_touching_eng_or_dialogue(self):
+        from processor.ass_effect_sanitizer import DROPPED_ROMAJI_KARAOKE
+        rows = [
+            event(1, r"{\an5\move(127,40,132,41)\blur1}Kimi", 0, 500, 0, "op-romaji"),
+            event(2, r"{\pos(65,13)\clip(m 0 0 l 10 10)}no", 0, 500, 1, "ed-romaji"),
+            event(3, r"{\fad(100,100)}Fly high", 0, 500, 0, "op-eng"),
+            event(4, "Hello there.", 0, 500, 0, "Default"),
+        ]
+        res = sanitize_ass_events(rows, drop_romaji_styles=True)
+        by_idx = {r.source_indices[0]: r for r in res.events}
+        self.assertEqual(by_idx[1].action, DROPPED_ROMAJI_KARAOKE)
+        self.assertEqual(by_idx[2].action, DROPPED_ROMAJI_KARAOKE)
+        self.assertEqual(by_idx[3].action, KEEP_ORIGINAL)
+        self.assertEqual(by_idx[4].action, KEEP_ORIGINAL)
+
+    def test_preserve_romaji_karaoke_keeps_original_animation_intact(self):
+        raw_anim = r"{\an5\move(127,40,132,41)\blur1\t(\frz2)}Kimi"
+        rows = [event(1, raw_anim, 0, 500, 0, "op-romaji")]
+        res = sanitize_ass_events(rows, preserve_romaji_karaoke=True)
+        self.assertEqual(len(res.events), 1)
+        self.assertEqual(res.events[0].action, KEEP_ORIGINAL)
+        self.assertEqual(res.events[0].text, raw_anim)
+
+
 if __name__ == "__main__":
     unittest.main()

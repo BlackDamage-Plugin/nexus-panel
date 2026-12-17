@@ -41,6 +41,7 @@ VECTOR_DRAWING = "VECTOR_DRAWING"
 KEEP_ORIGINAL = "KEEP_ORIGINAL"
 DROPPED_OVERLAP_VECTOR = "DROPPED_OVERLAP_VECTOR"
 DROPPED_STANDALONE_VECTOR = "DROPPED_STANDALONE_VECTOR"
+DROPPED_ROMAJI_KARAOKE = "DROPPED_ROMAJI_KARAOKE"
 PER_CHAR_REASSEMBLED = "PER_CHAR_REASSEMBLED"
 
 _BLOCK_RE = re.compile(r"\{[^}]*\}")
@@ -51,6 +52,10 @@ _POS_RE = re.compile(r"\\pos\(\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\
 _AN_RE = re.compile(r"\\an([1-9])(?!\d)", re.IGNORECASE)
 _FAD_RE = re.compile(r"\\fad\(\s*(\d+)\s*,\s*(\d+)\s*\)", re.IGNORECASE)
 _STYLE_EFFECT_HINT_RE = re.compile(r"(?<![A-Za-z])(?:shadow|under|glow|fx|effect|outline|stroke|sign|title|logo|op|ed|insert|song|lyrics?|romaji|karaoke)(?![A-Za-z])", re.I)
+_ROMAJI_KARAOKE_STYLE_RE = re.compile(
+    r"(?:^|[-_\s])(?:romaji|roma|karaoke|kara|kashi|kanji|jp|jpn|lyrics?[-_]?jp)(?:$|[-_\s\d])",
+    re.IGNORECASE,
+)
 _BACKGROUND_STYLE_RE = re.compile(r"(?:background|\bbg\b|box|bubble|balloon|dialogue.?box)", re.I)
 
 
@@ -341,11 +346,16 @@ def _interval_overlaps(index, start_ms: int, end_ms: int):
 def sanitize_ass_events(
     events: list[AssEventInput], *, enabled: bool = True,
     drop_overlapping_vectors: bool = True, drop_standalone_vectors: bool = False,
+    drop_romaji_styles: bool = False, preserve_romaji_karaoke: bool = False,
 ) -> SanitizeResult:
     """Return a decision for every row; original inputs are never mutated.
 
     ``drop_standalone_vectors`` is opt-in. By default unpaired drawings are kept
     and counted in ``standalone_vectors_kept`` for client-side review.
+    ``drop_romaji_styles`` drops romaji/JP karaoke styles cleanly instead of
+    stripping their effects into scattered unstyled fragments.
+    ``preserve_romaji_karaoke`` keeps romaji/karaoke animations untouched when
+    romaji blocking is disabled.
     """
     if not enabled:
         disabled_vectors = {i for i, e in enumerate(events) if classify_effect_risk(e)[0] == VECTOR_DRAWING}
@@ -360,15 +370,21 @@ def sanitize_ass_events(
             0, 0, 0, len(events), standalone_count,
         )
 
+    romaji_indexes = (
+        {i for i, e in enumerate(events) if _ROMAJI_KARAOKE_STYLE_RE.search(str(e.style or ""))}
+        if (drop_romaji_styles or preserve_romaji_karaoke)
+        else set()
+    )
     risks = [classify_effect_risk(event) for event in events]
-    vector_indexes = {i for i, (action, _) in enumerate(risks) if action == VECTOR_DRAWING}
-    char_groups = _per_char_groups(events, vector_indexes)
+    vector_indexes = {i for i, (action, _) in enumerate(risks) if action == VECTOR_DRAWING} - romaji_indexes
+    excluded_from_collapse = vector_indexes | romaji_indexes
+    char_groups = _per_char_groups(events, excluded_from_collapse)
     char_members = {i for group in char_groups for i in group}
 
-    normal_groups = [g for g in _same_text_components(events, set(range(len(events))) - vector_indexes - char_members)
+    normal_groups = [g for g in _same_text_components(events, set(range(len(events))) - excluded_from_collapse - char_members)
                      if _group_is_collapsible(g, events, risks)]
     grouped_members = {i for group in normal_groups for i in group}
-    collapse_indexes = {i for i, (action, _) in enumerate(risks) if action == COLLAPSE_TO_CLEAN} | grouped_members
+    collapse_indexes = ({i for i, (action, _) in enumerate(risks) if action == COLLAPSE_TO_CLEAN} | grouped_members) - romaji_indexes
 
     output: list[SanitizedEvent] = []
     for group in char_groups:
@@ -441,7 +457,16 @@ def sanitize_ass_events(
     for i, event in enumerate(events):
         if i in collapse_indexes:
             continue
-        if i in vectors_to_drop:
+        if i in romaji_indexes:
+            if drop_romaji_styles:
+                output.append(SanitizedEvent([event.index], event.start_ms, event.end_ms, event.style,
+                                             event.text, DROPPED_ROMAJI_KARAOKE,
+                                             "romaji/karaoke style removed to prevent broken/scattered fragments"))
+            else:
+                output.append(SanitizedEvent([event.index], event.start_ms, event.end_ms, event.style,
+                                             event.text, KEEP_ORIGINAL,
+                                             "romaji/karaoke animation preserved"))
+        elif i in vectors_to_drop:
             action, reason = vectors_to_drop[i]
             output.append(SanitizedEvent([event.index], event.start_ms, event.end_ms, event.style,
                                          event.text, action, reason))
@@ -506,5 +531,5 @@ __all__ = [
     "SAFE_KEEP_WHITELIST_TAGS",
     "DIALOGUE_SAFE_INLINE_TAGS", "FRAGILE_EFFECT_TAGS", "SAFE_KEEP", "COLLAPSE_TO_CLEAN",
     "VECTOR_DRAWING", "KEEP_ORIGINAL", "DROPPED_OVERLAP_VECTOR",
-    "DROPPED_STANDALONE_VECTOR", "PER_CHAR_REASSEMBLED",
+    "DROPPED_STANDALONE_VECTOR", "DROPPED_ROMAJI_KARAOKE", "PER_CHAR_REASSEMBLED",
 ]
