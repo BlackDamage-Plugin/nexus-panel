@@ -89,6 +89,10 @@ ANIME_NAMES_TTL_DAYS = 7
 TVMAZE_CHAR_TTL_DAYS = 30   # per-show cache
 FRANCHISE_TTL_DAYS   = 30   # potterdb/swapi nadiren degisir
 DOWNLOAD_TIMEOUT     = 90
+# Basarisiz indirme backoff: ag hatasi / 403 / parse hatasindan sonra
+# ayni anahtar icin bu sure boyunca tekrar denenmez (bolüm bolüm tekrar
+# indirmeyi engeller). Basarili indirmeler TTL ile zaten korunur.
+DOWNLOAD_FAILURE_BACKOFF_HOURS = 6
 
 # AniDB — resmi HTTPS endpoint (HTTP artik 403 veriyor)
 # AniDB throttle kurali: max 1 istek/24 saat, User-Agent zorunlu
@@ -149,6 +153,19 @@ def _save_meta(meta: dict):
 
 
 def _needs_update(key: str, ttl_hours: float) -> bool:
+    # 1) Basarisiz indirme backoff — dosya yokken bile (AniDB 403, ag hatasi,
+    #    JSON parse hatasi) pencere dolana kadar tekrar deneme.
+    meta = _load_meta()
+    entry = meta.get(key) or {}
+    last_attempt = entry.get('last_attempt_at')
+    if last_attempt and entry.get('last_ok') is False:
+        try:
+            attempted = datetime.datetime.fromisoformat(last_attempt)
+            waited_hours = (datetime.datetime.now() - attempted).total_seconds() / 3600
+            if 0 <= waited_hours < DOWNLOAD_FAILURE_BACKOFF_HOURS:
+                return False
+        except Exception:
+            pass
     path_map = {
         'anidb':          ANIDB_JSON_PATH,
         'manami':         MANAMI_JSON_PATH,
@@ -165,8 +182,7 @@ def _needs_update(key: str, ttl_hours: float) -> bool:
     path = path_map.get(key, '')
     if not path or not os.path.exists(path):
         return True
-    meta = _load_meta()
-    last = meta.get(key, {}).get('updated_at')
+    last = entry.get('updated_at')
     if not last:
         return True
     try:
@@ -179,10 +195,26 @@ def _needs_update(key: str, ttl_hours: float) -> bool:
 
 def _mark_updated(key: str, version: str = ''):
     meta = _load_meta()
-    meta[key] = {
+    prev = meta.get(key) or {}
+    entry = {
         'updated_at': datetime.datetime.now().isoformat(),
         'version': version,
+        'last_ok': True,
     }
+    # Basari sonrasi backoff alanlarini temizle; son deneme zamanini koru.
+    if prev.get('last_attempt_at'):
+        entry['last_attempt_at'] = prev['last_attempt_at']
+    meta[key] = entry
+    _save_meta(meta)
+
+
+def _mark_attempt(key: str, ok: bool):
+    """İndirme denemesini meta'ya yaz (oturumlar arası backoff kaynağı)."""
+    meta = _load_meta()
+    entry = meta.get(key) or {}
+    entry['last_attempt_at'] = datetime.datetime.now().isoformat()
+    entry['last_ok'] = bool(ok)
+    meta[key] = entry
     _save_meta(meta)
 
 

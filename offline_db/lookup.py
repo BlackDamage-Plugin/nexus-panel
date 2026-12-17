@@ -12,8 +12,47 @@ from offline_db.constants import *
 #  - offline_db/imdb_db.py diye bir modül YOK — imdb_db fonksiyonları media_db.py'de
 # Sonuç: import offline_db → ImportError → her yerde (_OFFLINE_DB_OK/_OFFLINE_DB_AVAILABLE
 # False) çevrimdışı veritabanı sessizce devre dışıydı.
-from offline_db.constants import _DIR, _normalize, _load_meta, _needs_update
+from offline_db.constants import (_DIR, _normalize, _load_meta, _needs_update,
+                                 _mark_attempt)
 from offline_db.anime_db import _download_anidb, _download_manami, _load_anidb, _load_manami, _invalidate_cache
+
+# ── Oturum içi indirme sentinel'i ─────────────────────────────────────────────
+# Aynı çalıştırmada (ör. 12 bölümlük bir oturum) bir anahtar bir kez
+# denendiyse — başarıyla ya da hatayla — sonraki bölümlerde tekrar
+# denenmez. Başarısız denemeler meta'daki backoff ile oturumlar
+# arası da korunur.
+_session_lock = threading.Lock()
+_session_attempted: set = set()
+
+
+def _reset_session_state():
+    """Oturum içi deneme kayıtlarını sıfırla (testler / --force akışı)."""
+    with _session_lock:
+        _session_attempted.clear()
+
+
+def _attempt_database(key: str, path: str, fn, args, verbose: bool = True) -> bool:
+    """İndiriciyi çalıştır, sonucu ve dosya varlığını meta'ya işle.
+
+    - İstisna yutulmaz (yalnızca günlüğe düşer); backoff yine de yazılır.
+    - fn True döndüğü hâlde dosya yazılmadıysa (ör. AniDB 403, veri yok)
+      deneme başarısız sayılır → backoff penceresi başlar.
+    """
+    result = False
+    try:
+        result = fn(*args, verbose=verbose)
+    except Exception as e:
+        print(f"[OfflineDB] {key} indirme hatası ({type(e).__name__}); backoff uygulanıyor")
+        result = False
+    try:
+        _mark_attempt(key, bool(result) and os.path.exists(path))
+    except Exception:
+        pass
+    try:
+        _invalidate_cache()
+    except Exception:
+        pass
+    return bool(result)
 from offline_db.media_db import (
     _load_tmdb_movies, _load_tmdb_tv, _download_tmdb,
     _download_imdb_basics, _download_imdb_akas,
@@ -55,6 +94,16 @@ def update_databases(force: bool = False, verbose: bool = True, include_movies: 
     _ran_word_freqs = False
     any_needed = False
     for key, ttl, path, label, fn, args in checks:
+        if force:
+            # Açık zorlama oturum kilidini geçer; backoff'u _needs_update
+            # kısa devre (force or ...) ile zaten es geçer.
+            with _session_lock:
+                _session_attempted.discard(key)
+        with _session_lock:
+            _already_attempted = key in _session_attempted
+        if _already_attempted:
+            # Bu çalıştırmada zaten denendi (indirildi ya da ağ hatası alındı)
+            continue
         needed = force or _needs_update(key, ttl)
         if not needed:
             continue
@@ -64,17 +113,23 @@ def update_databases(force: bool = False, verbose: bool = True, include_movies: 
                 continue
             _ran_word_freqs = True
         any_needed = True
+        with _session_lock:
+            _session_attempted.add(key)
+            if fn is _download_word_freqs:
+                # Tek çağrı iki frekans dosyasını da indirir.
+                _session_attempted.add('word_freq_en')
+                _session_attempted.add('word_freq_tr')
         first_run = not os.path.exists(path)
         if first_run:
             if verbose:
                 print(f"[OfflineDB] İlk kurulum: {label} indiriliyor (bekleyin)...")
-            fn(*args, verbose=verbose)
-            _invalidate_cache()
+            _attempt_database(key, path, fn, args, verbose)
         else:
             if verbose:
                 print(f"[OfflineDB] {label} güncelleniyor (arka planda)...")
             threading.Thread(
-                target=lambda f=fn, a=args: [f(*a, verbose=True), _invalidate_cache()],
+                target=_attempt_database,
+                args=(key, path, fn, args, True),
                 daemon=True,
             ).start()
 

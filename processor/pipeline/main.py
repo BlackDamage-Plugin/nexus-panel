@@ -540,10 +540,14 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                         })
                     _rpt_san = get_report()
                     if _rpt_san and hasattr(_rpt_san, 'set_sanitizer_stats'):
+                        # Anahtar adları rapor şemasıyla (merged_groups /
+                        # removed_layers / removed_vectors) birebir aynı
+                        # olmalı — eski adlar **stats'e düşüp raporda sıfır
+                        # kalıyor, flight_log'a yazılıyordu (tutarsızlık).
                         _rpt_san.set_sanitizer_stats(
-                            collapsed_groups=_san_res.collapsed_groups,
-                            dropped_layers=_san_res.dropped_layers,
-                            dropped_vectors=_total_vec_dropped,
+                            merged_groups=_san_res.collapsed_groups,
+                            removed_layers=_san_res.dropped_layers,
+                            removed_vectors=_total_vec_dropped,
                         )
             except Exception as _san_err:
                 print(f"{Fore.YELLOW}   [Sanitizer-V2] Atlandı ({type(_san_err).__name__}){Style.RESET_ALL}")
@@ -647,6 +651,16 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                             print(f"[Sanitizer-V2] Okunabilirlik çerçevesi uygulandı: "
                                   f"{_applied_names} (Outline={_outline_log}, "
                                   f"Shadow={_outline_values['shadow']})")
+                            # report.json: outline_styles alanı flight_log'daki
+                            # outline_fix metrikleriyle tutarlı yazılsın.
+                            if _outline_applied:
+                                try:
+                                    _rpt_outline = get_report()
+                                    if _rpt_outline and hasattr(_rpt_outline, 'set_sanitizer_stats'):
+                                        _rpt_outline.set_sanitizer_stats(
+                                            outline_styles=_outline_applied_names)
+                                except Exception:
+                                    pass
                 except Exception as _outline_error:
                     _flight.record_warning('outline_fix', f'{type(_outline_error).__name__}: {_outline_error}') if _flight else None
                     print(f"[Sanitizer-V2] Outline aktarımı atlandı ({type(_outline_error).__name__}).")
@@ -3711,11 +3725,26 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
         _qa_started = __import__('time').perf_counter()
         _qa_line_rescued = 0
         _qa_line_rejected = 0
+        _qa_rpt = None
+        _qa_subs_all = None
+        _qa_excluded = 0
         # ── [QA Rescue Pass] Post-çeviri kurtarma + HTML rapor ───────────────
         if prefs.get('qa_rescue_pass', True):
             try:
                 from ass_qa_checker import run_qa_rescue_pass
-                _qa_subs = _ass_reader._subs if hasattr(_ass_reader, '_subs') else None
+                from processor.qa_rescue import filter_rescue_subs
+                _qa_subs_all = _ass_reader._subs if hasattr(_ass_reader, '_subs') else None
+                _qa_subs = None
+                if _qa_subs_all is not None:
+                    # Yayın öncesi Safety kapısıyla uyumsuz (etiketli /
+                    # kod-korumalı) ya da çevrilmeye değmeyen (kısa özel
+                    # isim / ünlem / ses efekti) satırlar modele hiç
+                    # gönderilmez → boş AI çağrısı ve [Safety] reddi olmaz.
+                    _qa_subs, _qa_excluded = filter_rescue_subs(
+                        list(_qa_subs_all), _original_cues, prefs)
+                    if _qa_excluded:
+                        print(f"{Fore.YELLOW}   [QA-Rescue] {_qa_excluded} satır önceden elendi "
+                              f"(Safety uyumu / çeviri gerekmez); AI çağrısı yapılmadı.{Style.RESET_ALL}")
                 if _qa_subs is not None:
                     _qa_rpt  = get_report()
                     _qa_anime = prefs.get('media_title', '') or prefs.get('series_title', '')
@@ -3786,6 +3815,21 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
                 print(f"{Fore.YELLOW}   [QA-Rescue] Atlandı ({type(_qa_err).__name__}); ayrıntılar gizli{Style.RESET_ALL}")
         if not isinstance(_qa_res, dict):
             _qa_res = {}
+        # Filtreleme rapor sayaçlarını bozmasın: QA yalnızca uygun adayları
+        # gördüğü için total_tr/ok, dosyadaki tüm Dialogue sayısıyla hizalanır.
+        if _qa_excluded and _qa_rpt is not None and _qa_subs_all is not None:
+            try:
+                _qa_full_total = sum(
+                    1 for _qe in _qa_subs_all
+                    if getattr(_qe, 'type', '') != 'Comment')
+                _qa_stats_now = dict(getattr(_qa_rpt, 'qa_stats', None) or {})
+                if _qa_stats_now and int(_qa_stats_now.get('total_tr') or 0) != _qa_full_total:
+                    _qa_stats_now['total_tr'] = _qa_full_total
+                    _qa_stats_now['ok'] = max(
+                        0, _qa_full_total - int(_qa_stats_now.get('untranslated') or 0))
+                    _qa_rpt.set_qa_stats(_qa_stats_now)
+            except Exception:
+                pass
         _qa_rejected = 0
         for _qa_index, _ev in enumerate(_ass_reader._subs):
             _was_text, _was_type = _before_qa[id(_ev)]
@@ -3831,12 +3875,14 @@ def process_and_replace_subtitle(filepath, prefs, translator=None, output_path=N
             print(f'{Fore.YELLOW}   [Safety] {_qa_rejected} QA edit(s) rejected; prior safe cue retained.{Style.RESET_ALL}')
         _flight_stage(
             'qa_rescue', 'ok' if prefs.get('qa_rescue_pass', True) else 'skipped',
-            f"QA-Rescue {_qa_line_rescued} satırı kurtardı; {_qa_line_rejected} satırı reddetti.",
+            f"QA-Rescue {_qa_line_rescued} satırı kurtardı; {_qa_line_rejected} satırı reddetti; "
+            f"{_qa_excluded} satır önceden elendi.",
             metrics={
                 'rescued_lines': _qa_line_rescued,
                 'reported_rescued': _qa_res.get('rescued', 0),
                 'remaining_lines': _qa_res.get('remaining', 0),
                 'rejected_lines': _qa_line_rejected,
+                'prefilter_excluded': _qa_excluded,
             },
             duration_ms=(__import__('time').perf_counter() - _qa_started) * 1000.0,
         )
