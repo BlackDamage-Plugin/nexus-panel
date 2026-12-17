@@ -16,6 +16,51 @@ TEMEL PRENSIP:
 import re
 from typing import NamedTuple, Dict, Optional
 
+
+_DRAWING_COMMANDS = frozenset("mlbscnp")
+
+
+def _looks_like_drawing_command_text(text: str) -> bool:
+    """Recognize the permissive ASS drawing-text shape in one linear pass.
+
+    The former nested-quantifier regex could repartition runs of whitespace
+    between commands exponentially.  Here each command and its coordinate-like
+    payload are consumed once; malformed/nested markup is rejected safely.
+    """
+    if not text:
+        return False
+    length = len(text)
+    index = 0
+    while index < length and text[index].isspace():
+        index += 1
+
+    command_count = 0
+    while index < length:
+        if text[index].lower() not in _DRAWING_COMMANDS:
+            return False
+        index += 1
+
+        separator_start = index
+        while index < length and text[index].isspace():
+            index += 1
+        if index == separator_start:
+            return False
+
+        if index < length and text[index] == "-":
+            index += 1
+        if index >= length or not text[index].isdecimal():
+            return False
+
+        while index < length:
+            char = text[index]
+            if char.isspace() or char.isdecimal() or char in ".,-":
+                index += 1
+            else:
+                break
+        command_count += 1
+
+    return command_count > 0
+
 # ── Adaptif Pattern Ogrenici ────────────────────────────────────────────────
 try:
     from ass_skip_learner import (
@@ -74,7 +119,7 @@ except ImportError:
             tag_map[k] = blk
             counter[0] += 1
             return k
-        clean = re.sub(r'\{[^}]*\}', _rep, text)
+        clean = re.sub(r'\{[^{}]*\}', _rep, text)
         return clean, tag_map
     def _ass_restore(text, tag_map):
         for k, v in tag_map.items():
@@ -173,7 +218,7 @@ def classify_line(
         return ClassificationResult('skip', 'symbol_only', clean_text, tag_map, 1.0)
 
     # A6: Saf drawing path verisi (\p olmasa bile text alaninda gelebilir)
-    if re.match(r'^\s*(?:[mlbscnpMBSCNP]\s+-?\d[\s\d.\-,]*)+\s*$', pure_stripped):
+    if _looks_like_drawing_command_text(pure_stripped):
         return ClassificationResult('skip', 'drawing_cmd_text', clean_text, tag_map, 1.0)
 
     # A7: Saf CJK (Japonca / Cinese dominant) — cevirmen icin anlamli degil
@@ -269,7 +314,7 @@ def classify_line(
     # Örnek: {\blur2\pos(960,50)\frz342\fscx150\fscy80\3c&H0&\bord3\fn Arial}AB
     # tag_len≈70, text_len≈2 → ratio=35 → junk
     if pure_stripped:
-        _tag_content = re.findall(r'\{[^}]*\}', raw_text)
+        _tag_content = re.findall(r'\{[^{}]*\}', raw_text)
         _tag_len = sum(len(t) for t in _tag_content)
         _txt_len = len(pure_stripped)
         if _txt_len > 0 and _tag_len / _txt_len >= 8 and _txt_len <= 15:

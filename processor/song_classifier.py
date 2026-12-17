@@ -137,16 +137,48 @@ _JP_CHAR_RE = re.compile(
     r"[\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]"
 )
 
-# Romaji hece yapısı: her hece sesli (a/i/u/e/o) ile biter ya da tek başına 'n' dir.
-_ROM_SYL_RE = re.compile(
-    r"^("
-    r"[aiueo]"                                              # V
-    r"|n"                                                   # n (tek başına)
-    r"|[n]?(?:sh|ch|ts|ky|ny|my|hy|ry|gy|by|py|j|"
-    r"[bcdfghjklmpqrstvwxyz])[aiueo]y?"                     # (n?) C V (+y)
-    r")+$",
-    re.IGNORECASE,
+# Romaji hece yapısı. A bounded token trie/DP avoids the ambiguous repeated
+# alternatives in the former ``(...|n|...)+`` regex (e.g. ``nka`` can be split
+# in multiple valid ways before a failing suffix).
+_ROMAJI_ONSETS = (
+    "sh", "ch", "ts", "ky", "ny", "my", "hy", "ry", "gy", "by", "py", "j",
+) + tuple("bcdfghjklmpqrstvwxyz")
+_ROMAJI_SYLLABLES = frozenset(
+    set("aiueo")
+    | {"n"}
+    | {
+        prefix + onset + vowel + suffix
+        for prefix in ("", "n")
+        for onset in _ROMAJI_ONSETS
+        for vowel in "aiueo"
+        for suffix in ("", "y")
+    }
 )
+_ROMAJI_SYLLABLES_BY_LENGTH = {
+    length: frozenset(syllable for syllable in _ROMAJI_SYLLABLES if len(syllable) == length)
+    for length in range(1, 6)
+}
+
+
+def _is_romaji_syllable_sequence(word: str) -> bool:
+    """Return whether ASCII ``word`` is a concatenation of Romaji syllables.
+
+    Each position is visited once and checks at most five bounded token lengths,
+    so even adversarial 500+ character runs have linear, bounded work.
+    """
+    normalized = (word or "").lower()
+    if not normalized or not normalized.isascii():
+        return False
+    reachable = bytearray(len(normalized) + 1)
+    reachable[0] = 1
+    for start in range(len(normalized)):
+        if not reachable[start]:
+            continue
+        for length, syllables in _ROMAJI_SYLLABLES_BY_LENGTH.items():
+            end = start + length
+            if end <= len(normalized) and normalized[start:end] in syllables:
+                reachable[end] = 1
+    return bool(reachable[-1])
 
 # Romaji yerine İngilizce olduğunu işaretleyen içerik kelimeleri
 _ENGLISH_WORDS = {
@@ -214,7 +246,7 @@ def _is_pure_romaji(text: str) -> bool:
     for w in words:
         if w.lower() in _ENGLISH_WORDS:
             return False
-        if not _ROM_SYL_RE.match(w):
+        if not _is_romaji_syllable_sequence(w):
             return False
     return True
 

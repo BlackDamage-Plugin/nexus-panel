@@ -895,10 +895,14 @@ _LITERAL_ESCAPE_RE = re.compile(r"\\u[0-9A-Fa-f]{4}|\\[A-Za-z]+|\\[^\\]|\\$")
 # ASS colour token: `&HBBGGRR&` (also the alpha form `&H80&`).
 _COLOUR_RE = re.compile(r"^&[hH][0-9A-Fa-f]{1,8}&?$")
 _ALPHA_RE = re.compile(r"^&[hH][0-9A-Fa-f]{1,2}&?$")
+# Require a separator between coordinates. The previous ``\\s*`` forms let
+# adjacent ``\\d+`` tokens be repartitioned in exponentially many ways.
+_NUMBER_TOKEN = r"[+-]?\d+(?:\.\d+)?"
 _DRAW_COMMAND_RE = re.compile(
-    r"(?:[mnlbsp](?:\s*[+-]?\d+(?:\.\d+)?\s*[+-]?\d+(?:\.\d+)?)+)")
+    r"(?:[mnlbsp]\s*" + _NUMBER_TOKEN + r"\s+" + _NUMBER_TOKEN
+    + r"(?:\s+" + _NUMBER_TOKEN + r"\s+" + _NUMBER_TOKEN + r")*)")
 _NUMBER_PAIRS_RE = re.compile(
-    r"(?:[+-]?\d+(?:\.\d+)?\s*[+-]?\d+(?:\.\d+)?){2,}")
+    _NUMBER_TOKEN + r"(?:\s+" + _NUMBER_TOKEN + r"){3,}")
 
 
 def _balanced_paren(text: str, start: int) -> Optional[int]:
@@ -2432,7 +2436,7 @@ class AssProtectionEngine:
                     index = entity.end()
                     continue
             if char == "[" and ruby_mode:
-                ruby_match = re.match(r"\[([^\[\]\r\n]+)/[^\[\]\r\n]+\]", text[index:])
+                ruby_match = re.match(r"\[([^/\[\]\r\n]+)/[^/\[\]\r\n]+\]", text[index:])
                 if ruby_match is not None:
                     flush()
                     raw = ruby_match.group(0)
@@ -2642,7 +2646,7 @@ _INJECTED_MARKUP = re.compile(
     r"</?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*)?/?>|<!--|<!\[CDATA\[")
 _MARKUP_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _INJECTED_TIME = re.compile(r"(?<!\d)(?:\d{2}:)?\d{2}:\d{2}[.,]\d{2,3}(?!\d)")
-_RUBY_IN_TEXT = re.compile(r"\[[^\[\]\r\n]+/[^\[\]\r\n]+\]")
+_RUBY_IN_TEXT = re.compile(r"\[[^/\[\]\r\n]+/[^/\[\]\r\n]+\]")
 _BIDI_IN_TEXT = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 

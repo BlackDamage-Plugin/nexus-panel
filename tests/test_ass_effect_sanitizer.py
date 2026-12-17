@@ -17,6 +17,7 @@ AssEventInput = _SANITIZER.AssEventInput
 COLLAPSE_TO_CLEAN = _SANITIZER.COLLAPSE_TO_CLEAN
 DROPPED_OVERLAP_VECTOR = _SANITIZER.DROPPED_OVERLAP_VECTOR
 DROPPED_STANDALONE_VECTOR = _SANITIZER.DROPPED_STANDALONE_VECTOR
+DROPPED_ROMAJI_KARAOKE = _SANITIZER.DROPPED_ROMAJI_KARAOKE
 PER_CHAR_REASSEMBLED = _SANITIZER.PER_CHAR_REASSEMBLED
 SAFE_KEEP_WHITELIST_TAGS = _SANITIZER.SAFE_KEEP_WHITELIST_TAGS
 DIALOGUE_SAFE_INLINE_TAGS = _SANITIZER.DIALOGUE_SAFE_INLINE_TAGS
@@ -521,8 +522,37 @@ for _idx, (_combo, _expected) in enumerate(_RISK_MATRIX):
 
 
 class RomajiKaraokePolicyTests(unittest.TestCase):
+    def test_romaji_karaoke_style_matrix(self):
+        positive = (
+            "op-romaji", "ed-romaji", "OP_JP", "ED-K", "Karaoke", "Romaji",
+            "Kashi", "Lyric_JP", "edjp", "OPJP", "OP-R", "OP - Kanji",
+        )
+        negative = ("op-eng", "ed-eng", "Signs", "Default", "Signs - ED", "OP-E")
+        for style in positive:
+            with self.subTest(style=style):
+                self.assertIsNotNone(_SANITIZER._ROMAJI_KARAOKE_STYLE_RE.search(style))
+        for style in negative:
+            with self.subTest(style=style):
+                self.assertIsNone(_SANITIZER._ROMAJI_KARAOKE_STYLE_RE.search(style))
+
+    def test_drop_policy_drops_only_jp_romaji_styles_as_whole_events(self):
+        positive = ("op-romaji", "ed-romaji", "OP_JP", "ED-K", "Karaoke", "Romaji", "Kashi", "Lyric_JP")
+        negative = ("op-eng", "ed-eng", "Signs", "Default")
+        raw = r"{\an5\move(127,40,132,41)\blur1}Kimi"
+        rows = [
+            event(i, raw.replace("Kimi", f"Kimi{i}"), 0, 500, 0, style)
+            for i, style in enumerate(positive + negative, 1)
+        ]
+        results = {row.source_indices[0]: row for row in sanitize_ass_events(rows, drop_romaji_styles=True).events}
+        for index, style in enumerate(positive, 1):
+            with self.subTest(style=style):
+                self.assertEqual(results[index].action, DROPPED_ROMAJI_KARAOKE)
+                self.assertEqual(results[index].text, rows[index - 1].text)
+        for index, style in enumerate(negative, len(positive) + 1):
+            with self.subTest(style=style):
+                self.assertNotEqual(results[index].action, DROPPED_ROMAJI_KARAOKE)
+
     def test_drop_romaji_styles_removes_animated_romaji_without_touching_eng_or_dialogue(self):
-        from processor.ass_effect_sanitizer import DROPPED_ROMAJI_KARAOKE
         rows = [
             event(1, r"{\an5\move(127,40,132,41)\blur1}Kimi", 0, 500, 0, "op-romaji"),
             event(2, r"{\pos(65,13)\clip(m 0 0 l 10 10)}no", 0, 500, 1, "ed-romaji"),

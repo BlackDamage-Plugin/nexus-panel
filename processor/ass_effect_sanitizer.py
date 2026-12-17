@@ -44,7 +44,7 @@ DROPPED_STANDALONE_VECTOR = "DROPPED_STANDALONE_VECTOR"
 DROPPED_ROMAJI_KARAOKE = "DROPPED_ROMAJI_KARAOKE"
 PER_CHAR_REASSEMBLED = "PER_CHAR_REASSEMBLED"
 
-_BLOCK_RE = re.compile(r"\{[^}]*\}")
+_BLOCK_RE = re.compile(r"\{[^{}]*\}")
 _TAG_NAME_RE = re.compile(r"\\([1-4][A-Za-z]+|[A-Za-z]+)([0-9]*)")
 _VECTOR_TAG_RE = re.compile(r"\\p(?:[1-9]\d*|bo)(?![A-Za-z])", re.IGNORECASE)
 _CLIP_RE = re.compile(r"\\i?clip\s*\(([^)]*)\)", re.IGNORECASE)
@@ -53,7 +53,12 @@ _AN_RE = re.compile(r"\\an([1-9])(?!\d)", re.IGNORECASE)
 _FAD_RE = re.compile(r"\\fad\(\s*(\d+)\s*,\s*(\d+)\s*\)", re.IGNORECASE)
 _STYLE_EFFECT_HINT_RE = re.compile(r"(?<![A-Za-z])(?:shadow|under|glow|fx|effect|outline|stroke|sign|title|logo|op|ed|insert|song|lyrics?|romaji|karaoke)(?![A-Za-z])", re.I)
 _ROMAJI_KARAOKE_STYLE_RE = re.compile(
-    r"(?:^|[-_\s])(?:romaji|roma|karaoke|kara|kashi|kanji|jp|jpn|lyrics?[-_]?jp)(?:$|[-_\s\d])",
+    # Explicit Japanese/romaji/karaoke marker tokens.
+    r"(?:^|[-–—_\s])(?:romaji|roma|rom|karaoke|kara|kashi|kanji|japanese|jpn?|"
+    r"lyrics?[-–—_\s]?jp)(?:$|[-–—_\s\d])"
+    # Compact fansub spellings: OPJP / edjp / OP-R / ED-K / OP1Romaji.
+    r"|(?:^|[-–—_\s])(?:op|opening|opn|ed|ending|end|insert|ins)"
+    r"\d*[-–—_\s]*(?:jp|jpn|rom|romaji|r|k)(?:$|[-–—_\s\d])",
     re.IGNORECASE,
 )
 _BACKGROUND_STYLE_RE = re.compile(r"(?:background|\bbg\b|box|bubble|balloon|dialogue.?box)", re.I)

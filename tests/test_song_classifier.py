@@ -18,6 +18,7 @@ Gerçek korpus kalıpları (docs/REAL_CORPUS_SONG_KARAOKE_CATALOG.md) temel alı
 
 from __future__ import annotations
 
+import time
 import unittest
 
 try:
@@ -29,6 +30,7 @@ try:
         is_translatable_song_line,
         normalize_visible_text,
         partition_dialogue_and_songs,
+        _is_romaji_syllable_sequence,
     )
 except ImportError:
     # Fallback: song_classifier.py is strictly stdlib-only, so it can be loaded
@@ -54,6 +56,7 @@ except ImportError:
     is_translatable_song_line = _mod.is_translatable_song_line
     normalize_visible_text = _mod.normalize_visible_text
     partition_dialogue_and_songs = _mod.partition_dialogue_and_songs
+    _is_romaji_syllable_sequence = _mod._is_romaji_syllable_sequence
 
 
 def cue(index, style, text, start_ms=0, end_ms=1000, effect="", actor=""):
@@ -578,6 +581,16 @@ class DisjointPartitionTests(unittest.TestCase):
                | set(res.skipped_jp_song_indices)
                | set(res.skipped_disabled_song_indices))
         self.assertEqual(got, all_idx)
+
+
+class RomajiMatcherSafetyTests(unittest.TestCase):
+    def test_long_ambiguous_romaji_prefix_fails_linearly(self):
+        # The former repeated alternation had exponentially many splits for
+        # ``nka`` prefixes followed by a failing suffix.
+        word = "nka" * 200 + "x"
+        started = time.perf_counter()
+        self.assertFalse(_is_romaji_syllable_sequence(word))
+        self.assertLess(time.perf_counter() - started, 0.05)
 
 
 class ResultStructureTests(unittest.TestCase):
