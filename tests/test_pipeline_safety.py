@@ -271,7 +271,13 @@ def test_injected_control_or_missing_fragment_keeps_entire_original_cue(monkeypa
         spy = SpyTranslator(answer)
         source, output, _ = _run(folder, [text], spy, monkeypatch)
         assert lines(source) == lines(output)
-        assert spy.calls and spy.calls[0] == ['Hello', 'world', 'again']
+        # Whole-sentence inline masking: model satırı bütün olarak, yalnızca
+        # ⟪NX_..⟫ yer tutucularıyla görür — ham { / \N asla çıkmaz ve üç
+        # metin parçası da masked satırda korunur.
+        assert spy.calls
+        sent = ' '.join(spy.calls[0])
+        assert '{' not in sent and r'\N' not in sent
+        assert 'Hello' in sent and 'world' in sent and 'again' in sent
 
 
 def test_srt_vtt_pipeline_entry_keeps_format_and_rejects_cross_format(monkeypatch, tmp_path):
