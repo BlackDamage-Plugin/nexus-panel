@@ -57,11 +57,7 @@ GRAMMAR_ENTRIES = (
 
 
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(block)
-    return digest.hexdigest()
+    return hashlib.sha256(path.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
 
 
 def _load_families(path: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
